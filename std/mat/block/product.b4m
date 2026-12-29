@@ -1,0 +1,1545 @@
+// std/mat/block/product.b4m — the PRODUCT of BLOCK MATRICES, block by block.
+
+// The product of two block matrices whose inner blocks meet is the block matrix whose quarters are
+// the sums of the products of the blocks. The entry of a product at a cell is a sum over the shared
+// index, and the sum over the first indices below the split and the sum over the indices past it
+// are the products of the first blocks and of the second blocks.
+
+theory mat <<< "std/mat.b4m"
+theory block <<< "std/mat/block.b4m"
+theory peano <<< "std/peano.b4m"
+theory monoid <<< "std/set/monoid.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort RingMap = ring.RingMap
+
+pred lessThanNat = peano.lessThan
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper mul = mat.mul
+oper addNat = peano.add
+oper addScalar = mat.addScalar
+oper mulScalar = mat.mulScalar
+oper numeral = set.numeral
+oper segment = set.segment
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+
+macro isSummands(f, first, second, i, j) = mat.isSummands(f, first, second, i, j)
+
+fact aSegmentIsFinite = monoid.aSegmentIsFinite
+fact aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond = mat.aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond
+
+macro lessOrEqualNat(a, b) = peano.lessOrEqual(a, b)
+
+fact theLeftSummandIsAtMostTheSum = peano.theLeftSummandIsAtMostTheSum
+fact lessOrEqualSplit = peano.lessOrEqualSplit
+fact lessThanTransitive = peano.lessThanTransitive
+fact additionPreservesOrder = peano.additionPreservesOrder
+fact theSummandsExist = mat.theSummandsExist
+fact theEntryOfAProductIsTheSumOfItsSummands = mat.theEntryOfAProductIsTheSumOfItsSummands
+fact aSummandAtAnIndexIsTheProductOfTheEntries = mat.aSummandAtAnIndexIsTheProductOfTheEntries
+fact theSumOverASegmentSplitsAtAPrefix = block.theSumOverASegmentSplitsAtAPrefix
+fact aSumOfValuesThatAgreeAtEveryIndexIsTheSameSum = mat.aSumOfValuesThatAgreeAtEveryIndexIsTheSameSum
+
+// What this file proves:
+
+intheory theProductEntryAtASplitInnerIndexIsTheSumOfTwoProductEntries
+
+// An index below the prefix is below the prefix extended by any length.
+lemma anIndexBelowThePrefixIsBelowTheExtendedPrefix:
+  forall index: Nat; forall prefix_length: Nat; forall extra_length: Nat;
+    lessThanNat(index, prefix_length) -> lessThanNat(index, addNat(prefix_length, extra_length))
+proof
+  @generalize-index |
+    fix index: Nat {
+      @generalize-prefix-length |
+        fix prefix_length: Nat {
+          @generalize-extra-length |
+            fix extra_length: Nat {
+              @given-the-index-is-below-the-prefix |
+                assume lessThanNat(index, prefix_length) {
+                  @the-index-is-below-the-prefix |
+                    lessThanNat(index, prefix_length)
+                    [by hypothesis given-the-index-is-below-the-prefix]
+                  @the-prefix-is-at-most-the-sum |
+                    lessOrEqualNat(prefix_length, addNat(prefix_length, extra_length))
+                    [using specialize theLeftSummandIsAtMostTheSum(prefix_length, extra_length)]
+                  @the-prefix-is-below-the-sum-or-equal |
+                    (lessThanNat(prefix_length, addNat(prefix_length, extra_length)) or
+                     prefix_length = addNat(prefix_length, extra_length))
+                    [using specialize lessOrEqualSplit(prefix_length,
+                      addNat(prefix_length, extra_length)) the-prefix-is-at-most-the-sum]
+                  @when-the-prefix-is-below-the-sum |
+                    assume lessThanNat(prefix_length, addNat(prefix_length, extra_length)) {
+                      @the-prefix-is-below-the-sum |
+                        lessThanNat(prefix_length, addNat(prefix_length, extra_length))
+                        [by hypothesis when-the-prefix-is-below-the-sum]
+                      @conclusion-the-index-is-below-the-sum-through-the-prefix |
+                        lessThanNat(index, addNat(prefix_length, extra_length))
+                        [using specialize lessThanTransitive(index, prefix_length,
+                          addNat(prefix_length, extra_length)) the-index-is-below-the-prefix
+                          the-prefix-is-below-the-sum]
+                    }
+                  @when-the-prefix-is-the-sum |
+                    assume (prefix_length = addNat(prefix_length, extra_length)) {
+                      @the-prefix-is-the-sum |
+                        prefix_length = addNat(prefix_length, extra_length)
+                        [by hypothesis when-the-prefix-is-the-sum]
+                      @conclusion-the-index-is-below-the-sum-as-the-prefix |
+                        lessThanNat(index, addNat(prefix_length, extra_length))
+                        [by rewrite the-prefix-is-the-sum the-index-is-below-the-prefix]
+                    }
+                  @conclusion-the-index-is-below-the-sum |
+                    lessThanNat(index, addNat(prefix_length, extra_length))
+                    [by common_conclusion the-prefix-is-below-the-sum-or-equal
+                      when-the-prefix-is-below-the-sum when-the-prefix-is-the-sum]
+                }
+              @the-index-is-below-the-prefix-implies-the-conclusion |
+                lessThanNat(index, prefix_length) ->
+                lessThanNat(index, addNat(prefix_length, extra_length))
+                [by discharge given-the-index-is-below-the-prefix]
+            }
+          @discharge-extra-length |
+            forall extra_length: Nat;
+              lessThanNat(index, prefix_length) ->
+              lessThanNat(index, addNat(prefix_length, extra_length))
+            [by generalize generalize-extra-length]
+        }
+      @discharge-prefix-length |
+        forall prefix_length: Nat; forall extra_length: Nat;
+          lessThanNat(index, prefix_length) ->
+          lessThanNat(index, addNat(prefix_length, extra_length))
+        [by generalize generalize-prefix-length]
+    }
+  @conclusion |
+    forall index: Nat; forall prefix_length: Nat; forall extra_length: Nat;
+      lessThanNat(index, prefix_length) -> lessThanNat(index, addNat(prefix_length, extra_length))
+    [by generalize generalize-index]
+qed
+
+// A product entry over an inner index split in two is the sum of the entries of the two partial
+// products: the factors read, below the split, the first blocks, and past it, the second blocks.
+// Both families of summands are compared index by index and the sum over a segment splits at the
+// prefix.
+theorem theProductEntryAtASplitInnerIndexIsTheSumOfTwoProductEntries:
+  forall whole_left: Mat; forall whole_right: Mat; forall first_left: Mat; forall second_left: Mat;
+  forall first_right: Mat; forall second_right: Mat; forall i: Nat; forall j: Nat;
+  forall part_row: Nat; forall part_column: Nat;
+    cols(whole_left) = addNat(cols(first_left), cols(second_left)) ->
+    rows(whole_right) = cols(whole_left) ->
+    cols(first_left) = rows(first_right) ->
+    cols(second_left) = rows(second_right) ->
+    lessThanNat(i, rows(whole_left)) ->
+    lessThanNat(j, cols(whole_right)) ->
+    lessThanNat(part_row, rows(first_left)) ->
+    lessThanNat(part_column, cols(first_right)) ->
+    lessThanNat(part_row, rows(second_left)) ->
+    lessThanNat(part_column, cols(second_right)) ->
+    (forall k: Nat;
+       lessThanNat(k, cols(first_left)) ->
+       lessThanNat(k, cols(whole_left)) ->
+       entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+    (forall k: Nat;
+       lessThanNat(k, rows(whole_right)) ->
+       lessThanNat(k, rows(first_right)) ->
+       entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+    (forall k: Nat;
+       lessThanNat(k, cols(second_left)) ->
+       lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+       entry(whole_left, i, addNat(cols(first_left), k)) = entry(second_left, part_row, k)) ->
+    (forall k: Nat;
+       lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+       lessThanNat(k, rows(second_right)) ->
+       entry(whole_right, addNat(rows(first_right), k), j) = entry(second_right, k, part_column)) ->
+    entry(mul(whole_left, whole_right), i, j) =
+      addScalar(entry(mul(first_left, first_right), part_row, part_column),
+        entry(mul(second_left, second_right), part_row, part_column))
+proof
+  @generalize-whole-left |
+    fix whole_left: Mat {
+      @generalize-whole-right |
+        fix whole_right: Mat {
+          @generalize-first-left |
+            fix first_left: Mat {
+              @generalize-second-left |
+                fix second_left: Mat {
+                  @generalize-first-right |
+                    fix first_right: Mat {
+                      @generalize-second-right |
+                        fix second_right: Mat {
+                          @generalize-i |
+                            fix i: Nat {
+                              @generalize-j |
+                                fix j: Nat {
+                                  @generalize-part-row |
+                                    fix part_row: Nat {
+                                      @generalize-part-column |
+                                        fix part_column: Nat {
+                                          @given-the-inner-split |
+                                            assume (cols(whole_left) =
+                                                 addNat(cols(first_left), cols(second_left))) {
+                                              @the-inner-split |
+                                                cols(whole_left) =
+                                                  addNat(cols(first_left), cols(second_left))
+                                                [by hypothesis given-the-inner-split]
+                                              @given-the-right-rows-are-the-left-columns |
+                                                assume (rows(whole_right) = cols(whole_left)) {
+                                                  @the-right-rows-are-the-left-columns |
+                                                    rows(whole_right) = cols(whole_left)
+                                                    [by hypothesis given-the-right-rows-are-the-left-columns]
+                                                  @given-the-first-blocks-meet |
+                                                    assume (cols(first_left) = rows(first_right)) {
+                                                      @the-first-blocks-meet |
+                                                        cols(first_left) = rows(first_right)
+                                                        [by hypothesis given-the-first-blocks-meet]
+                                                      @given-the-second-blocks-meet |
+                                                        assume (cols(second_left) = rows(second_right)) {
+                                                          @the-second-blocks-meet |
+                                                            cols(second_left) = rows(second_right)
+                                                            [by hypothesis given-the-second-blocks-meet]
+                                                          @given-i-is-below-the-rows |
+                                                            assume lessThanNat(i, rows(whole_left)) {
+                                                              @i-is-below-the-rows |
+                                                                lessThanNat(i, rows(whole_left))
+                                                                [by hypothesis given-i-is-below-the-rows]
+                                                              @given-j-is-below-the-columns |
+                                                                assume lessThanNat(j, cols(whole_right)) {
+                                                                  @j-is-below-the-columns |
+                                                                    lessThanNat(j, cols(whole_right))
+                                                                    [by hypothesis given-j-is-below-the-columns]
+                                                                  @given-the-part-row-is-below-the-first-rows |
+                                                                    assume lessThanNat(part_row, rows(first_left)) {
+                                                                      @the-part-row-is-below-the-first-rows |
+                                                                        lessThanNat(part_row, rows(first_left))
+                                                                        [by hypothesis given-the-part-row-is-below-the-first-rows]
+                                                                      @given-the-part-column-is-below-the-first-columns |
+                                                                        assume lessThanNat(part_column, cols(first_right)) {
+                                                                          @the-part-column-is-below-the-first-columns |
+                                                                            lessThanNat(part_column, cols(first_right))
+                                                                            [by hypothesis
+                                                                              given-the-part-column-is-below-the-first-columns]
+                                                                          @given-the-part-row-is-below-the-second-rows |
+                                                                            assume lessThanNat(part_row, rows(second_left)) {
+                                                                              @the-part-row-is-below-the-second-rows |
+                                                                                lessThanNat(part_row, rows(second_left))
+                                                                                [by hypothesis given-the-part-row-is-below-the-second-rows]
+                                                                              @given-the-part-column-is-below-the-second-columns |
+                                                                                assume lessThanNat(part_column, cols(second_right)) {
+                                                                                  @the-part-column-is-below-the-second-columns |
+                                                                                    lessThanNat(part_column, cols(second_right))
+                                                                                    [by hypothesis
+                                                                                      given-the-part-column-is-below-the-second-columns]
+                                                                                  @given-the-first-left-reads |
+                                                                                    assume (forall k: Nat;
+                                                                                         lessThanNat(k, cols(first_left)) ->
+                                                                                         lessThanNat(k, cols(whole_left)) ->
+                                                                                         entry(whole_left, i, k) = entry(first_left, part_row, k)) {
+                                                                                      @the-first-left-reads |
+                                                                                        forall k: Nat;
+                                                                                          lessThanNat(k, cols(first_left)) ->
+                                                                                          lessThanNat(k, cols(whole_left)) ->
+                                                                                          entry(whole_left, i, k) = entry(first_left, part_row, k)
+                                                                                        [by hypothesis given-the-first-left-reads]
+                                                                                      @given-the-first-right-reads |
+                                                                                        assume (forall k: Nat;
+                                                                                             lessThanNat(k, rows(whole_right)) ->
+                                                                                             lessThanNat(k, rows(first_right)) ->
+                                                                                             entry(whole_right, k, j) =
+                                                                                               entry(first_right, k, part_column)) {
+                                                                                          @the-first-right-reads |
+                                                                                            forall k: Nat;
+                                                                                              lessThanNat(k, rows(whole_right)) ->
+                                                                                              lessThanNat(k, rows(first_right)) ->
+                                                                                              entry(whole_right, k, j) =
+                                                                                                entry(first_right, k, part_column)
+                                                                                            [by hypothesis given-the-first-right-reads]
+                                                                                          @given-the-second-left-reads |
+                                                                                            assume (forall k: Nat;
+                                                                                                 lessThanNat(k, cols(second_left)) ->
+                                                                                                 lessThanNat(addNat(cols(first_left), k),
+                                                                                                   cols(whole_left)) ->
+                                                                                                 entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                                   entry(second_left, part_row, k)) {
+                                                                                              @the-second-left-reads |
+                                                                                                forall k: Nat;
+                                                                                                  lessThanNat(k, cols(second_left)) ->
+                                                                                                  lessThanNat(addNat(cols(first_left), k),
+                                                                                                    cols(whole_left)) ->
+                                                                                                  entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                                    entry(second_left, part_row, k)
+                                                                                                [by hypothesis given-the-second-left-reads]
+                                                                                              @given-the-second-right-reads |
+                                                                                                assume (forall k: Nat;
+                                                                                                     lessThanNat(addNat(rows(first_right), k),
+                                                                                                       rows(whole_right)) ->
+                                                                                                     lessThanNat(k, rows(second_right)) ->
+                                                                                                     entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                                       entry(second_right, k, part_column)) {
+                                                                                                  @the-second-right-reads |
+                                                                                                    forall k: Nat;
+                                                                                                      lessThanNat(addNat(rows(first_right), k),
+                                                                                                        rows(whole_right)) ->
+                                                                                                      lessThanNat(k, rows(second_right)) ->
+                                                                                                      entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                                        entry(second_right, k, part_column)
+                                                                                                    [by hypothesis given-the-second-right-reads]
+                                                                                                  @the-right-rows-are-the-left-columns-flipped |
+                                                                                                    cols(whole_left) = rows(whole_right)
+                                                                                                    [by symmetry the-right-rows-are-the-left-columns]
+                                                                                                  @the-whole-summands-exists |
+                                                                                                    exists whole_family: RingMap;
+                                                                                                      isSummands(whole_family, whole_left, whole_right, i, j)
+                                                                                                    [using specialize theSummandsExist(whole_left, whole_right,
+                                                                                                      i, j) i-is-below-the-rows j-is-below-the-columns
+                                                                                                      the-right-rows-are-the-left-columns-flipped]
+                                                                                                  @the-first-summands-exists |
+                                                                                                    exists first_family: RingMap;
+                                                                                                      isSummands(first_family, first_left, first_right, part_row,
+                                                                                                        part_column)
+                                                                                                    [using specialize theSummandsExist(first_left, first_right,
+                                                                                                      part_row, part_column) the-part-row-is-below-the-first-rows
+                                                                                                      the-part-column-is-below-the-first-columns
+                                                                                                      the-first-blocks-meet]
+                                                                                                  @the-second-summands-exists |
+                                                                                                    exists second_family: RingMap;
+                                                                                                      isSummands(second_family, second_left, second_right,
+                                                                                                        part_row, part_column)
+                                                                                                    [using specialize theSummandsExist(second_left,
+                                                                                                      second_right, part_row, part_column)
+                                                                                                      the-part-row-is-below-the-second-rows
+                                                                                                      the-part-column-is-below-the-second-columns
+                                                                                                      the-second-blocks-meet]
+                                                                                                  @the-whole-product-shape |
+                                                                                                    rows(mul(whole_left, whole_right)) = rows(whole_left) and
+                                                                                                    cols(mul(whole_left, whole_right)) = cols(whole_right)
+                                                                                                    [using specialize aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                                                                                                      whole_left, whole_right)
+                                                                                                      the-right-rows-are-the-left-columns-flipped]
+                                                                                                  @the-whole-product-rows |
+                                                                                                    rows(mul(whole_left, whole_right)) = rows(whole_left)
+                                                                                                    [by and_lhs the-whole-product-shape]
+                                                                                                  @the-whole-product-columns |
+                                                                                                    cols(mul(whole_left, whole_right)) = cols(whole_right)
+                                                                                                    [by and_rhs the-whole-product-shape]
+                                                                                                  @the-whole-row-is-below-the-product-rows |
+                                                                                                    lessThanNat(i, rows(mul(whole_left, whole_right)))
+                                                                                                    [by rewrite the-whole-product-rows i-is-below-the-rows]
+                                                                                                  @the-whole-column-is-below-the-product-columns |
+                                                                                                    lessThanNat(j, cols(mul(whole_left, whole_right)))
+                                                                                                    [by rewrite the-whole-product-columns
+                                                                                                      j-is-below-the-columns]
+                                                                                                  @the-whole-cell-is-in-the-product |
+                                                                                                    lessThanNat(i, rows(mul(whole_left, whole_right))) and
+                                                                                                    lessThanNat(j, cols(mul(whole_left, whole_right)))
+                                                                                                    [by both the-whole-row-is-below-the-product-rows
+                                                                                                      the-whole-column-is-below-the-product-columns]
+                                                                                                  @the-whole-segment-is-finite |
+                                                                                                    set.isFinite(segment(cols(whole_left)))
+                                                                                                    [using specialize aSegmentIsFinite(cols(whole_left))]
+                                                                                                  @the-first-product-shape |
+                                                                                                    rows(mul(first_left, first_right)) = rows(first_left) and
+                                                                                                    cols(mul(first_left, first_right)) = cols(first_right)
+                                                                                                    [using specialize aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                                                                                                      first_left, first_right) the-first-blocks-meet]
+                                                                                                  @the-first-product-rows |
+                                                                                                    rows(mul(first_left, first_right)) = rows(first_left)
+                                                                                                    [by and_lhs the-first-product-shape]
+                                                                                                  @the-first-product-columns |
+                                                                                                    cols(mul(first_left, first_right)) = cols(first_right)
+                                                                                                    [by and_rhs the-first-product-shape]
+                                                                                                  @the-first-row-is-below-the-product-rows |
+                                                                                                    lessThanNat(part_row, rows(mul(first_left, first_right)))
+                                                                                                    [by rewrite the-first-product-rows
+                                                                                                      the-part-row-is-below-the-first-rows]
+                                                                                                  @the-first-column-is-below-the-product-columns |
+                                                                                                    lessThanNat(part_column, cols(mul(first_left, first_right)))
+                                                                                                    [by rewrite the-first-product-columns
+                                                                                                      the-part-column-is-below-the-first-columns]
+                                                                                                  @the-first-cell-is-in-the-product |
+                                                                                                    lessThanNat(part_row,
+                                                                                                      rows(mul(first_left, first_right))) and
+                                                                                                    lessThanNat(part_column, cols(mul(first_left, first_right)))
+                                                                                                    [by both the-first-row-is-below-the-product-rows
+                                                                                                      the-first-column-is-below-the-product-columns]
+                                                                                                  @the-first-segment-is-finite |
+                                                                                                    set.isFinite(segment(cols(first_left)))
+                                                                                                    [using specialize aSegmentIsFinite(cols(first_left))]
+                                                                                                  @the-second-product-shape |
+                                                                                                    rows(mul(second_left, second_right)) = rows(second_left) and
+                                                                                                    cols(mul(second_left, second_right)) = cols(second_right)
+                                                                                                    [using specialize aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                                                                                                      second_left, second_right) the-second-blocks-meet]
+                                                                                                  @the-second-product-rows |
+                                                                                                    rows(mul(second_left, second_right)) = rows(second_left)
+                                                                                                    [by and_lhs the-second-product-shape]
+                                                                                                  @the-second-product-columns |
+                                                                                                    cols(mul(second_left, second_right)) = cols(second_right)
+                                                                                                    [by and_rhs the-second-product-shape]
+                                                                                                  @the-second-row-is-below-the-product-rows |
+                                                                                                    lessThanNat(part_row, rows(mul(second_left, second_right)))
+                                                                                                    [by rewrite the-second-product-rows
+                                                                                                      the-part-row-is-below-the-second-rows]
+                                                                                                  @the-second-column-is-below-the-product-columns |
+                                                                                                    lessThanNat(part_column,
+                                                                                                      cols(mul(second_left, second_right)))
+                                                                                                    [by rewrite the-second-product-columns
+                                                                                                      the-part-column-is-below-the-second-columns]
+                                                                                                  @the-second-cell-is-in-the-product |
+                                                                                                    lessThanNat(part_row,
+                                                                                                      rows(mul(second_left, second_right))) and
+                                                                                                    lessThanNat(part_column,
+                                                                                                      cols(mul(second_left, second_right)))
+                                                                                                    [by both the-second-row-is-below-the-product-rows
+                                                                                                      the-second-column-is-below-the-product-columns]
+                                                                                                  @the-second-segment-is-finite |
+                                                                                                    set.isFinite(segment(cols(second_left)))
+                                                                                                    [using specialize aSegmentIsFinite(cols(second_left))]
+                                                                                                  @with-whole-summands-whole-family |
+                                                                                                    unpack whole_family: RingMap from the-whole-summands-exists {
+                                                                                                      @with-first-summands-first-family |
+                                                                                                        unpack first_family: RingMap from the-first-summands-exists {
+                                                                                                          @with-second-summands-second-family |
+                                                                                                            unpack second_family: RingMap from the-second-summands-exists {
+                                                                                                              @the-whole-family-is-summands |
+                                                                                                                isSummands(whole_family, whole_left, whole_right, i, j)
+                                                                                                                [by hypothesis with-whole-summands-whole-family]
+                                                                                                              @the-first-family-is-summands |
+                                                                                                                isSummands(first_family, first_left, first_right, part_row,
+                                                                                                                  part_column)
+                                                                                                                [by hypothesis with-first-summands-first-family]
+                                                                                                              @the-second-family-is-summands |
+                                                                                                                isSummands(second_family, second_left, second_right,
+                                                                                                                  part_row, part_column)
+                                                                                                                [by hypothesis with-second-summands-second-family]
+                                                                                                              @the-whole-entry |
+                                                                                                                entry(mul(whole_left, whole_right), i, j) =
+                                                                                                                  setSum(segment(cols(whole_left)), whole_family)
+                                                                                                                [using specialize theEntryOfAProductIsTheSumOfItsSummands(
+                                                                                                                  whole_left, whole_right, i, j, whole_family)
+                                                                                                                  the-right-rows-are-the-left-columns-flipped
+                                                                                                                  i-is-below-the-rows j-is-below-the-columns
+                                                                                                                  the-whole-family-is-summands]
+                                                                                                              @the-first-entry |
+                                                                                                                entry(mul(first_left, first_right), part_row, part_column) =
+                                                                                                                  setSum(segment(cols(first_left)), first_family)
+                                                                                                                [using specialize theEntryOfAProductIsTheSumOfItsSummands(
+                                                                                                                  first_left, first_right, part_row, part_column,
+                                                                                                                  first_family) the-first-blocks-meet
+                                                                                                                  the-part-row-is-below-the-first-rows
+                                                                                                                  the-part-column-is-below-the-first-columns
+                                                                                                                  the-first-family-is-summands]
+                                                                                                              @the-second-entry |
+                                                                                                                entry(mul(second_left, second_right), part_row,
+                                                                                                                  part_column) =
+                                                                                                                  setSum(segment(cols(second_left)), second_family)
+                                                                                                                [using specialize theEntryOfAProductIsTheSumOfItsSummands(
+                                                                                                                  second_left, second_right, part_row, part_column,
+                                                                                                                  second_family) the-second-blocks-meet
+                                                                                                                  the-part-row-is-below-the-second-rows
+                                                                                                                  the-part-column-is-below-the-second-columns
+                                                                                                                  the-second-family-is-summands]
+                                                                                                              @generalize-first-index |
+                                                                                                                fix first_index: Nat {
+                                                                                                                  @given-the-first-index-is-below-the-first-columns |
+                                                                                                                    assume lessThanNat(first_index, cols(first_left)) {
+                                                                                                                      @the-first-index-is-below-the-first-columns |
+                                                                                                                        lessThanNat(first_index, cols(first_left))
+                                                                                                                        [by hypothesis
+                                                                                                                          given-the-first-index-is-below-the-first-columns]
+                                                                                                                      @the-first-index-is-below-the-inner-sum |
+                                                                                                                        lessThanNat(first_index,
+                                                                                                                          addNat(cols(first_left), cols(second_left)))
+                                                                                                                        [using specialize anIndexBelowThePrefixIsBelowTheExtendedPrefix(
+                                                                                                                          first_index, cols(first_left), cols(second_left))
+                                                                                                                          the-first-index-is-below-the-first-columns]
+                                                                                                                      @the-first-index-is-below-the-whole-columns |
+                                                                                                                        lessThanNat(first_index, cols(whole_left))
+                                                                                                                        [by rewrite the-inner-split
+                                                                                                                          the-first-index-is-below-the-inner-sum]
+                                                                                                                      @the-first-index-is-below-the-whole-rows |
+                                                                                                                        lessThanNat(first_index, rows(whole_right))
+                                                                                                                        [by rewrite the-right-rows-are-the-left-columns-flipped
+                                                                                                                          the-first-index-is-below-the-whole-columns]
+                                                                                                                      @the-first-index-is-below-the-first-rows |
+                                                                                                                        lessThanNat(first_index, rows(first_right))
+                                                                                                                        [by rewrite the-first-blocks-meet
+                                                                                                                          the-first-index-is-below-the-first-columns]
+                                                                                                                      @the-whole-left-guard-at-the-first-index |
+                                                                                                                        lessThanNat(i, rows(whole_left)) and
+                                                                                                                        lessThanNat(first_index, cols(whole_left))
+                                                                                                                        [by both i-is-below-the-rows
+                                                                                                                          the-first-index-is-below-the-whole-columns]
+                                                                                                                      @the-whole-right-guard-at-the-first-index |
+                                                                                                                        lessThanNat(first_index, rows(whole_right)) and
+                                                                                                                        lessThanNat(j, cols(whole_right))
+                                                                                                                        [by both the-first-index-is-below-the-whole-rows
+                                                                                                                          j-is-below-the-columns]
+                                                                                                                      @the-first-left-guard-at-the-first-index |
+                                                                                                                        lessThanNat(part_row, rows(first_left)) and
+                                                                                                                        lessThanNat(first_index, cols(first_left))
+                                                                                                                        [by both the-part-row-is-below-the-first-rows
+                                                                                                                          the-first-index-is-below-the-first-columns]
+                                                                                                                      @the-first-right-guard-at-the-first-index |
+                                                                                                                        lessThanNat(first_index, rows(first_right)) and
+                                                                                                                        lessThanNat(part_column, cols(first_right))
+                                                                                                                        [by both the-first-index-is-below-the-first-rows
+                                                                                                                          the-part-column-is-below-the-first-columns]
+                                                                                                                      @the-whole-family-at-the-first-index |
+                                                                                                                        valueAt(whole_family, numeral(first_index)) =
+                                                                                                                          mulScalar(entry(whole_left, i, first_index),
+                                                                                                                            entry(whole_right, first_index, j))
+                                                                                                                        [using specialize aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                                                                                          whole_left, whole_right, i, j, first_index, whole_family)
+                                                                                                                          i-is-below-the-rows j-is-below-the-columns
+                                                                                                                          the-first-index-is-below-the-whole-columns
+                                                                                                                          the-first-index-is-below-the-whole-rows
+                                                                                                                          the-right-rows-are-the-left-columns-flipped
+                                                                                                                          the-whole-family-is-summands]
+                                                                                                                      @the-first-family-at-the-first-index |
+                                                                                                                        valueAt(first_family, numeral(first_index)) =
+                                                                                                                          mulScalar(entry(first_left, part_row, first_index),
+                                                                                                                            entry(first_right, first_index, part_column))
+                                                                                                                        [using specialize aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                                                                                          first_left, first_right, part_row, part_column, first_index,
+                                                                                                                          first_family) the-part-row-is-below-the-first-rows
+                                                                                                                          the-part-column-is-below-the-first-columns
+                                                                                                                          the-first-index-is-below-the-first-columns
+                                                                                                                          the-first-index-is-below-the-first-rows
+                                                                                                                          the-first-blocks-meet the-first-family-is-summands]
+                                                                                                                      @the-left-entry-reads-at-the-first-index |
+                                                                                                                        entry(whole_left, i, first_index) =
+                                                                                                                          entry(first_left, part_row, first_index)
+                                                                                                                        [using specialize the-first-left-reads(first_index)
+                                                                                                                          the-first-index-is-below-the-first-columns
+                                                                                                                          the-first-index-is-below-the-whole-columns]
+                                                                                                                      @the-right-entry-reads-at-the-first-index |
+                                                                                                                        entry(whole_right, first_index, j) =
+                                                                                                                          entry(first_right, first_index, part_column)
+                                                                                                                        [using specialize the-first-right-reads(first_index)
+                                                                                                                          the-first-index-is-below-the-whole-rows
+                                                                                                                          the-first-index-is-below-the-first-rows]
+                                                                                                                      @conclusion-the-families-agree-at-the-first-index |
+                                                                                                                        valueAt(whole_family, numeral(first_index)) =
+                                                                                                                          valueAt(first_family, numeral(first_index))
+                                                                                                                        [using simplify the-whole-family-at-the-first-index
+                                                                                                                          the-first-family-at-the-first-index
+                                                                                                                          the-left-entry-reads-at-the-first-index
+                                                                                                                          the-right-entry-reads-at-the-first-index]
+                                                                                                                    }
+                                                                                                                  @the-first-index-is-below-the-first-columns-implies-the-families-agree |
+                                                                                                                    lessThanNat(first_index, cols(first_left)) ->
+                                                                                                                    valueAt(whole_family, numeral(first_index)) =
+                                                                                                                      valueAt(first_family, numeral(first_index))
+                                                                                                                    [by discharge
+                                                                                                                      given-the-first-index-is-below-the-first-columns]
+                                                                                                                }
+                                                                                                              @discharge-first-index |
+                                                                                                                forall first_index: Nat;
+                                                                                                                  lessThanNat(first_index, cols(first_left)) ->
+                                                                                                                  valueAt(whole_family, numeral(first_index)) =
+                                                                                                                    valueAt(first_family, numeral(first_index))
+                                                                                                                [by generalize generalize-first-index]
+                                                                                                              @the-first-sums-agree |
+                                                                                                                setSum(segment(cols(first_left)), whole_family) =
+                                                                                                                  setSum(segment(cols(first_left)), first_family)
+                                                                                                                [using specialize aSumOfValuesThatAgreeAtEveryIndexIsTheSameSum(
+                                                                                                                  cols(first_left), whole_family, first_family)
+                                                                                                                  discharge-first-index]
+                                                                                                              @generalize-second-index |
+                                                                                                                fix second_index: Nat {
+                                                                                                                  @given-the-second-index-is-below-the-second-columns |
+                                                                                                                    assume lessThanNat(second_index, cols(second_left)) {
+                                                                                                                      @the-second-index-is-below-the-second-columns |
+                                                                                                                        lessThanNat(second_index, cols(second_left))
+                                                                                                                        [by hypothesis
+                                                                                                                          given-the-second-index-is-below-the-second-columns]
+                                                                                                                      @the-shifted-index-is-below-the-inner-sum |
+                                                                                                                        lessThanNat(addNat(cols(first_left), second_index),
+                                                                                                                          addNat(cols(first_left), cols(second_left)))
+                                                                                                                        [using specialize additionPreservesOrder(second_index,
+                                                                                                                          cols(second_left), cols(first_left))
+                                                                                                                          the-second-index-is-below-the-second-columns]
+                                                                                                                      @the-shifted-index-is-below-the-whole-columns |
+                                                                                                                        lessThanNat(addNat(cols(first_left), second_index),
+                                                                                                                          cols(whole_left))
+                                                                                                                        [by rewrite the-inner-split
+                                                                                                                          the-shifted-index-is-below-the-inner-sum]
+                                                                                                                      @the-shifted-index-is-below-the-whole-rows |
+                                                                                                                        lessThanNat(addNat(cols(first_left), second_index),
+                                                                                                                          rows(whole_right))
+                                                                                                                        [by rewrite the-right-rows-are-the-left-columns-flipped
+                                                                                                                          the-shifted-index-is-below-the-whole-columns]
+                                                                                                                      @the-second-index-is-below-the-second-rows |
+                                                                                                                        lessThanNat(second_index, rows(second_right))
+                                                                                                                        [by rewrite the-second-blocks-meet
+                                                                                                                          the-second-index-is-below-the-second-columns]
+                                                                                                                      @the-whole-left-guard-at-the-shifted-index |
+                                                                                                                        lessThanNat(i, rows(whole_left)) and
+                                                                                                                        lessThanNat(addNat(cols(first_left), second_index),
+                                                                                                                          cols(whole_left))
+                                                                                                                        [by both i-is-below-the-rows
+                                                                                                                          the-shifted-index-is-below-the-whole-columns]
+                                                                                                                      @the-whole-right-guard-at-the-shifted-index |
+                                                                                                                        lessThanNat(addNat(cols(first_left), second_index),
+                                                                                                                          rows(whole_right)) and
+                                                                                                                        lessThanNat(j, cols(whole_right))
+                                                                                                                        [by both the-shifted-index-is-below-the-whole-rows
+                                                                                                                          j-is-below-the-columns]
+                                                                                                                      @the-second-left-guard-at-the-second-index |
+                                                                                                                        lessThanNat(part_row, rows(second_left)) and
+                                                                                                                        lessThanNat(second_index, cols(second_left))
+                                                                                                                        [by both the-part-row-is-below-the-second-rows
+                                                                                                                          the-second-index-is-below-the-second-columns]
+                                                                                                                      @the-second-right-guard-at-the-second-index |
+                                                                                                                        lessThanNat(second_index, rows(second_right)) and
+                                                                                                                        lessThanNat(part_column, cols(second_right))
+                                                                                                                        [by both the-second-index-is-below-the-second-rows
+                                                                                                                          the-part-column-is-below-the-second-columns]
+                                                                                                                      @the-whole-family-at-the-shifted-index |
+                                                                                                                        valueAt(whole_family,
+                                                                                                                          numeral(addNat(cols(first_left), second_index))) =
+                                                                                                                          mulScalar(
+                                                                                                                            entry(whole_left, i,
+                                                                                                                              addNat(cols(first_left), second_index)),
+                                                                                                                            entry(whole_right, addNat(cols(first_left), second_index),
+                                                                                                                              j))
+                                                                                                                        [using specialize aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                                                                                          whole_left, whole_right, i, j,
+                                                                                                                          addNat(cols(first_left), second_index), whole_family)
+                                                                                                                          i-is-below-the-rows j-is-below-the-columns
+                                                                                                                          the-shifted-index-is-below-the-whole-columns
+                                                                                                                          the-shifted-index-is-below-the-whole-rows
+                                                                                                                          the-right-rows-are-the-left-columns-flipped
+                                                                                                                          the-whole-family-is-summands]
+                                                                                                                      @the-second-family-at-the-second-index |
+                                                                                                                        valueAt(second_family, numeral(second_index)) =
+                                                                                                                          mulScalar(entry(second_left, part_row, second_index),
+                                                                                                                            entry(second_right, second_index, part_column))
+                                                                                                                        [using specialize aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                                                                                          second_left, second_right, part_row, part_column,
+                                                                                                                          second_index, second_family)
+                                                                                                                          the-part-row-is-below-the-second-rows
+                                                                                                                          the-part-column-is-below-the-second-columns
+                                                                                                                          the-second-index-is-below-the-second-columns
+                                                                                                                          the-second-index-is-below-the-second-rows
+                                                                                                                          the-second-blocks-meet the-second-family-is-summands]
+                                                                                                                      @the-left-entry-reads-at-the-shifted-index |
+                                                                                                                        entry(whole_left, i,
+                                                                                                                          addNat(cols(first_left), second_index)) =
+                                                                                                                          entry(second_left, part_row, second_index)
+                                                                                                                        [using specialize the-second-left-reads(second_index)
+                                                                                                                          the-second-index-is-below-the-second-columns
+                                                                                                                          the-shifted-index-is-below-the-whole-columns]
+                                                                                                                      @the-shifted-index-is-below-the-whole-rows-at-the-split-rows |
+                                                                                                                        lessThanNat(addNat(rows(first_right), second_index),
+                                                                                                                          rows(whole_right))
+                                                                                                                        [by rewrite the-first-blocks-meet
+                                                                                                                          the-shifted-index-is-below-the-whole-rows]
+                                                                                                                      @the-whole-right-guard-at-the-split-rows |
+                                                                                                                        lessThanNat(addNat(rows(first_right), second_index),
+                                                                                                                          rows(whole_right)) and
+                                                                                                                        lessThanNat(j, cols(whole_right))
+                                                                                                                        [by both
+                                                                                                                          the-shifted-index-is-below-the-whole-rows-at-the-split-rows
+                                                                                                                          j-is-below-the-columns]
+                                                                                                                      @the-right-entry-reads-at-the-split-rows |
+                                                                                                                        entry(whole_right, addNat(rows(first_right), second_index),
+                                                                                                                          j) =
+                                                                                                                          entry(second_right, second_index, part_column)
+                                                                                                                        [using specialize the-second-right-reads(second_index)
+                                                                                                                          the-shifted-index-is-below-the-whole-rows-at-the-split-rows
+                                                                                                                          the-second-index-is-below-the-second-rows]
+                                                                                                                      @the-right-entry-reads-at-the-shifted-index |
+                                                                                                                        entry(whole_right, addNat(cols(first_left), second_index),
+                                                                                                                          j) =
+                                                                                                                          entry(second_right, second_index, part_column)
+                                                                                                                        [by rewrite the-first-blocks-meet
+                                                                                                                          the-right-entry-reads-at-the-split-rows]
+                                                                                                                      @conclusion-the-families-agree-at-the-shifted-index |
+                                                                                                                        valueAt(second_family, numeral(second_index)) =
+                                                                                                                          valueAt(whole_family,
+                                                                                                                            numeral(addNat(cols(first_left), second_index)))
+                                                                                                                        [using simplify the-whole-family-at-the-shifted-index
+                                                                                                                          the-second-family-at-the-second-index
+                                                                                                                          the-left-entry-reads-at-the-shifted-index
+                                                                                                                          the-right-entry-reads-at-the-shifted-index]
+                                                                                                                    }
+                                                                                                                  @the-second-index-is-below-the-second-columns-implies-the-families-agree |
+                                                                                                                    lessThanNat(second_index, cols(second_left)) ->
+                                                                                                                    valueAt(second_family, numeral(second_index)) =
+                                                                                                                      valueAt(whole_family,
+                                                                                                                        numeral(addNat(cols(first_left), second_index)))
+                                                                                                                    [by discharge
+                                                                                                                      given-the-second-index-is-below-the-second-columns]
+                                                                                                                }
+                                                                                                              @discharge-second-index |
+                                                                                                                forall second_index: Nat;
+                                                                                                                  lessThanNat(second_index, cols(second_left)) ->
+                                                                                                                  valueAt(second_family, numeral(second_index)) =
+                                                                                                                    valueAt(whole_family,
+                                                                                                                      numeral(addNat(cols(first_left), second_index)))
+                                                                                                                [by generalize generalize-second-index]
+                                                                                                              @the-whole-columns-are-finite |
+                                                                                                                set.isFinite(
+                                                                                                                  segment(addNat(cols(first_left), cols(second_left))))
+                                                                                                                [using specialize aSegmentIsFinite(
+                                                                                                                  addNat(cols(first_left), cols(second_left)))]
+                                                                                                              @the-whole-sum-splits |
+                                                                                                                setSum(segment(addNat(cols(first_left), cols(second_left))),
+                                                                                                                  whole_family) =
+                                                                                                                  addScalar(setSum(segment(cols(first_left)), whole_family),
+                                                                                                                    setSum(segment(cols(second_left)), second_family))
+                                                                                                                [using specialize theSumOverASegmentSplitsAtAPrefix(
+                                                                                                                  whole_family, second_family, cols(first_left),
+                                                                                                                  cols(second_left)) discharge-second-index]
+                                                                                                              @conclusion-the-product-entry-splits |
+                                                                                                                entry(mul(whole_left, whole_right), i, j) =
+                                                                                                                  addScalar(
+                                                                                                                    entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                                    entry(mul(second_left, second_right), part_row,
+                                                                                                                      part_column))
+                                                                                                                [using simplify the-whole-entry the-first-entry
+                                                                                                                  the-second-entry the-inner-split the-whole-sum-splits
+                                                                                                                  the-first-sums-agree]
+                                                                                                            }
+                                                                                                          @conclusion-the-second-family-unpacked |
+                                                                                                            entry(mul(whole_left, whole_right), i, j) =
+                                                                                                              addScalar(
+                                                                                                                entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                                entry(mul(second_left, second_right), part_row,
+                                                                                                                  part_column))
+                                                                                                            [by unpacked with-second-summands-second-family]
+                                                                                                        }
+                                                                                                      @conclusion-the-first-family-unpacked |
+                                                                                                        entry(mul(whole_left, whole_right), i, j) =
+                                                                                                          addScalar(
+                                                                                                            entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                            entry(mul(second_left, second_right), part_row,
+                                                                                                              part_column))
+                                                                                                        [by unpacked with-first-summands-first-family]
+                                                                                                    }
+                                                                                                  @conclusion-the-products-split |
+                                                                                                    entry(mul(whole_left, whole_right), i, j) =
+                                                                                                      addScalar(
+                                                                                                        entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                        entry(mul(second_left, second_right), part_row,
+                                                                                                          part_column))
+                                                                                                    [by unpacked with-whole-summands-whole-family]
+                                                                                                }
+                                                                                              @the-second-right-reads-implies-the-conclusion |
+                                                                                                (forall k: Nat;
+                                                                                                   lessThanNat(addNat(rows(first_right), k),
+                                                                                                     rows(whole_right)) ->
+                                                                                                   lessThanNat(k, rows(second_right)) ->
+                                                                                                   entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                                     entry(second_right, k, part_column)) ->
+                                                                                                entry(mul(whole_left, whole_right), i, j) =
+                                                                                                  addScalar(
+                                                                                                    entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                    entry(mul(second_left, second_right), part_row,
+                                                                                                      part_column))
+                                                                                                [by discharge given-the-second-right-reads]
+                                                                                            }
+                                                                                          @the-second-left-reads-implies-the-conclusion |
+                                                                                            (forall k: Nat;
+                                                                                               lessThanNat(k, cols(second_left)) ->
+                                                                                               lessThanNat(addNat(cols(first_left), k),
+                                                                                                 cols(whole_left)) ->
+                                                                                               entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                                 entry(second_left, part_row, k)) ->
+                                                                                            (forall k: Nat;
+                                                                                               lessThanNat(addNat(rows(first_right), k),
+                                                                                                 rows(whole_right)) ->
+                                                                                               lessThanNat(k, rows(second_right)) ->
+                                                                                               entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                                 entry(second_right, k, part_column)) ->
+                                                                                            entry(mul(whole_left, whole_right), i, j) =
+                                                                                              addScalar(
+                                                                                                entry(mul(first_left, first_right), part_row, part_column),
+                                                                                                entry(mul(second_left, second_right), part_row,
+                                                                                                  part_column))
+                                                                                            [by discharge given-the-second-left-reads]
+                                                                                        }
+                                                                                      @the-first-right-reads-implies-the-conclusion |
+                                                                                        (forall k: Nat;
+                                                                                           lessThanNat(k, rows(whole_right)) ->
+                                                                                           lessThanNat(k, rows(first_right)) ->
+                                                                                           entry(whole_right, k, j) =
+                                                                                             entry(first_right, k, part_column)) ->
+                                                                                        (forall k: Nat;
+                                                                                           lessThanNat(k, cols(second_left)) ->
+                                                                                           lessThanNat(addNat(cols(first_left), k),
+                                                                                             cols(whole_left)) ->
+                                                                                           entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                             entry(second_left, part_row, k)) ->
+                                                                                        (forall k: Nat;
+                                                                                           lessThanNat(addNat(rows(first_right), k),
+                                                                                             rows(whole_right)) ->
+                                                                                           lessThanNat(k, rows(second_right)) ->
+                                                                                           entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                             entry(second_right, k, part_column)) ->
+                                                                                        entry(mul(whole_left, whole_right), i, j) =
+                                                                                          addScalar(
+                                                                                            entry(mul(first_left, first_right), part_row, part_column),
+                                                                                            entry(mul(second_left, second_right), part_row,
+                                                                                              part_column))
+                                                                                        [by discharge given-the-first-right-reads]
+                                                                                    }
+                                                                                  @the-first-left-reads-implies-the-conclusion |
+                                                                                    (forall k: Nat;
+                                                                                       lessThanNat(k, cols(first_left)) ->
+                                                                                       lessThanNat(k, cols(whole_left)) ->
+                                                                                       entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                                    (forall k: Nat;
+                                                                                       lessThanNat(k, rows(whole_right)) ->
+                                                                                       lessThanNat(k, rows(first_right)) ->
+                                                                                       entry(whole_right, k, j) =
+                                                                                         entry(first_right, k, part_column)) ->
+                                                                                    (forall k: Nat;
+                                                                                       lessThanNat(k, cols(second_left)) ->
+                                                                                       lessThanNat(addNat(cols(first_left), k),
+                                                                                         cols(whole_left)) ->
+                                                                                       entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                         entry(second_left, part_row, k)) ->
+                                                                                    (forall k: Nat;
+                                                                                       lessThanNat(addNat(rows(first_right), k),
+                                                                                         rows(whole_right)) ->
+                                                                                       lessThanNat(k, rows(second_right)) ->
+                                                                                       entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                         entry(second_right, k, part_column)) ->
+                                                                                    entry(mul(whole_left, whole_right), i, j) =
+                                                                                      addScalar(
+                                                                                        entry(mul(first_left, first_right), part_row, part_column),
+                                                                                        entry(mul(second_left, second_right), part_row,
+                                                                                          part_column))
+                                                                                    [by discharge given-the-first-left-reads]
+                                                                                }
+                                                                              @the-part-column-is-below-the-second-columns-implies-the-conclusion |
+                                                                                lessThanNat(part_column, cols(second_right)) ->
+                                                                                (forall k: Nat;
+                                                                                   lessThanNat(k, cols(first_left)) ->
+                                                                                   lessThanNat(k, cols(whole_left)) ->
+                                                                                   entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                                (forall k: Nat;
+                                                                                   lessThanNat(k, rows(whole_right)) ->
+                                                                                   lessThanNat(k, rows(first_right)) ->
+                                                                                   entry(whole_right, k, j) =
+                                                                                     entry(first_right, k, part_column)) ->
+                                                                                (forall k: Nat;
+                                                                                   lessThanNat(k, cols(second_left)) ->
+                                                                                   lessThanNat(addNat(cols(first_left), k),
+                                                                                     cols(whole_left)) ->
+                                                                                   entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                     entry(second_left, part_row, k)) ->
+                                                                                (forall k: Nat;
+                                                                                   lessThanNat(addNat(rows(first_right), k),
+                                                                                     rows(whole_right)) ->
+                                                                                   lessThanNat(k, rows(second_right)) ->
+                                                                                   entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                     entry(second_right, k, part_column)) ->
+                                                                                entry(mul(whole_left, whole_right), i, j) =
+                                                                                  addScalar(
+                                                                                    entry(mul(first_left, first_right), part_row, part_column),
+                                                                                    entry(mul(second_left, second_right), part_row,
+                                                                                      part_column))
+                                                                                [by discharge
+                                                                                  given-the-part-column-is-below-the-second-columns]
+                                                                            }
+                                                                          @the-part-row-is-below-the-second-rows-implies-the-conclusion |
+                                                                            lessThanNat(part_row, rows(second_left)) ->
+                                                                            lessThanNat(part_column, cols(second_right)) ->
+                                                                            (forall k: Nat;
+                                                                               lessThanNat(k, cols(first_left)) ->
+                                                                               lessThanNat(k, cols(whole_left)) ->
+                                                                               entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                            (forall k: Nat;
+                                                                               lessThanNat(k, rows(whole_right)) ->
+                                                                               lessThanNat(k, rows(first_right)) ->
+                                                                               entry(whole_right, k, j) =
+                                                                                 entry(first_right, k, part_column)) ->
+                                                                            (forall k: Nat;
+                                                                               lessThanNat(k, cols(second_left)) ->
+                                                                               lessThanNat(addNat(cols(first_left), k),
+                                                                                 cols(whole_left)) ->
+                                                                               entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                                 entry(second_left, part_row, k)) ->
+                                                                            (forall k: Nat;
+                                                                               lessThanNat(addNat(rows(first_right), k),
+                                                                                 rows(whole_right)) ->
+                                                                               lessThanNat(k, rows(second_right)) ->
+                                                                               entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                                 entry(second_right, k, part_column)) ->
+                                                                            entry(mul(whole_left, whole_right), i, j) =
+                                                                              addScalar(
+                                                                                entry(mul(first_left, first_right), part_row, part_column),
+                                                                                entry(mul(second_left, second_right), part_row,
+                                                                                  part_column))
+                                                                            [by discharge given-the-part-row-is-below-the-second-rows]
+                                                                        }
+                                                                      @the-part-column-is-below-the-first-columns-implies-the-conclusion |
+                                                                        lessThanNat(part_column, cols(first_right)) ->
+                                                                        lessThanNat(part_row, rows(second_left)) ->
+                                                                        lessThanNat(part_column, cols(second_right)) ->
+                                                                        (forall k: Nat;
+                                                                           lessThanNat(k, cols(first_left)) ->
+                                                                           lessThanNat(k, cols(whole_left)) ->
+                                                                           entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                        (forall k: Nat;
+                                                                           lessThanNat(k, rows(whole_right)) ->
+                                                                           lessThanNat(k, rows(first_right)) ->
+                                                                           entry(whole_right, k, j) =
+                                                                             entry(first_right, k, part_column)) ->
+                                                                        (forall k: Nat;
+                                                                           lessThanNat(k, cols(second_left)) ->
+                                                                           lessThanNat(addNat(cols(first_left), k),
+                                                                             cols(whole_left)) ->
+                                                                           entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                             entry(second_left, part_row, k)) ->
+                                                                        (forall k: Nat;
+                                                                           lessThanNat(addNat(rows(first_right), k),
+                                                                             rows(whole_right)) ->
+                                                                           lessThanNat(k, rows(second_right)) ->
+                                                                           entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                             entry(second_right, k, part_column)) ->
+                                                                        entry(mul(whole_left, whole_right), i, j) =
+                                                                          addScalar(
+                                                                            entry(mul(first_left, first_right), part_row, part_column),
+                                                                            entry(mul(second_left, second_right), part_row,
+                                                                              part_column))
+                                                                        [by discharge
+                                                                          given-the-part-column-is-below-the-first-columns]
+                                                                    }
+                                                                  @the-part-row-is-below-the-first-rows-implies-the-conclusion |
+                                                                    lessThanNat(part_row, rows(first_left)) ->
+                                                                    lessThanNat(part_column, cols(first_right)) ->
+                                                                    lessThanNat(part_row, rows(second_left)) ->
+                                                                    lessThanNat(part_column, cols(second_right)) ->
+                                                                    (forall k: Nat;
+                                                                       lessThanNat(k, cols(first_left)) ->
+                                                                       lessThanNat(k, cols(whole_left)) ->
+                                                                       entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                    (forall k: Nat;
+                                                                       lessThanNat(k, rows(whole_right)) ->
+                                                                       lessThanNat(k, rows(first_right)) ->
+                                                                       entry(whole_right, k, j) =
+                                                                         entry(first_right, k, part_column)) ->
+                                                                    (forall k: Nat;
+                                                                       lessThanNat(k, cols(second_left)) ->
+                                                                       lessThanNat(addNat(cols(first_left), k),
+                                                                         cols(whole_left)) ->
+                                                                       entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                         entry(second_left, part_row, k)) ->
+                                                                    (forall k: Nat;
+                                                                       lessThanNat(addNat(rows(first_right), k),
+                                                                         rows(whole_right)) ->
+                                                                       lessThanNat(k, rows(second_right)) ->
+                                                                       entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                         entry(second_right, k, part_column)) ->
+                                                                    entry(mul(whole_left, whole_right), i, j) =
+                                                                      addScalar(
+                                                                        entry(mul(first_left, first_right), part_row, part_column),
+                                                                        entry(mul(second_left, second_right), part_row,
+                                                                          part_column))
+                                                                    [by discharge given-the-part-row-is-below-the-first-rows]
+                                                                }
+                                                              @j-is-below-the-columns-implies-the-conclusion |
+                                                                lessThanNat(j, cols(whole_right)) ->
+                                                                lessThanNat(part_row, rows(first_left)) ->
+                                                                lessThanNat(part_column, cols(first_right)) ->
+                                                                lessThanNat(part_row, rows(second_left)) ->
+                                                                lessThanNat(part_column, cols(second_right)) ->
+                                                                (forall k: Nat;
+                                                                   lessThanNat(k, cols(first_left)) ->
+                                                                   lessThanNat(k, cols(whole_left)) ->
+                                                                   entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                                (forall k: Nat;
+                                                                   lessThanNat(k, rows(whole_right)) ->
+                                                                   lessThanNat(k, rows(first_right)) ->
+                                                                   entry(whole_right, k, j) =
+                                                                     entry(first_right, k, part_column)) ->
+                                                                (forall k: Nat;
+                                                                   lessThanNat(k, cols(second_left)) ->
+                                                                   lessThanNat(addNat(cols(first_left), k),
+                                                                     cols(whole_left)) ->
+                                                                   entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                     entry(second_left, part_row, k)) ->
+                                                                (forall k: Nat;
+                                                                   lessThanNat(addNat(rows(first_right), k),
+                                                                     rows(whole_right)) ->
+                                                                   lessThanNat(k, rows(second_right)) ->
+                                                                   entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                     entry(second_right, k, part_column)) ->
+                                                                entry(mul(whole_left, whole_right), i, j) =
+                                                                  addScalar(
+                                                                    entry(mul(first_left, first_right), part_row, part_column),
+                                                                    entry(mul(second_left, second_right), part_row,
+                                                                      part_column))
+                                                                [by discharge given-j-is-below-the-columns]
+                                                            }
+                                                          @i-is-below-the-rows-implies-the-conclusion |
+                                                            lessThanNat(i, rows(whole_left)) ->
+                                                            lessThanNat(j, cols(whole_right)) ->
+                                                            lessThanNat(part_row, rows(first_left)) ->
+                                                            lessThanNat(part_column, cols(first_right)) ->
+                                                            lessThanNat(part_row, rows(second_left)) ->
+                                                            lessThanNat(part_column, cols(second_right)) ->
+                                                            (forall k: Nat;
+                                                               lessThanNat(k, cols(first_left)) ->
+                                                               lessThanNat(k, cols(whole_left)) ->
+                                                               entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                            (forall k: Nat;
+                                                               lessThanNat(k, rows(whole_right)) ->
+                                                               lessThanNat(k, rows(first_right)) ->
+                                                               entry(whole_right, k, j) =
+                                                                 entry(first_right, k, part_column)) ->
+                                                            (forall k: Nat;
+                                                               lessThanNat(k, cols(second_left)) ->
+                                                               lessThanNat(addNat(cols(first_left), k),
+                                                                 cols(whole_left)) ->
+                                                               entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                                 entry(second_left, part_row, k)) ->
+                                                            (forall k: Nat;
+                                                               lessThanNat(addNat(rows(first_right), k),
+                                                                 rows(whole_right)) ->
+                                                               lessThanNat(k, rows(second_right)) ->
+                                                               entry(whole_right, addNat(rows(first_right), k), j) =
+                                                                 entry(second_right, k, part_column)) ->
+                                                            entry(mul(whole_left, whole_right), i, j) =
+                                                              addScalar(
+                                                                entry(mul(first_left, first_right), part_row, part_column),
+                                                                entry(mul(second_left, second_right), part_row,
+                                                                  part_column))
+                                                            [by discharge given-i-is-below-the-rows]
+                                                        }
+                                                      @the-second-blocks-meet-implies-the-conclusion |
+                                                        (cols(second_left) = rows(second_right)) ->
+                                                        lessThanNat(i, rows(whole_left)) ->
+                                                        lessThanNat(j, cols(whole_right)) ->
+                                                        lessThanNat(part_row, rows(first_left)) ->
+                                                        lessThanNat(part_column, cols(first_right)) ->
+                                                        lessThanNat(part_row, rows(second_left)) ->
+                                                        lessThanNat(part_column, cols(second_right)) ->
+                                                        (forall k: Nat;
+                                                           lessThanNat(k, cols(first_left)) ->
+                                                           lessThanNat(k, cols(whole_left)) ->
+                                                           entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                        (forall k: Nat;
+                                                           lessThanNat(k, rows(whole_right)) ->
+                                                           lessThanNat(k, rows(first_right)) ->
+                                                           entry(whole_right, k, j) =
+                                                             entry(first_right, k, part_column)) ->
+                                                        (forall k: Nat;
+                                                           lessThanNat(k, cols(second_left)) ->
+                                                           lessThanNat(addNat(cols(first_left), k),
+                                                             cols(whole_left)) ->
+                                                           entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                             entry(second_left, part_row, k)) ->
+                                                        (forall k: Nat;
+                                                           lessThanNat(addNat(rows(first_right), k),
+                                                             rows(whole_right)) ->
+                                                           lessThanNat(k, rows(second_right)) ->
+                                                           entry(whole_right, addNat(rows(first_right), k), j) =
+                                                             entry(second_right, k, part_column)) ->
+                                                        entry(mul(whole_left, whole_right), i, j) =
+                                                          addScalar(
+                                                            entry(mul(first_left, first_right), part_row, part_column),
+                                                            entry(mul(second_left, second_right), part_row,
+                                                              part_column))
+                                                        [by discharge given-the-second-blocks-meet]
+                                                    }
+                                                  @the-first-blocks-meet-implies-the-conclusion |
+                                                    (cols(first_left) = rows(first_right)) ->
+                                                    (cols(second_left) = rows(second_right)) ->
+                                                    lessThanNat(i, rows(whole_left)) ->
+                                                    lessThanNat(j, cols(whole_right)) ->
+                                                    lessThanNat(part_row, rows(first_left)) ->
+                                                    lessThanNat(part_column, cols(first_right)) ->
+                                                    lessThanNat(part_row, rows(second_left)) ->
+                                                    lessThanNat(part_column, cols(second_right)) ->
+                                                    (forall k: Nat;
+                                                       lessThanNat(k, cols(first_left)) ->
+                                                       lessThanNat(k, cols(whole_left)) ->
+                                                       entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                    (forall k: Nat;
+                                                       lessThanNat(k, rows(whole_right)) ->
+                                                       lessThanNat(k, rows(first_right)) ->
+                                                       entry(whole_right, k, j) =
+                                                         entry(first_right, k, part_column)) ->
+                                                    (forall k: Nat;
+                                                       lessThanNat(k, cols(second_left)) ->
+                                                       lessThanNat(addNat(cols(first_left), k),
+                                                         cols(whole_left)) ->
+                                                       entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                         entry(second_left, part_row, k)) ->
+                                                    (forall k: Nat;
+                                                       lessThanNat(addNat(rows(first_right), k),
+                                                         rows(whole_right)) ->
+                                                       lessThanNat(k, rows(second_right)) ->
+                                                       entry(whole_right, addNat(rows(first_right), k), j) =
+                                                         entry(second_right, k, part_column)) ->
+                                                    entry(mul(whole_left, whole_right), i, j) =
+                                                      addScalar(
+                                                        entry(mul(first_left, first_right), part_row, part_column),
+                                                        entry(mul(second_left, second_right), part_row,
+                                                          part_column))
+                                                    [by discharge given-the-first-blocks-meet]
+                                                }
+                                              @the-right-rows-are-the-left-columns-implies-the-conclusion |
+                                                (rows(whole_right) = cols(whole_left)) ->
+                                                (cols(first_left) = rows(first_right)) ->
+                                                (cols(second_left) = rows(second_right)) ->
+                                                lessThanNat(i, rows(whole_left)) ->
+                                                lessThanNat(j, cols(whole_right)) ->
+                                                lessThanNat(part_row, rows(first_left)) ->
+                                                lessThanNat(part_column, cols(first_right)) ->
+                                                lessThanNat(part_row, rows(second_left)) ->
+                                                lessThanNat(part_column, cols(second_right)) ->
+                                                (forall k: Nat;
+                                                   lessThanNat(k, cols(first_left)) ->
+                                                   lessThanNat(k, cols(whole_left)) ->
+                                                   entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                                (forall k: Nat;
+                                                   lessThanNat(k, rows(whole_right)) ->
+                                                   lessThanNat(k, rows(first_right)) ->
+                                                   entry(whole_right, k, j) =
+                                                     entry(first_right, k, part_column)) ->
+                                                (forall k: Nat;
+                                                   lessThanNat(k, cols(second_left)) ->
+                                                   lessThanNat(addNat(cols(first_left), k),
+                                                     cols(whole_left)) ->
+                                                   entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                     entry(second_left, part_row, k)) ->
+                                                (forall k: Nat;
+                                                   lessThanNat(addNat(rows(first_right), k),
+                                                     rows(whole_right)) ->
+                                                   lessThanNat(k, rows(second_right)) ->
+                                                   entry(whole_right, addNat(rows(first_right), k), j) =
+                                                     entry(second_right, k, part_column)) ->
+                                                entry(mul(whole_left, whole_right), i, j) =
+                                                  addScalar(
+                                                    entry(mul(first_left, first_right), part_row, part_column),
+                                                    entry(mul(second_left, second_right), part_row,
+                                                      part_column))
+                                                [by discharge given-the-right-rows-are-the-left-columns]
+                                            }
+                                          @the-inner-split-implies-the-conclusion |
+                                            (cols(whole_left) =
+                                               addNat(cols(first_left), cols(second_left))) ->
+                                            (rows(whole_right) = cols(whole_left)) ->
+                                            (cols(first_left) = rows(first_right)) ->
+                                            (cols(second_left) = rows(second_right)) ->
+                                            lessThanNat(i, rows(whole_left)) ->
+                                            lessThanNat(j, cols(whole_right)) ->
+                                            lessThanNat(part_row, rows(first_left)) ->
+                                            lessThanNat(part_column, cols(first_right)) ->
+                                            lessThanNat(part_row, rows(second_left)) ->
+                                            lessThanNat(part_column, cols(second_right)) ->
+                                            (forall k: Nat;
+                                               lessThanNat(k, cols(first_left)) ->
+                                               lessThanNat(k, cols(whole_left)) ->
+                                               entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                            (forall k: Nat;
+                                               lessThanNat(k, rows(whole_right)) ->
+                                               lessThanNat(k, rows(first_right)) ->
+                                               entry(whole_right, k, j) =
+                                                 entry(first_right, k, part_column)) ->
+                                            (forall k: Nat;
+                                               lessThanNat(k, cols(second_left)) ->
+                                               lessThanNat(addNat(cols(first_left), k),
+                                                 cols(whole_left)) ->
+                                               entry(whole_left, i, addNat(cols(first_left), k)) =
+                                                 entry(second_left, part_row, k)) ->
+                                            (forall k: Nat;
+                                               lessThanNat(addNat(rows(first_right), k),
+                                                 rows(whole_right)) ->
+                                               lessThanNat(k, rows(second_right)) ->
+                                               entry(whole_right, addNat(rows(first_right), k), j) =
+                                                 entry(second_right, k, part_column)) ->
+                                            entry(mul(whole_left, whole_right), i, j) =
+                                              addScalar(
+                                                entry(mul(first_left, first_right), part_row, part_column),
+                                                entry(mul(second_left, second_right), part_row,
+                                                  part_column))
+                                            [by discharge given-the-inner-split]
+                                        }
+                                      @discharge-part-column |
+                                        forall part_column: Nat;
+                                          (cols(whole_left) =
+                                             addNat(cols(first_left), cols(second_left))) ->
+                                          (rows(whole_right) = cols(whole_left)) ->
+                                          (cols(first_left) = rows(first_right)) ->
+                                          (cols(second_left) = rows(second_right)) ->
+                                          lessThanNat(i, rows(whole_left)) ->
+                                          lessThanNat(j, cols(whole_right)) ->
+                                          lessThanNat(part_row, rows(first_left)) ->
+                                          lessThanNat(part_column, cols(first_right)) ->
+                                          lessThanNat(part_row, rows(second_left)) ->
+                                          lessThanNat(part_column, cols(second_right)) ->
+                                          (forall k: Nat;
+                                             lessThanNat(k, cols(first_left)) ->
+                                             lessThanNat(k, cols(whole_left)) ->
+                                             entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                          (forall k: Nat;
+                                             lessThanNat(k, rows(whole_right)) ->
+                                             lessThanNat(k, rows(first_right)) ->
+                                             entry(whole_right, k, j) =
+                                               entry(first_right, k, part_column)) ->
+                                          (forall k: Nat;
+                                             lessThanNat(k, cols(second_left)) ->
+                                             lessThanNat(addNat(cols(first_left), k),
+                                               cols(whole_left)) ->
+                                             entry(whole_left, i, addNat(cols(first_left), k)) =
+                                               entry(second_left, part_row, k)) ->
+                                          (forall k: Nat;
+                                             lessThanNat(addNat(rows(first_right), k),
+                                               rows(whole_right)) ->
+                                             lessThanNat(k, rows(second_right)) ->
+                                             entry(whole_right, addNat(rows(first_right), k), j) =
+                                               entry(second_right, k, part_column)) ->
+                                          entry(mul(whole_left, whole_right), i, j) =
+                                            addScalar(
+                                              entry(mul(first_left, first_right), part_row, part_column),
+                                              entry(mul(second_left, second_right), part_row,
+                                                part_column))
+                                        [by generalize generalize-part-column]
+                                    }
+                                  @discharge-part-row |
+                                    forall part_row: Nat; forall part_column: Nat;
+                                      (cols(whole_left) =
+                                         addNat(cols(first_left), cols(second_left))) ->
+                                      (rows(whole_right) = cols(whole_left)) ->
+                                      (cols(first_left) = rows(first_right)) ->
+                                      (cols(second_left) = rows(second_right)) ->
+                                      lessThanNat(i, rows(whole_left)) ->
+                                      lessThanNat(j, cols(whole_right)) ->
+                                      lessThanNat(part_row, rows(first_left)) ->
+                                      lessThanNat(part_column, cols(first_right)) ->
+                                      lessThanNat(part_row, rows(second_left)) ->
+                                      lessThanNat(part_column, cols(second_right)) ->
+                                      (forall k: Nat;
+                                         lessThanNat(k, cols(first_left)) ->
+                                         lessThanNat(k, cols(whole_left)) ->
+                                         entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                      (forall k: Nat;
+                                         lessThanNat(k, rows(whole_right)) ->
+                                         lessThanNat(k, rows(first_right)) ->
+                                         entry(whole_right, k, j) =
+                                           entry(first_right, k, part_column)) ->
+                                      (forall k: Nat;
+                                         lessThanNat(k, cols(second_left)) ->
+                                         lessThanNat(addNat(cols(first_left), k),
+                                           cols(whole_left)) ->
+                                         entry(whole_left, i, addNat(cols(first_left), k)) =
+                                           entry(second_left, part_row, k)) ->
+                                      (forall k: Nat;
+                                         lessThanNat(addNat(rows(first_right), k),
+                                           rows(whole_right)) ->
+                                         lessThanNat(k, rows(second_right)) ->
+                                         entry(whole_right, addNat(rows(first_right), k), j) =
+                                           entry(second_right, k, part_column)) ->
+                                      entry(mul(whole_left, whole_right), i, j) =
+                                        addScalar(
+                                          entry(mul(first_left, first_right), part_row, part_column),
+                                          entry(mul(second_left, second_right), part_row,
+                                            part_column))
+                                    [by generalize generalize-part-row]
+                                }
+                              @discharge-j |
+                                forall j: Nat; forall part_row: Nat; forall part_column: Nat;
+                                  (cols(whole_left) =
+                                     addNat(cols(first_left), cols(second_left))) ->
+                                  (rows(whole_right) = cols(whole_left)) ->
+                                  (cols(first_left) = rows(first_right)) ->
+                                  (cols(second_left) = rows(second_right)) ->
+                                  lessThanNat(i, rows(whole_left)) ->
+                                  lessThanNat(j, cols(whole_right)) ->
+                                  lessThanNat(part_row, rows(first_left)) ->
+                                  lessThanNat(part_column, cols(first_right)) ->
+                                  lessThanNat(part_row, rows(second_left)) ->
+                                  lessThanNat(part_column, cols(second_right)) ->
+                                  (forall k: Nat;
+                                     lessThanNat(k, cols(first_left)) ->
+                                     lessThanNat(k, cols(whole_left)) ->
+                                     entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                                  (forall k: Nat;
+                                     lessThanNat(k, rows(whole_right)) ->
+                                     lessThanNat(k, rows(first_right)) ->
+                                     entry(whole_right, k, j) =
+                                       entry(first_right, k, part_column)) ->
+                                  (forall k: Nat;
+                                     lessThanNat(k, cols(second_left)) ->
+                                     lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                                     entry(whole_left, i, addNat(cols(first_left), k)) =
+                                       entry(second_left, part_row, k)) ->
+                                  (forall k: Nat;
+                                     lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                                     lessThanNat(k, rows(second_right)) ->
+                                     entry(whole_right, addNat(rows(first_right), k), j) =
+                                       entry(second_right, k, part_column)) ->
+                                  entry(mul(whole_left, whole_right), i, j) =
+                                    addScalar(
+                                      entry(mul(first_left, first_right), part_row, part_column),
+                                      entry(mul(second_left, second_right), part_row, part_column))
+                                [by generalize generalize-j]
+                            }
+                          @discharge-i |
+                            forall i: Nat; forall j: Nat; forall part_row: Nat;
+                            forall part_column: Nat;
+                              (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+                              (rows(whole_right) = cols(whole_left)) ->
+                              (cols(first_left) = rows(first_right)) ->
+                              (cols(second_left) = rows(second_right)) ->
+                              lessThanNat(i, rows(whole_left)) ->
+                              lessThanNat(j, cols(whole_right)) ->
+                              lessThanNat(part_row, rows(first_left)) ->
+                              lessThanNat(part_column, cols(first_right)) ->
+                              lessThanNat(part_row, rows(second_left)) ->
+                              lessThanNat(part_column, cols(second_right)) ->
+                              (forall k: Nat;
+                                 lessThanNat(k, cols(first_left)) ->
+                                 lessThanNat(k, cols(whole_left)) ->
+                                 entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                              (forall k: Nat;
+                                 lessThanNat(k, rows(whole_right)) ->
+                                 lessThanNat(k, rows(first_right)) ->
+                                 entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+                              (forall k: Nat;
+                                 lessThanNat(k, cols(second_left)) ->
+                                 lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                                 entry(whole_left, i, addNat(cols(first_left), k)) =
+                                   entry(second_left, part_row, k)) ->
+                              (forall k: Nat;
+                                 lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                                 lessThanNat(k, rows(second_right)) ->
+                                 entry(whole_right, addNat(rows(first_right), k), j) =
+                                   entry(second_right, k, part_column)) ->
+                              entry(mul(whole_left, whole_right), i, j) =
+                                addScalar(
+                                  entry(mul(first_left, first_right), part_row, part_column),
+                                  entry(mul(second_left, second_right), part_row, part_column))
+                            [by generalize generalize-i]
+                        }
+                      @discharge-second-right |
+                        forall second_right: Mat; forall i: Nat; forall j: Nat;
+                        forall part_row: Nat; forall part_column: Nat;
+                          (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+                          (rows(whole_right) = cols(whole_left)) ->
+                          (cols(first_left) = rows(first_right)) ->
+                          (cols(second_left) = rows(second_right)) ->
+                          lessThanNat(i, rows(whole_left)) ->
+                          lessThanNat(j, cols(whole_right)) ->
+                          lessThanNat(part_row, rows(first_left)) ->
+                          lessThanNat(part_column, cols(first_right)) ->
+                          lessThanNat(part_row, rows(second_left)) ->
+                          lessThanNat(part_column, cols(second_right)) ->
+                          (forall k: Nat;
+                             lessThanNat(k, cols(first_left)) ->
+                             lessThanNat(k, cols(whole_left)) ->
+                             entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                          (forall k: Nat;
+                             lessThanNat(k, rows(whole_right)) ->
+                             lessThanNat(k, rows(first_right)) ->
+                             entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+                          (forall k: Nat;
+                             lessThanNat(k, cols(second_left)) ->
+                             lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                             entry(whole_left, i, addNat(cols(first_left), k)) =
+                               entry(second_left, part_row, k)) ->
+                          (forall k: Nat;
+                             lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                             lessThanNat(k, rows(second_right)) ->
+                             entry(whole_right, addNat(rows(first_right), k), j) =
+                               entry(second_right, k, part_column)) ->
+                          entry(mul(whole_left, whole_right), i, j) =
+                            addScalar(entry(mul(first_left, first_right), part_row, part_column),
+                              entry(mul(second_left, second_right), part_row, part_column))
+                        [by generalize generalize-second-right]
+                    }
+                  @discharge-first-right |
+                    forall first_right: Mat; forall second_right: Mat; forall i: Nat; forall j: Nat;
+                    forall part_row: Nat; forall part_column: Nat;
+                      (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+                      (rows(whole_right) = cols(whole_left)) ->
+                      (cols(first_left) = rows(first_right)) ->
+                      (cols(second_left) = rows(second_right)) ->
+                      lessThanNat(i, rows(whole_left)) ->
+                      lessThanNat(j, cols(whole_right)) ->
+                      lessThanNat(part_row, rows(first_left)) ->
+                      lessThanNat(part_column, cols(first_right)) ->
+                      lessThanNat(part_row, rows(second_left)) ->
+                      lessThanNat(part_column, cols(second_right)) ->
+                      (forall k: Nat;
+                         lessThanNat(k, cols(first_left)) ->
+                         lessThanNat(k, cols(whole_left)) ->
+                         entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                      (forall k: Nat;
+                         lessThanNat(k, rows(whole_right)) ->
+                         lessThanNat(k, rows(first_right)) ->
+                         entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+                      (forall k: Nat;
+                         lessThanNat(k, cols(second_left)) ->
+                         lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                         entry(whole_left, i, addNat(cols(first_left), k)) =
+                           entry(second_left, part_row, k)) ->
+                      (forall k: Nat;
+                         lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                         lessThanNat(k, rows(second_right)) ->
+                         entry(whole_right, addNat(rows(first_right), k), j) =
+                           entry(second_right, k, part_column)) ->
+                      entry(mul(whole_left, whole_right), i, j) =
+                        addScalar(entry(mul(first_left, first_right), part_row, part_column),
+                          entry(mul(second_left, second_right), part_row, part_column))
+                    [by generalize generalize-first-right]
+                }
+              @discharge-second-left |
+                forall second_left: Mat; forall first_right: Mat; forall second_right: Mat;
+                forall i: Nat; forall j: Nat; forall part_row: Nat; forall part_column: Nat;
+                  (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+                  (rows(whole_right) = cols(whole_left)) ->
+                  (cols(first_left) = rows(first_right)) ->
+                  (cols(second_left) = rows(second_right)) ->
+                  lessThanNat(i, rows(whole_left)) ->
+                  lessThanNat(j, cols(whole_right)) ->
+                  lessThanNat(part_row, rows(first_left)) ->
+                  lessThanNat(part_column, cols(first_right)) ->
+                  lessThanNat(part_row, rows(second_left)) ->
+                  lessThanNat(part_column, cols(second_right)) ->
+                  (forall k: Nat;
+                     lessThanNat(k, cols(first_left)) ->
+                     lessThanNat(k, cols(whole_left)) ->
+                     entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+                  (forall k: Nat;
+                     lessThanNat(k, rows(whole_right)) ->
+                     lessThanNat(k, rows(first_right)) ->
+                     entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+                  (forall k: Nat;
+                     lessThanNat(k, cols(second_left)) ->
+                     lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                     entry(whole_left, i, addNat(cols(first_left), k)) =
+                       entry(second_left, part_row, k)) ->
+                  (forall k: Nat;
+                     lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                     lessThanNat(k, rows(second_right)) ->
+                     entry(whole_right, addNat(rows(first_right), k), j) =
+                       entry(second_right, k, part_column)) ->
+                  entry(mul(whole_left, whole_right), i, j) =
+                    addScalar(entry(mul(first_left, first_right), part_row, part_column),
+                      entry(mul(second_left, second_right), part_row, part_column))
+                [by generalize generalize-second-left]
+            }
+          @discharge-first-left |
+            forall first_left: Mat; forall second_left: Mat; forall first_right: Mat;
+            forall second_right: Mat; forall i: Nat; forall j: Nat; forall part_row: Nat;
+            forall part_column: Nat;
+              (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+              (rows(whole_right) = cols(whole_left)) ->
+              (cols(first_left) = rows(first_right)) ->
+              (cols(second_left) = rows(second_right)) ->
+              lessThanNat(i, rows(whole_left)) ->
+              lessThanNat(j, cols(whole_right)) ->
+              lessThanNat(part_row, rows(first_left)) ->
+              lessThanNat(part_column, cols(first_right)) ->
+              lessThanNat(part_row, rows(second_left)) ->
+              lessThanNat(part_column, cols(second_right)) ->
+              (forall k: Nat;
+                 lessThanNat(k, cols(first_left)) ->
+                 lessThanNat(k, cols(whole_left)) ->
+                 entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+              (forall k: Nat;
+                 lessThanNat(k, rows(whole_right)) ->
+                 lessThanNat(k, rows(first_right)) ->
+                 entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+              (forall k: Nat;
+                 lessThanNat(k, cols(second_left)) ->
+                 lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+                 entry(whole_left, i, addNat(cols(first_left), k)) =
+                   entry(second_left, part_row, k)) ->
+              (forall k: Nat;
+                 lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+                 lessThanNat(k, rows(second_right)) ->
+                 entry(whole_right, addNat(rows(first_right), k), j) =
+                   entry(second_right, k, part_column)) ->
+              entry(mul(whole_left, whole_right), i, j) =
+                addScalar(entry(mul(first_left, first_right), part_row, part_column),
+                  entry(mul(second_left, second_right), part_row, part_column))
+            [by generalize generalize-first-left]
+        }
+      @discharge-whole-right |
+        forall whole_right: Mat; forall first_left: Mat; forall second_left: Mat;
+        forall first_right: Mat; forall second_right: Mat; forall i: Nat; forall j: Nat;
+        forall part_row: Nat; forall part_column: Nat;
+          (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+          (rows(whole_right) = cols(whole_left)) ->
+          (cols(first_left) = rows(first_right)) ->
+          (cols(second_left) = rows(second_right)) ->
+          lessThanNat(i, rows(whole_left)) ->
+          lessThanNat(j, cols(whole_right)) ->
+          lessThanNat(part_row, rows(first_left)) ->
+          lessThanNat(part_column, cols(first_right)) ->
+          lessThanNat(part_row, rows(second_left)) ->
+          lessThanNat(part_column, cols(second_right)) ->
+          (forall k: Nat;
+             lessThanNat(k, cols(first_left)) ->
+             lessThanNat(k, cols(whole_left)) ->
+             entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+          (forall k: Nat;
+             lessThanNat(k, rows(whole_right)) ->
+             lessThanNat(k, rows(first_right)) ->
+             entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+          (forall k: Nat;
+             lessThanNat(k, cols(second_left)) ->
+             lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+             entry(whole_left, i, addNat(cols(first_left), k)) = entry(second_left, part_row, k)) ->
+          (forall k: Nat;
+             lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+             lessThanNat(k, rows(second_right)) ->
+             entry(whole_right, addNat(rows(first_right), k), j) =
+               entry(second_right, k, part_column)) ->
+          entry(mul(whole_left, whole_right), i, j) =
+            addScalar(entry(mul(first_left, first_right), part_row, part_column),
+              entry(mul(second_left, second_right), part_row, part_column))
+        [by generalize generalize-whole-right]
+    }
+  @conclusion |
+    forall whole_left: Mat; forall whole_right: Mat; forall first_left: Mat;
+    forall second_left: Mat; forall first_right: Mat; forall second_right: Mat; forall i: Nat;
+    forall j: Nat; forall part_row: Nat; forall part_column: Nat;
+      (cols(whole_left) = addNat(cols(first_left), cols(second_left))) ->
+      (rows(whole_right) = cols(whole_left)) ->
+      (cols(first_left) = rows(first_right)) ->
+      (cols(second_left) = rows(second_right)) ->
+      lessThanNat(i, rows(whole_left)) ->
+      lessThanNat(j, cols(whole_right)) ->
+      lessThanNat(part_row, rows(first_left)) ->
+      lessThanNat(part_column, cols(first_right)) ->
+      lessThanNat(part_row, rows(second_left)) ->
+      lessThanNat(part_column, cols(second_right)) ->
+      (forall k: Nat;
+         lessThanNat(k, cols(first_left)) ->
+         lessThanNat(k, cols(whole_left)) ->
+         entry(whole_left, i, k) = entry(first_left, part_row, k)) ->
+      (forall k: Nat;
+         lessThanNat(k, rows(whole_right)) ->
+         lessThanNat(k, rows(first_right)) ->
+         entry(whole_right, k, j) = entry(first_right, k, part_column)) ->
+      (forall k: Nat;
+         lessThanNat(k, cols(second_left)) ->
+         lessThanNat(addNat(cols(first_left), k), cols(whole_left)) ->
+         entry(whole_left, i, addNat(cols(first_left), k)) = entry(second_left, part_row, k)) ->
+      (forall k: Nat;
+         lessThanNat(addNat(rows(first_right), k), rows(whole_right)) ->
+         lessThanNat(k, rows(second_right)) ->
+         entry(whole_right, addNat(rows(first_right), k), j) =
+           entry(second_right, k, part_column)) ->
+      entry(mul(whole_left, whole_right), i, j) =
+        addScalar(entry(mul(first_left, first_right), part_row, part_column),
+          entry(mul(second_left, second_right), part_row, part_column))
+    [by generalize generalize-whole-left]
+qed
