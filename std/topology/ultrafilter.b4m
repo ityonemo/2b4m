@@ -1,0 +1,1257 @@
+// std/topology/ultrafilter.b4m — ULTRAFILTERS: the proper filters that decide every set.
+//
+// A filter is an ULTRAFILTER when it is proper and contains, for each set, the set or its
+// complement. A proper filter contains at most one of the two, so an ultrafilter contains exactly
+// one. The ultrafilters are the maximal proper filters: `anUltrafilterIsMaximal` and
+// `aMaximalProperFilterIsAnUltrafilter` are the two directions. The principal filter of a point
+// is an ultrafilter, and it converges to the point.
+//
+// Nothing here needs choice: the existence of an ultrafilter finer than a given proper filter is
+// `std/choice/ultrafilter.b4m`.
+
+theory filter <<< "std/topology/filter.b4m"
+theory topology <<< "std/topology.b4m"
+
+sort Element = filter.Element
+sort Set = filter.Set
+sort Filter = filter.Filter
+
+const EMPTY_SET = filter.EMPTY_SET
+const WHOLE_SPACE = filter.WHOLE_SPACE
+
+oper intersection = filter.intersection
+oper complement = topology.complement
+oper singleton = topology.singleton
+oper principal = filter.principal
+oper neighbourhoodFilter = filter.neighbourhoodFilter
+
+pred member = filter.member
+pred inFilter = filter.inFilter
+pred isProper = filter.isProper
+pred isFinerThan = filter.isFinerThan
+pred converges = filter.converges
+pred isNeighbourhood = filter.isNeighbourhood
+
+fact theIntersectionOfFilterSetsIsInTheFilter = filter.theIntersectionOfFilterSetsIsInTheFilter
+fact aSupersetOfAFilterSetIsInTheFilter = filter.aSupersetOfAFilterSetIsInTheFilter
+fact theWholeSpaceIsInEveryFilter = filter.theWholeSpaceIsInEveryFilter
+fact aFilterWithAGivenSpecificationExists = filter.aFilterWithAGivenSpecificationExists
+
+// `source_filter` is an ULTRAFILTER: it is proper, and it holds each set or its complement.
+
+pred isUltrafilter(source_filter: Filter) iff
+  (isProper(source_filter) and
+   (forall A: Set; inFilter(A, source_filter) or inFilter(complement(A), source_filter)))
+
+// What this file proves:
+
+intheory aSetAndItsComplementAreNotBothInAProperFilter
+intheory anUltrafilterHoldsASetExactlyWhenItLacksTheComplement
+intheory anUltrafilterIsMaximal
+intheory aMaximalProperFilterIsAnUltrafilter
+intheory thePrincipalFilterOfAPointIsAnUltrafilter
+intheory thePrincipalFilterOfAPointConvergesToIt
+intheory theFilterGeneratedByAFilterAndASetExists
+
+// A set and its complement meet in the empty set, and a proper filter lacks the empty set.
+theorem aSetAndItsComplementAreNotBothInAProperFilter:
+  forall source_filter: Filter; forall A: Set;
+    isProper(source_filter) ->
+    inFilter(A, source_filter) ->
+    (not inFilter(complement(A), source_filter))
+proof
+  @proper-means |
+    forall target_filter: Filter;
+      isProper(target_filter) iff (not inFilter(EMPTY_SET, target_filter))
+    [by definition isProper]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-A |
+        fix A: Set {
+          @given-source-filter-is-proper |
+            assume isProper(source_filter) {
+              @proper-at-source-filter |
+                isProper(source_filter) iff (not inFilter(EMPTY_SET, source_filter))
+                [using specialize proper-means(source_filter)]
+              @source-filter-is-proper |
+                isProper(source_filter)
+                [by hypothesis given-source-filter-is-proper]
+              @the-empty-set-is-not-large |
+                not inFilter(EMPTY_SET, source_filter)
+                [using tautology proper-at-source-filter source-filter-is-proper]
+              @given-A-is-large |
+                assume inFilter(A, source_filter) {
+                  @A-is-large |
+                    inFilter(A, source_filter)
+                    [by hypothesis given-A-is-large]
+                  @generalize-a |
+                    fix a: Element {
+                      @membership-in-the-meet |
+                        member(a, intersection(A, complement(A))) iff
+                        (member(a, A) and member(a, complement(A)))
+                        [using specialize topology.intersectionMember(A, complement(A), a)]
+                      @membership-in-the-complement |
+                        member(a, complement(A)) iff (not member(a, A))
+                        [using specialize topology.complementMember(A, a)]
+                      @nothing-is-in-the-empty-set |
+                        not member(a, EMPTY_SET)
+                        [using specialize topology.emptySetMember(a)]
+                      @conclusion-same-membership-at-a |
+                        member(a, intersection(A, complement(A))) iff member(a, EMPTY_SET)
+                        [using tautology membership-in-the-meet membership-in-the-complement
+                          nothing-is-in-the-empty-set]
+                    }
+                  @discharge-a |
+                    forall a: Element;
+                      member(a, intersection(A, complement(A))) iff member(a, EMPTY_SET)
+                    [by generalize generalize-a]
+                  @the-meet-is-the-empty-set |
+                    intersection(A, complement(A)) = EMPTY_SET
+                    [using specialize topology.sameMembersMeansEqual(intersection(A, complement(A)),
+                      EMPTY_SET) discharge-a]
+                  @given-the-complement-is-large |
+                    assume inFilter(complement(A), source_filter) {
+                      @the-complement-is-large |
+                        inFilter(complement(A), source_filter)
+                        [by hypothesis given-the-complement-is-large]
+                      @the-meet-is-large |
+                        inFilter(intersection(A, complement(A)), source_filter)
+                        [using specialize theIntersectionOfFilterSetsIsInTheFilter(source_filter, A,
+                          complement(A)) A-is-large the-complement-is-large]
+                      @conclusion-the-empty-set-is-large |
+                        inFilter(EMPTY_SET, source_filter)
+                        [by rewrite the-meet-is-the-empty-set the-meet-is-large]
+                    }
+                  @conclusion-the-complement-is-not-large |
+                    not inFilter(complement(A), source_filter)
+                    [by contradiction given-the-complement-is-large
+                      conclusion-the-empty-set-is-large the-empty-set-is-not-large]
+                }
+              @large-implies-the-complement-is-not-large |
+                inFilter(A, source_filter) -> (not inFilter(complement(A), source_filter))
+                [by discharge given-A-is-large]
+            }
+          @proper-implies-large-implies-the-complement-is-not-large |
+            isProper(source_filter) ->
+            inFilter(A, source_filter) ->
+            (not inFilter(complement(A), source_filter))
+            [by discharge given-source-filter-is-proper]
+        }
+      @discharge-A |
+        forall A: Set;
+          isProper(source_filter) ->
+          inFilter(A, source_filter) ->
+          (not inFilter(complement(A), source_filter))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall A: Set;
+      isProper(source_filter) ->
+      inFilter(A, source_filter) ->
+      (not inFilter(complement(A), source_filter))
+    [by generalize generalize-source-filter]
+qed
+
+// An ultrafilter holds exactly one of a set and its complement.
+theorem anUltrafilterHoldsASetExactlyWhenItLacksTheComplement:
+  forall source_filter: Filter; forall A: Set;
+    isUltrafilter(source_filter) ->
+    (inFilter(A, source_filter) iff (not inFilter(complement(A), source_filter)))
+proof
+  @ultrafilter-means |
+    forall target_filter: Filter;
+      isUltrafilter(target_filter) iff
+      (isProper(target_filter) and
+       (forall A: Set; inFilter(A, target_filter) or inFilter(complement(A), target_filter)))
+    [by definition isUltrafilter]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-A |
+        fix A: Set {
+          @given-source-filter-is-an-ultrafilter |
+            assume isUltrafilter(source_filter) {
+              @source-filter-is-an-ultrafilter |
+                isUltrafilter(source_filter)
+                [by hypothesis given-source-filter-is-an-ultrafilter]
+              @ultrafilter-at-source-filter |
+                isUltrafilter(source_filter) iff
+                (isProper(source_filter) and
+                 (forall A2: Set;
+                    inFilter(A2, source_filter) or inFilter(complement(A2), source_filter)))
+                [using specialize ultrafilter-means(source_filter)]
+              @proper-and-deciding |
+                isProper(source_filter) and
+                (forall A2: Set;
+                   inFilter(A2, source_filter) or inFilter(complement(A2), source_filter))
+                [using tautology ultrafilter-at-source-filter source-filter-is-an-ultrafilter]
+              @source-filter-is-proper |
+                isProper(source_filter)
+                [by and_lhs proper-and-deciding]
+              @source-filter-decides |
+                forall A2: Set;
+                  inFilter(A2, source_filter) or inFilter(complement(A2), source_filter)
+                [by and_rhs proper-and-deciding]
+              @decides-at-A |
+                inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                [using specialize source-filter-decides(A)]
+              @not-both-at-A |
+                inFilter(A, source_filter) -> (not inFilter(complement(A), source_filter))
+                [using specialize aSetAndItsComplementAreNotBothInAProperFilter(source_filter, A)
+                  source-filter-is-proper]
+              @conclusion-large-exactly-when-the-complement-is-not |
+                inFilter(A, source_filter) iff (not inFilter(complement(A), source_filter))
+                [using tautology decides-at-A not-both-at-A]
+            }
+          @ultrafilter-implies-large-exactly-when-the-complement-is-not |
+            isUltrafilter(source_filter) ->
+            (inFilter(A, source_filter) iff (not inFilter(complement(A), source_filter)))
+            [by discharge given-source-filter-is-an-ultrafilter]
+        }
+      @discharge-A |
+        forall A: Set;
+          isUltrafilter(source_filter) ->
+          (inFilter(A, source_filter) iff (not inFilter(complement(A), source_filter)))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall A: Set;
+      isUltrafilter(source_filter) ->
+      (inFilter(A, source_filter) iff (not inFilter(complement(A), source_filter)))
+    [by generalize generalize-source-filter]
+qed
+
+// A proper filter finer than an ultrafilter is the ultrafilter: a set it holds is held by the
+// ultrafilter, since otherwise the ultrafilter holds the complement, which the finer filter
+// then holds too.
+theorem anUltrafilterIsMaximal:
+  forall source_filter, target_filter: Filter;
+    isUltrafilter(source_filter) ->
+    isProper(target_filter) ->
+    isFinerThan(target_filter, source_filter) ->
+    isFinerThan(source_filter, target_filter)
+proof
+  @finer-means |
+    forall first_filter, second_filter: Filter;
+      isFinerThan(first_filter, second_filter) iff
+      (forall A: Set; inFilter(A, second_filter) -> inFilter(A, first_filter))
+    [by definition isFinerThan]
+  @ultrafilter-means |
+    forall third_filter: Filter;
+      isUltrafilter(third_filter) iff
+      (isProper(third_filter) and
+       (forall A: Set; inFilter(A, third_filter) or inFilter(complement(A), third_filter)))
+    [by definition isUltrafilter]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-target-filter |
+        fix target_filter: Filter {
+          @given-source-filter-is-an-ultrafilter |
+            assume isUltrafilter(source_filter) {
+              @ultrafilter-at-source-filter |
+                isUltrafilter(source_filter) iff
+                (isProper(source_filter) and
+                 (forall A: Set;
+                    inFilter(A, source_filter) or inFilter(complement(A), source_filter)))
+                [using specialize ultrafilter-means(source_filter)]
+              @source-filter-is-an-ultrafilter |
+                isUltrafilter(source_filter)
+                [by hypothesis given-source-filter-is-an-ultrafilter]
+              @proper-and-deciding |
+                isProper(source_filter) and
+                (forall A: Set;
+                   inFilter(A, source_filter) or inFilter(complement(A), source_filter))
+                [using tautology ultrafilter-at-source-filter source-filter-is-an-ultrafilter]
+              @source-filter-decides |
+                forall A: Set; inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                [by and_rhs proper-and-deciding]
+              @given-target-filter-is-proper |
+                assume isProper(target_filter) {
+                  @target-filter-is-proper |
+                    isProper(target_filter)
+                    [by hypothesis given-target-filter-is-proper]
+                  @given-target-filter-is-finer |
+                    assume isFinerThan(target_filter, source_filter) {
+                      @target-filter-is-finer |
+                        isFinerThan(target_filter, source_filter)
+                        [by hypothesis given-target-filter-is-finer]
+                      @finer-at-the-filters |
+                        isFinerThan(target_filter, source_filter) iff
+                        (forall A: Set; inFilter(A, source_filter) -> inFilter(A, target_filter))
+                        [using specialize finer-means(target_filter, source_filter)]
+                      @every-source-set-is-target-large |
+                        forall A: Set; inFilter(A, source_filter) -> inFilter(A, target_filter)
+                        [using tautology finer-at-the-filters target-filter-is-finer]
+                      @generalize-A |
+                        fix A: Set {
+                          @given-A-is-target-large |
+                            assume inFilter(A, target_filter) {
+                              @A-is-target-large |
+                                inFilter(A, target_filter)
+                                [by hypothesis given-A-is-target-large]
+                              @decides-at-A |
+                                inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                                [using specialize source-filter-decides(A)]
+                              @the-complement-lifts |
+                                inFilter(complement(A), source_filter) ->
+                                inFilter(complement(A), target_filter)
+                                [using specialize every-source-set-is-target-large(complement(A))]
+                              @not-both-in-target-filter |
+                                inFilter(A, target_filter) ->
+                                (not inFilter(complement(A), target_filter))
+                                [using specialize aSetAndItsComplementAreNotBothInAProperFilter(
+                                  target_filter, A) target-filter-is-proper]
+                              @conclusion-A-is-source-large |
+                                inFilter(A, source_filter)
+                                [using tautology decides-at-A the-complement-lifts
+                                  not-both-in-target-filter A-is-target-large]
+                            }
+                          @target-large-implies-source-large |
+                            inFilter(A, target_filter) -> inFilter(A, source_filter)
+                            [by discharge given-A-is-target-large]
+                        }
+                      @discharge-A |
+                        forall A: Set; inFilter(A, target_filter) -> inFilter(A, source_filter)
+                        [by generalize generalize-A]
+                      @finer-at-the-reverse |
+                        isFinerThan(source_filter, target_filter) iff
+                        (forall A: Set; inFilter(A, target_filter) -> inFilter(A, source_filter))
+                        [using specialize finer-means(source_filter, target_filter)]
+                      @conclusion-source-filter-is-finer |
+                        isFinerThan(source_filter, target_filter)
+                        [using tautology finer-at-the-reverse discharge-A]
+                    }
+                  @finer-implies-source-filter-is-finer |
+                    isFinerThan(target_filter, source_filter) ->
+                    isFinerThan(source_filter, target_filter)
+                    [by discharge given-target-filter-is-finer]
+                }
+              @proper-implies-finer-implies-source-filter-is-finer |
+                isProper(target_filter) ->
+                isFinerThan(target_filter, source_filter) ->
+                isFinerThan(source_filter, target_filter)
+                [by discharge given-target-filter-is-proper]
+            }
+          @ultrafilter-implies-proper-implies-finer-implies-source-filter-is-finer |
+            isUltrafilter(source_filter) ->
+            isProper(target_filter) ->
+            isFinerThan(target_filter, source_filter) ->
+            isFinerThan(source_filter, target_filter)
+            [by discharge given-source-filter-is-an-ultrafilter]
+        }
+      @discharge-target-filter |
+        forall target_filter: Filter;
+          isUltrafilter(source_filter) ->
+          isProper(target_filter) ->
+          isFinerThan(target_filter, source_filter) ->
+          isFinerThan(source_filter, target_filter)
+        [by generalize generalize-target-filter]
+    }
+  @conclusion |
+    forall source_filter, target_filter: Filter;
+      isUltrafilter(source_filter) ->
+      isProper(target_filter) ->
+      isFinerThan(target_filter, source_filter) ->
+      isFinerThan(source_filter, target_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// The sets that contain the meet of a set of the filter with `A` are the sets of a filter: the
+// specification holds of the whole space and is closed under supersets and meets.
+theorem theFilterGeneratedByAFilterAndASetExists:
+  forall source_filter: Filter; forall A: Set; exists generated_filter: Filter; forall B: Set;
+    inFilter(B, generated_filter) iff
+    (exists LargeSet: Set;
+       inFilter(LargeSet, source_filter) and topology.subset(intersection(LargeSet, A), B))
+proof
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @generalize-A |
+        fix A: Set {
+          @the-whole-space-is-large |
+            inFilter(WHOLE_SPACE, source_filter)
+            [using specialize theWholeSpaceIsInEveryFilter(source_filter)]
+          @generalize-point |
+            fix point: Element {
+              @point-is-in-the-whole-space |
+                member(point, WHOLE_SPACE)
+                [using specialize topology.everyPointIsInTheWholeSpace(point)]
+              @conclusion-member-in-the-whole-space |
+                member(point, intersection(WHOLE_SPACE, A)) -> member(point, WHOLE_SPACE)
+                [using tautology point-is-in-the-whole-space]
+            }
+          @discharge-point |
+            topology.subset(intersection(WHOLE_SPACE, A), WHOLE_SPACE)
+            [by generalize generalize-point]
+          @the-whole-space-facts |
+            inFilter(WHOLE_SPACE, source_filter) and
+            topology.subset(intersection(WHOLE_SPACE, A), WHOLE_SPACE)
+            [by both the-whole-space-is-large discharge-point]
+          @holds-of-the-whole-space |
+            exists LargeSet: Set;
+              inFilter(LargeSet, source_filter) and
+              topology.subset(intersection(LargeSet, A), WHOLE_SPACE)
+            [by witness(WHOLE_SPACE) the-whole-space-facts]
+          @generalize-B |
+            fix B: Set {
+              @generalize-BAbove |
+                fix BAbove: Set {
+                  @given-B-is-specified |
+                    assume exists LargeSet: Set;
+                        inFilter(LargeSet, source_filter) and
+                        topology.subset(intersection(LargeSet, A), B) {
+                      @B-specification-exists |
+                        exists LargeSet: Set;
+                          inFilter(LargeSet, source_filter) and
+                          topology.subset(intersection(LargeSet, A), B)
+                        [by hypothesis given-B-is-specified]
+                      @given-B-is-below-BAbove |
+                        assume topology.subset(B, BAbove) {
+                          @B-is-below-BAbove |
+                            topology.subset(B, BAbove)
+                            [by hypothesis given-B-is-below-BAbove]
+                          @with-large-set-ChosenLarge |
+                            unpack ChosenLarge: Set from B-specification-exists {
+                              @ChosenLarge-facts |
+                                inFilter(ChosenLarge, source_filter) and
+                                topology.subset(intersection(ChosenLarge, A), B)
+                                [by hypothesis with-large-set-ChosenLarge]
+                              @ChosenLarge-is-large |
+                                inFilter(ChosenLarge, source_filter)
+                                [by and_lhs ChosenLarge-facts]
+                              @meet-is-in-B |
+                                topology.subset(intersection(ChosenLarge, A), B)
+                                [by and_rhs ChosenLarge-facts]
+                              @meet-is-in-BAbove |
+                                topology.subset(intersection(ChosenLarge, A), BAbove)
+                                [using specialize topology.subsetsCompose(
+                                  intersection(ChosenLarge, A), B, BAbove) meet-is-in-B
+                                  B-is-below-BAbove]
+                              @facts-for-BAbove |
+                                inFilter(ChosenLarge, source_filter) and
+                                topology.subset(intersection(ChosenLarge, A), BAbove)
+                                [by both ChosenLarge-is-large meet-is-in-BAbove]
+                              @conclusion-BAbove-is-specified |
+                                exists LargeSet: Set;
+                                  inFilter(LargeSet, source_filter) and
+                                  topology.subset(intersection(LargeSet, A), BAbove)
+                                [by witness(ChosenLarge) facts-for-BAbove]
+                            }
+                          @conclusion-BAbove-is-specified-from-the-witness |
+                            exists LargeSet: Set;
+                              inFilter(LargeSet, source_filter) and
+                              topology.subset(intersection(LargeSet, A), BAbove)
+                            [by unpacked with-large-set-ChosenLarge]
+                        }
+                      @below-implies-BAbove-is-specified |
+                        topology.subset(B, BAbove) ->
+                        exists LargeSet: Set;
+                          inFilter(LargeSet, source_filter) and
+                          topology.subset(intersection(LargeSet, A), BAbove)
+                        [by discharge given-B-is-below-BAbove]
+                    }
+                  @specified-implies-below-implies-BAbove-is-specified |
+                    (exists LargeSet: Set;
+                       inFilter(LargeSet, source_filter) and
+                       topology.subset(intersection(LargeSet, A), B)) ->
+                    topology.subset(B, BAbove) ->
+                    exists LargeSet: Set;
+                      inFilter(LargeSet, source_filter) and
+                      topology.subset(intersection(LargeSet, A), BAbove)
+                    [by discharge given-B-is-specified]
+                }
+              @discharge-BAbove |
+                forall BAbove: Set;
+                  (exists LargeSet: Set;
+                     inFilter(LargeSet, source_filter) and
+                     topology.subset(intersection(LargeSet, A), B)) ->
+                  topology.subset(B, BAbove) ->
+                  exists LargeSet: Set;
+                    inFilter(LargeSet, source_filter) and
+                    topology.subset(intersection(LargeSet, A), BAbove)
+                [by generalize generalize-BAbove]
+            }
+          @discharge-B |
+            forall B, BAbove: Set;
+              (exists LargeSet: Set;
+                 inFilter(LargeSet, source_filter) and
+                 topology.subset(intersection(LargeSet, A), B)) ->
+              topology.subset(B, BAbove) ->
+              exists LargeSet: Set;
+                inFilter(LargeSet, source_filter) and
+                topology.subset(intersection(LargeSet, A), BAbove)
+            [by generalize generalize-B]
+          @generalize-FirstSet |
+            fix FirstSet: Set {
+              @generalize-SecondSet |
+                fix SecondSet: Set {
+                  @given-FirstSet-is-specified |
+                    assume exists LargeSet: Set;
+                        inFilter(LargeSet, source_filter) and
+                        topology.subset(intersection(LargeSet, A), FirstSet) {
+                      @FirstSet-specification-exists |
+                        exists LargeSet: Set;
+                          inFilter(LargeSet, source_filter) and
+                          topology.subset(intersection(LargeSet, A), FirstSet)
+                        [by hypothesis given-FirstSet-is-specified]
+                      @given-SecondSet-is-specified |
+                        assume exists LargeSet: Set;
+                            inFilter(LargeSet, source_filter) and
+                            topology.subset(intersection(LargeSet, A), SecondSet) {
+                          @SecondSet-specification-exists |
+                            exists LargeSet: Set;
+                              inFilter(LargeSet, source_filter) and
+                              topology.subset(intersection(LargeSet, A), SecondSet)
+                            [by hypothesis given-SecondSet-is-specified]
+                          @with-large-set-FirstLarge |
+                            unpack FirstLarge: Set from FirstSet-specification-exists {
+                              @FirstLarge-facts |
+                                inFilter(FirstLarge, source_filter) and
+                                topology.subset(intersection(FirstLarge, A), FirstSet)
+                                [by hypothesis with-large-set-FirstLarge]
+                              @FirstLarge-is-large |
+                                inFilter(FirstLarge, source_filter)
+                                [by and_lhs FirstLarge-facts]
+                              @first-meet-is-in-FirstSet |
+                                topology.subset(intersection(FirstLarge, A), FirstSet)
+                                [by and_rhs FirstLarge-facts]
+                              @with-large-set-SecondLarge |
+                                unpack SecondLarge: Set from SecondSet-specification-exists {
+                                  @SecondLarge-facts |
+                                    inFilter(SecondLarge, source_filter) and
+                                    topology.subset(intersection(SecondLarge, A), SecondSet)
+                                    [by hypothesis with-large-set-SecondLarge]
+                                  @SecondLarge-is-large |
+                                    inFilter(SecondLarge, source_filter)
+                                    [by and_lhs SecondLarge-facts]
+                                  @second-meet-is-in-SecondSet |
+                                    topology.subset(intersection(SecondLarge, A), SecondSet)
+                                    [by and_rhs SecondLarge-facts]
+                                  @the-meet-of-large-sets-is-large |
+                                    inFilter(intersection(FirstLarge, SecondLarge), source_filter)
+                                    [using specialize theIntersectionOfFilterSetsIsInTheFilter(
+                                      source_filter, FirstLarge, SecondLarge) FirstLarge-is-large
+                                      SecondLarge-is-large]
+                                  @generalize-meet-point |
+                                    fix meet_point: Element {
+                                      @given-point-is-in-the-meet |
+                                        assume member(meet_point,
+                                            intersection(intersection(FirstLarge, SecondLarge), A)) {
+                                          @point-is-in-the-meet |
+                                            member(meet_point,
+                                              intersection(intersection(FirstLarge, SecondLarge), A))
+                                            [by hypothesis given-point-is-in-the-meet]
+                                          @meet-membership |
+                                            member(meet_point,
+                                              intersection(intersection(FirstLarge, SecondLarge), A)) iff
+                                            (member(meet_point,
+                                               intersection(FirstLarge, SecondLarge)) and
+                                             member(meet_point, A))
+                                            [using specialize topology.intersectionMember(
+                                              intersection(FirstLarge, SecondLarge), A, meet_point)]
+                                          @large-meet-membership |
+                                            member(meet_point,
+                                              intersection(FirstLarge, SecondLarge)) iff
+                                            (member(meet_point, FirstLarge) and
+                                             member(meet_point, SecondLarge))
+                                            [using specialize topology.intersectionMember(FirstLarge,
+                                              SecondLarge, meet_point)]
+                                          @first-meet-membership |
+                                            member(meet_point, intersection(FirstLarge, A)) iff
+                                            (member(meet_point, FirstLarge) and member(meet_point, A))
+                                            [using specialize topology.intersectionMember(FirstLarge, A,
+                                              meet_point)]
+                                          @second-meet-membership |
+                                            member(meet_point, intersection(SecondLarge, A)) iff
+                                            (member(meet_point, SecondLarge) and member(meet_point, A))
+                                            [using specialize topology.intersectionMember(SecondLarge,
+                                              A, meet_point)]
+                                          @point-in-first-meet-gives-FirstSet |
+                                            member(meet_point, intersection(FirstLarge, A)) ->
+                                            member(meet_point, FirstSet)
+                                            [using specialize first-meet-is-in-FirstSet(meet_point)]
+                                          @point-in-second-meet-gives-SecondSet |
+                                            member(meet_point, intersection(SecondLarge, A)) ->
+                                            member(meet_point, SecondSet)
+                                            [using specialize second-meet-is-in-SecondSet(meet_point)]
+                                          @both-sets-membership |
+                                            member(meet_point, intersection(FirstSet, SecondSet)) iff
+                                            (member(meet_point, FirstSet) and
+                                             member(meet_point, SecondSet))
+                                            [using specialize topology.intersectionMember(FirstSet,
+                                              SecondSet, meet_point)]
+                                          @conclusion-point-is-in-both-sets |
+                                            member(meet_point, intersection(FirstSet, SecondSet))
+                                            [using tautology point-is-in-the-meet meet-membership
+                                              large-meet-membership first-meet-membership
+                                              second-meet-membership point-in-first-meet-gives-FirstSet
+                                              point-in-second-meet-gives-SecondSet both-sets-membership]
+                                        }
+                                      @meet-implies-both-sets |
+                                        member(meet_point,
+                                          intersection(intersection(FirstLarge, SecondLarge), A)) ->
+                                        member(meet_point, intersection(FirstSet, SecondSet))
+                                        [by discharge given-point-is-in-the-meet]
+                                    }
+                                  @discharge-meet-point |
+                                    topology.subset(
+                                      intersection(intersection(FirstLarge, SecondLarge), A),
+                                      intersection(FirstSet, SecondSet))
+                                    [by generalize generalize-meet-point]
+                                  @facts-for-both-sets |
+                                    inFilter(intersection(FirstLarge, SecondLarge),
+                                      source_filter) and
+                                    topology.subset(
+                                      intersection(intersection(FirstLarge, SecondLarge), A),
+                                      intersection(FirstSet, SecondSet))
+                                    [by both the-meet-of-large-sets-is-large discharge-meet-point]
+                                  @conclusion-both-sets-are-specified |
+                                    exists LargeSet: Set;
+                                      inFilter(LargeSet, source_filter) and
+                                      topology.subset(intersection(LargeSet, A),
+                                        intersection(FirstSet, SecondSet))
+                                    [by witness(intersection(FirstLarge, SecondLarge))
+                                      facts-for-both-sets]
+                                }
+                              @conclusion-both-sets-are-specified-from-the-second |
+                                exists LargeSet: Set;
+                                  inFilter(LargeSet, source_filter) and
+                                  topology.subset(intersection(LargeSet, A),
+                                    intersection(FirstSet, SecondSet))
+                                [by unpacked with-large-set-SecondLarge]
+                            }
+                          @conclusion-both-sets-are-specified-from-the-first |
+                            exists LargeSet: Set;
+                              inFilter(LargeSet, source_filter) and
+                              topology.subset(intersection(LargeSet, A),
+                                intersection(FirstSet, SecondSet))
+                            [by unpacked with-large-set-FirstLarge]
+                        }
+                      @second-is-specified-implies-both-sets-are |
+                        (exists LargeSet: Set;
+                           inFilter(LargeSet, source_filter) and
+                           topology.subset(intersection(LargeSet, A), SecondSet)) ->
+                        exists LargeSet: Set;
+                          inFilter(LargeSet, source_filter) and
+                          topology.subset(intersection(LargeSet, A),
+                            intersection(FirstSet, SecondSet))
+                        [by discharge given-SecondSet-is-specified]
+                    }
+                  @first-is-specified-implies-second-implies-both |
+                    (exists LargeSet: Set;
+                       inFilter(LargeSet, source_filter) and
+                       topology.subset(intersection(LargeSet, A), FirstSet)) ->
+                    (exists LargeSet: Set;
+                       inFilter(LargeSet, source_filter) and
+                       topology.subset(intersection(LargeSet, A), SecondSet)) ->
+                    exists LargeSet: Set;
+                      inFilter(LargeSet, source_filter) and
+                      topology.subset(intersection(LargeSet, A), intersection(FirstSet, SecondSet))
+                    [by discharge given-FirstSet-is-specified]
+                }
+              @discharge-SecondSet |
+                forall SecondSet: Set;
+                  (exists LargeSet: Set;
+                     inFilter(LargeSet, source_filter) and
+                     topology.subset(intersection(LargeSet, A), FirstSet)) ->
+                  (exists LargeSet: Set;
+                     inFilter(LargeSet, source_filter) and
+                     topology.subset(intersection(LargeSet, A), SecondSet)) ->
+                  exists LargeSet: Set;
+                    inFilter(LargeSet, source_filter) and
+                    topology.subset(intersection(LargeSet, A), intersection(FirstSet, SecondSet))
+                [by generalize generalize-SecondSet]
+            }
+          @discharge-FirstSet |
+            forall FirstSet, SecondSet: Set;
+              (exists LargeSet: Set;
+                 inFilter(LargeSet, source_filter) and
+                 topology.subset(intersection(LargeSet, A), FirstSet)) ->
+              (exists LargeSet: Set;
+                 inFilter(LargeSet, source_filter) and
+                 topology.subset(intersection(LargeSet, A), SecondSet)) ->
+              exists LargeSet: Set;
+                inFilter(LargeSet, source_filter) and
+                topology.subset(intersection(LargeSet, A), intersection(FirstSet, SecondSet))
+            [by generalize generalize-FirstSet]
+          @conclusion-the-generated-filter-exists |
+            exists generated_filter: Filter; forall B: Set;
+              inFilter(B, generated_filter) iff
+              (exists LargeSet: Set;
+                 inFilter(LargeSet, source_filter) and
+                 topology.subset(intersection(LargeSet, A), B))
+            [using instantiation aFilterWithAGivenSpecificationExists(
+              (fun B: Set => exists LargeSet: Set;
+                 inFilter(LargeSet, source_filter) and
+                 topology.subset(intersection(LargeSet, A), B))) holds-of-the-whole-space
+              discharge-B discharge-FirstSet]
+        }
+      @discharge-A |
+        forall A: Set; exists generated_filter: Filter; forall B: Set;
+          inFilter(B, generated_filter) iff
+          (exists LargeSet: Set;
+             inFilter(LargeSet, source_filter) and topology.subset(intersection(LargeSet, A), B))
+        [by generalize generalize-A]
+    }
+  @conclusion |
+    forall source_filter: Filter; forall A: Set; exists generated_filter: Filter; forall B: Set;
+      inFilter(B, generated_filter) iff
+      (exists LargeSet: Set;
+         inFilter(LargeSet, source_filter) and topology.subset(intersection(LargeSet, A), B))
+    [by generalize generalize-source-filter]
+qed
+
+// A maximal proper filter is an ultrafilter: for a set `A`, the filter generated by the filter and
+// `A` is proper, and then it is finer than the filter, so it is the filter and holds `A`; or it is
+// improper, and then some large set misses `A`, so the filter holds the complement.
+theorem aMaximalProperFilterIsAnUltrafilter:
+  forall source_filter: Filter;
+    isProper(source_filter) ->
+    (forall target_filter: Filter;
+       isProper(target_filter) ->
+       isFinerThan(target_filter, source_filter) ->
+       isFinerThan(source_filter, target_filter)) ->
+    isUltrafilter(source_filter)
+proof
+  @finer-means |
+    forall first_filter, second_filter: Filter;
+      isFinerThan(first_filter, second_filter) iff
+      (forall A: Set; inFilter(A, second_filter) -> inFilter(A, first_filter))
+    [by definition isFinerThan]
+  @proper-means |
+    forall third_filter: Filter; isProper(third_filter) iff (not inFilter(EMPTY_SET, third_filter))
+    [by definition isProper]
+  @ultrafilter-means |
+    forall fourth_filter: Filter;
+      isUltrafilter(fourth_filter) iff
+      (isProper(fourth_filter) and
+       (forall A: Set; inFilter(A, fourth_filter) or inFilter(complement(A), fourth_filter)))
+    [by definition isUltrafilter]
+  @generalize-source-filter |
+    fix source_filter: Filter {
+      @given-source-filter-is-proper |
+        assume isProper(source_filter) {
+          @source-filter-is-proper |
+            isProper(source_filter)
+            [by hypothesis given-source-filter-is-proper]
+          @given-source-filter-is-maximal |
+            assume forall target_filter: Filter;
+                isProper(target_filter) ->
+                isFinerThan(target_filter, source_filter) ->
+                isFinerThan(source_filter, target_filter) {
+              @source-filter-is-maximal |
+                forall target_filter: Filter;
+                  isProper(target_filter) ->
+                  isFinerThan(target_filter, source_filter) ->
+                  isFinerThan(source_filter, target_filter)
+                [by hypothesis given-source-filter-is-maximal]
+              @generalize-A |
+                fix A: Set {
+                  @the-generated-filter-exists |
+                    exists candidate_filter: Filter; forall B: Set;
+                      inFilter(B, candidate_filter) iff
+                      (exists LargeSet: Set;
+                         inFilter(LargeSet, source_filter) and
+                         topology.subset(intersection(LargeSet, A), B))
+                    [using specialize theFilterGeneratedByAFilterAndASetExists(source_filter, A)]
+                  @with-refinement-generated-filter |
+                    unpack generated_filter: Filter from the-generated-filter-exists {
+                      @generation |
+                        forall B: Set;
+                          inFilter(B, generated_filter) iff
+                          (exists LargeSet: Set;
+                             inFilter(LargeSet, source_filter) and
+                             topology.subset(intersection(LargeSet, A), B))
+                        [by hypothesis with-refinement-generated-filter]
+                      @properness-is-decided |
+                        inFilter(EMPTY_SET, generated_filter) or
+                        (not inFilter(EMPTY_SET, generated_filter))
+                        [using tautology]
+                      @when-the-generated-filter-is-improper |
+                        assume inFilter(EMPTY_SET, generated_filter) {
+                          @the-empty-set-is-generated |
+                            inFilter(EMPTY_SET, generated_filter)
+                            [by hypothesis when-the-generated-filter-is-improper]
+                          @generation-at-the-empty-set |
+                            inFilter(EMPTY_SET, generated_filter) iff
+                            (exists LargeSet: Set;
+                               inFilter(LargeSet, source_filter) and
+                               topology.subset(intersection(LargeSet, A), EMPTY_SET))
+                            [using specialize generation(EMPTY_SET)]
+                          @a-large-set-misses-A-exists |
+                            exists LargeSet: Set;
+                              inFilter(LargeSet, source_filter) and
+                              topology.subset(intersection(LargeSet, A), EMPTY_SET)
+                            [using tautology generation-at-the-empty-set the-empty-set-is-generated]
+                          @with-large-set-MissingLarge |
+                            unpack MissingLarge: Set from a-large-set-misses-A-exists {
+                              @MissingLarge-facts |
+                                inFilter(MissingLarge, source_filter) and
+                                topology.subset(intersection(MissingLarge, A), EMPTY_SET)
+                                [by hypothesis with-large-set-MissingLarge]
+                              @MissingLarge-is-large |
+                                inFilter(MissingLarge, source_filter)
+                                [by and_lhs MissingLarge-facts]
+                              @MissingLarge-meets-nothing |
+                                topology.subset(intersection(MissingLarge, A), EMPTY_SET)
+                                [by and_rhs MissingLarge-facts]
+                              @generalize-point |
+                                fix point: Element {
+                                  @meet-membership |
+                                    member(point, intersection(MissingLarge, A)) iff
+                                    (member(point, MissingLarge) and member(point, A))
+                                    [using specialize topology.intersectionMember(MissingLarge, A,
+                                      point)]
+                                  @meet-point-is-empty |
+                                    member(point, intersection(MissingLarge, A)) ->
+                                    member(point, EMPTY_SET)
+                                    [using specialize MissingLarge-meets-nothing(point)]
+                                  @point-is-not-in-the-empty-set |
+                                    not member(point, EMPTY_SET)
+                                    [using specialize topology.emptySetMember(point)]
+                                  @complement-membership |
+                                    member(point, complement(A)) iff (not member(point, A))
+                                    [using specialize topology.complementMember(A, point)]
+                                  @conclusion-point-of-the-large-set-is-in-the-complement |
+                                    member(point, MissingLarge) -> member(point, complement(A))
+                                    [using tautology meet-membership meet-point-is-empty
+                                      point-is-not-in-the-empty-set complement-membership]
+                                }
+                              @discharge-point |
+                                topology.subset(MissingLarge, complement(A))
+                                [by generalize generalize-point]
+                              @the-complement-is-large |
+                                inFilter(complement(A), source_filter)
+                                [using specialize aSupersetOfAFilterSetIsInTheFilter(source_filter,
+                                  MissingLarge, complement(A)) MissingLarge-is-large
+                                  discharge-point]
+                              @conclusion-A-or-the-complement-is-large-when-improper |
+                                inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                                [using tautology the-complement-is-large]
+                            }
+                          @conclusion-improper-gives-the-complement |
+                            inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                            [by unpacked with-large-set-MissingLarge]
+                        }
+                      @when-the-generated-filter-is-proper |
+                        assume not inFilter(EMPTY_SET, generated_filter) {
+                          @the-empty-set-is-not-generated |
+                            not inFilter(EMPTY_SET, generated_filter)
+                            [by hypothesis when-the-generated-filter-is-proper]
+                          @proper-at-the-generated-filter |
+                            isProper(generated_filter) iff
+                            (not inFilter(EMPTY_SET, generated_filter))
+                            [using specialize proper-means(generated_filter)]
+                          @the-generated-filter-is-proper |
+                            isProper(generated_filter)
+                            [using tautology proper-at-the-generated-filter
+                              the-empty-set-is-not-generated]
+                          @generalize-B |
+                            fix B: Set {
+                              @given-B-is-large |
+                                assume inFilter(B, source_filter) {
+                                  @B-is-large |
+                                    inFilter(B, source_filter)
+                                    [by hypothesis given-B-is-large]
+                                  @B-meet-is-in-B |
+                                    topology.subset(intersection(B, A), B)
+                                    [using specialize topology.anIntersectionIsInItsLeftSide(B, A)]
+                                  @B-facts |
+                                    inFilter(B, source_filter) and
+                                    topology.subset(intersection(B, A), B)
+                                    [by both B-is-large B-meet-is-in-B]
+                                  @B-is-specified |
+                                    exists LargeSet: Set;
+                                      inFilter(LargeSet, source_filter) and
+                                      topology.subset(intersection(LargeSet, A), B)
+                                    [by witness(B) B-facts]
+                                  @generation-at-B |
+                                    inFilter(B, generated_filter) iff
+                                    (exists LargeSet: Set;
+                                       inFilter(LargeSet, source_filter) and
+                                       topology.subset(intersection(LargeSet, A), B))
+                                    [using specialize generation(B)]
+                                  @conclusion-B-is-generated |
+                                    inFilter(B, generated_filter)
+                                    [using tautology generation-at-B B-is-specified]
+                                }
+                              @large-implies-generated |
+                                inFilter(B, source_filter) -> inFilter(B, generated_filter)
+                                [by discharge given-B-is-large]
+                            }
+                          @discharge-B |
+                            forall B: Set;
+                              inFilter(B, source_filter) -> inFilter(B, generated_filter)
+                            [by generalize generalize-B]
+                          @finer-at-the-generated-filter |
+                            isFinerThan(generated_filter, source_filter) iff
+                            (forall B: Set;
+                               inFilter(B, source_filter) -> inFilter(B, generated_filter))
+                            [using specialize finer-means(generated_filter, source_filter)]
+                          @the-generated-filter-is-finer |
+                            isFinerThan(generated_filter, source_filter)
+                            [using tautology finer-at-the-generated-filter discharge-B]
+                          @the-source-filter-is-finer |
+                            isFinerThan(source_filter, generated_filter)
+                            [using specialize source-filter-is-maximal(generated_filter)
+                              the-generated-filter-is-proper the-generated-filter-is-finer]
+                          @finer-at-the-source-filter |
+                            isFinerThan(source_filter, generated_filter) iff
+                            (forall B: Set;
+                               inFilter(B, generated_filter) -> inFilter(B, source_filter))
+                            [using specialize finer-means(source_filter, generated_filter)]
+                          @every-generated-set-is-large |
+                            forall B: Set;
+                              inFilter(B, generated_filter) -> inFilter(B, source_filter)
+                            [using tautology finer-at-the-source-filter the-source-filter-is-finer]
+                          @A-meets-the-whole-space |
+                            topology.subset(intersection(WHOLE_SPACE, A), A)
+                            [using specialize topology.anIntersectionIsInItsRightSide(WHOLE_SPACE,
+                              A)]
+                          @the-whole-space-is-large |
+                            inFilter(WHOLE_SPACE, source_filter)
+                            [using specialize theWholeSpaceIsInEveryFilter(source_filter)]
+                          @A-facts |
+                            inFilter(WHOLE_SPACE, source_filter) and
+                            topology.subset(intersection(WHOLE_SPACE, A), A)
+                            [by both the-whole-space-is-large A-meets-the-whole-space]
+                          @A-is-specified |
+                            exists LargeSet: Set;
+                              inFilter(LargeSet, source_filter) and
+                              topology.subset(intersection(LargeSet, A), A)
+                            [by witness(WHOLE_SPACE) A-facts]
+                          @generation-at-A |
+                            inFilter(A, generated_filter) iff
+                            (exists LargeSet: Set;
+                               inFilter(LargeSet, source_filter) and
+                               topology.subset(intersection(LargeSet, A), A))
+                            [using specialize generation(A)]
+                          @A-is-generated |
+                            inFilter(A, generated_filter)
+                            [using tautology generation-at-A A-is-specified]
+                          @A-is-generated-implies-large |
+                            inFilter(A, generated_filter) -> inFilter(A, source_filter)
+                            [using specialize every-generated-set-is-large(A)]
+                          @conclusion-A-or-the-complement-is-large-when-proper |
+                            inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                            [using tautology A-is-generated A-is-generated-implies-large]
+                        }
+                      @conclusion-A-or-the-complement-is-large |
+                        inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                        [by common_conclusion properness-is-decided
+                          when-the-generated-filter-is-improper when-the-generated-filter-is-proper]
+                    }
+                  @conclusion-A-or-the-complement-is-large-from-the-witness |
+                    inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                    [by unpacked with-refinement-generated-filter]
+                }
+              @discharge-A |
+                forall A: Set; inFilter(A, source_filter) or inFilter(complement(A), source_filter)
+                [by generalize generalize-A]
+              @ultrafilter-at-source-filter |
+                isUltrafilter(source_filter) iff
+                (isProper(source_filter) and
+                 (forall A: Set;
+                    inFilter(A, source_filter) or inFilter(complement(A), source_filter)))
+                [using specialize ultrafilter-means(source_filter)]
+              @conclusion-source-filter-is-an-ultrafilter |
+                isUltrafilter(source_filter)
+                [using tautology ultrafilter-at-source-filter source-filter-is-proper discharge-A]
+            }
+          @maximal-implies-ultrafilter |
+            (forall target_filter: Filter;
+               isProper(target_filter) ->
+               isFinerThan(target_filter, source_filter) ->
+               isFinerThan(source_filter, target_filter)) ->
+            isUltrafilter(source_filter)
+            [by discharge given-source-filter-is-maximal]
+        }
+      @proper-implies-maximal-implies-ultrafilter |
+        isProper(source_filter) ->
+        (forall target_filter: Filter;
+           isProper(target_filter) ->
+           isFinerThan(target_filter, source_filter) ->
+           isFinerThan(source_filter, target_filter)) ->
+        isUltrafilter(source_filter)
+        [by discharge given-source-filter-is-proper]
+    }
+  @conclusion |
+    forall source_filter: Filter;
+      isProper(source_filter) ->
+      (forall target_filter: Filter;
+         isProper(target_filter) ->
+         isFinerThan(target_filter, source_filter) ->
+         isFinerThan(source_filter, target_filter)) ->
+      isUltrafilter(source_filter)
+    [by generalize generalize-source-filter]
+qed
+
+// The sets containing a point form an ultrafilter: a set holds the point or its complement does.
+theorem thePrincipalFilterOfAPointIsAnUltrafilter:
+  forall a: Element; isUltrafilter(principal(singleton(a)))
+proof
+  @proper-means |
+    forall source_filter: Filter;
+      isProper(source_filter) iff (not inFilter(EMPTY_SET, source_filter))
+    [by definition isProper]
+  @ultrafilter-means |
+    forall target_filter: Filter;
+      isUltrafilter(target_filter) iff
+      (isProper(target_filter) and
+       (forall A: Set; inFilter(A, target_filter) or inFilter(complement(A), target_filter)))
+    [by definition isUltrafilter]
+  @generalize-a |
+    fix a: Element {
+      @a-is-in-its-singleton |
+        member(a, singleton(a)) iff a = a
+        [using specialize topology.singletonMember(a, a)]
+      @a-equals-a |
+        a = a
+        [by reflexivity]
+      @a-is-in-its-singleton-itself |
+        member(a, singleton(a))
+        [using tautology a-is-in-its-singleton a-equals-a]
+      @a-is-not-in-the-empty-set |
+        not member(a, EMPTY_SET)
+        [using specialize topology.emptySetMember(a)]
+      @membership-at-the-empty-set |
+        inFilter(EMPTY_SET, principal(singleton(a))) iff topology.subset(singleton(a), EMPTY_SET)
+        [using specialize filter.aSetIsInThePrincipalFilterIffItContainsTheSet(singleton(a),
+          EMPTY_SET)]
+      @given-the-empty-set-is-large |
+        assume inFilter(EMPTY_SET, principal(singleton(a))) {
+          @the-empty-set-is-large |
+            inFilter(EMPTY_SET, principal(singleton(a)))
+            [by hypothesis given-the-empty-set-is-large]
+          @singleton-is-in-the-empty-set |
+            topology.subset(singleton(a), EMPTY_SET)
+            [using tautology membership-at-the-empty-set the-empty-set-is-large]
+          @a-is-in-the-empty-set |
+            member(a, singleton(a)) -> member(a, EMPTY_SET)
+            [using specialize singleton-is-in-the-empty-set(a)]
+          @conclusion-a-is-in-the-empty-set-itself |
+            member(a, EMPTY_SET)
+            [using tautology a-is-in-the-empty-set a-is-in-its-singleton-itself]
+        }
+      @the-empty-set-is-not-large |
+        not inFilter(EMPTY_SET, principal(singleton(a)))
+        [by contradiction given-the-empty-set-is-large conclusion-a-is-in-the-empty-set-itself
+          a-is-not-in-the-empty-set]
+      @proper-at-the-principal-filter |
+        isProper(principal(singleton(a))) iff (not inFilter(EMPTY_SET, principal(singleton(a))))
+        [using specialize proper-means(principal(singleton(a)))]
+      @the-principal-filter-is-proper |
+        isProper(principal(singleton(a)))
+        [using tautology proper-at-the-principal-filter the-empty-set-is-not-large]
+      @generalize-A |
+        fix A: Set {
+          @membership-decision |
+            member(a, A) or (not member(a, A))
+            [using tautology]
+          @when-a-is-in-the-set |
+            assume member(a, A) {
+              @a-is-in-the-set |
+                member(a, A)
+                [by hypothesis when-a-is-in-the-set]
+              @generalize-point |
+                fix point: Element {
+                  @given-point-is-in-the-singleton |
+                    assume member(point, singleton(a)) {
+                      @point-is-in-the-singleton |
+                        member(point, singleton(a))
+                        [by hypothesis given-point-is-in-the-singleton]
+                      @singleton-membership |
+                        member(point, singleton(a)) iff point = a
+                        [using specialize topology.singletonMember(a, point)]
+                      @point-is-a |
+                        point = a
+                        [using tautology singleton-membership point-is-in-the-singleton]
+                      @conclusion-point-is-in-the-set |
+                        member(point, A)
+                        [by rewrite point-is-a a-is-in-the-set]
+                    }
+                  @point-in-the-singleton-implies-point-in-the-set |
+                    member(point, singleton(a)) -> member(point, A)
+                    [by discharge given-point-is-in-the-singleton]
+                }
+              @discharge-point |
+                topology.subset(singleton(a), A)
+                [by generalize generalize-point]
+              @membership-at-the-set |
+                inFilter(A, principal(singleton(a))) iff topology.subset(singleton(a), A)
+                [using specialize filter.aSetIsInThePrincipalFilterIffItContainsTheSet(singleton(a),
+                  A)]
+              @the-set-is-large |
+                inFilter(A, principal(singleton(a)))
+                [using tautology membership-at-the-set discharge-point]
+              @conclusion-the-set-or-its-complement-is-large-with-a |
+                inFilter(A, principal(singleton(a))) or
+                inFilter(complement(A), principal(singleton(a)))
+                [using tautology the-set-is-large]
+            }
+          @when-a-is-outside-the-set |
+            assume not member(a, A) {
+              @a-is-outside-the-set |
+                not member(a, A)
+                [by hypothesis when-a-is-outside-the-set]
+              @generalize-outside-point |
+                fix outside_point: Element {
+                  @given-outside-point-is-in-the-singleton |
+                    assume member(outside_point, singleton(a)) {
+                      @outside-point-is-in-the-singleton |
+                        member(outside_point, singleton(a))
+                        [by hypothesis given-outside-point-is-in-the-singleton]
+                      @outside-singleton-membership |
+                        member(outside_point, singleton(a)) iff outside_point = a
+                        [using specialize topology.singletonMember(a, outside_point)]
+                      @outside-point-is-a |
+                        outside_point = a
+                        [using tautology outside-singleton-membership
+                          outside-point-is-in-the-singleton]
+                      @point-is-outside-the-set |
+                        not member(outside_point, A)
+                        [by rewrite outside-point-is-a a-is-outside-the-set]
+                      @complement-membership |
+                        member(outside_point, complement(A)) iff (not member(outside_point, A))
+                        [using specialize topology.complementMember(A, outside_point)]
+                      @conclusion-point-is-in-the-complement |
+                        member(outside_point, complement(A))
+                        [using tautology complement-membership point-is-outside-the-set]
+                    }
+                  @point-in-the-singleton-implies-point-in-the-complement |
+                    member(outside_point, singleton(a)) -> member(outside_point, complement(A))
+                    [by discharge given-outside-point-is-in-the-singleton]
+                }
+              @discharge-outside-point |
+                topology.subset(singleton(a), complement(A))
+                [by generalize generalize-outside-point]
+              @membership-at-the-complement |
+                inFilter(complement(A), principal(singleton(a))) iff
+                topology.subset(singleton(a), complement(A))
+                [using specialize filter.aSetIsInThePrincipalFilterIffItContainsTheSet(singleton(a),
+                  complement(A))]
+              @the-complement-is-large |
+                inFilter(complement(A), principal(singleton(a)))
+                [using tautology membership-at-the-complement discharge-outside-point]
+              @conclusion-the-set-or-its-complement-is-large-without-a |
+                inFilter(A, principal(singleton(a))) or
+                inFilter(complement(A), principal(singleton(a)))
+                [using tautology the-complement-is-large]
+            }
+          @conclusion-the-set-or-its-complement-is-large |
+            inFilter(A, principal(singleton(a))) or inFilter(complement(A), principal(singleton(a)))
+            [by common_conclusion membership-decision when-a-is-in-the-set
+              when-a-is-outside-the-set]
+        }
+      @discharge-A |
+        forall A: Set;
+          inFilter(A, principal(singleton(a))) or inFilter(complement(A), principal(singleton(a)))
+        [by generalize generalize-A]
+      @ultrafilter-at-the-principal-filter |
+        isUltrafilter(principal(singleton(a))) iff
+        (isProper(principal(singleton(a))) and
+         (forall A: Set;
+            inFilter(A, principal(singleton(a))) or
+            inFilter(complement(A), principal(singleton(a)))))
+        [using specialize ultrafilter-means(principal(singleton(a)))]
+      @conclusion-the-principal-filter-is-an-ultrafilter |
+        isUltrafilter(principal(singleton(a)))
+        [using tautology ultrafilter-at-the-principal-filter the-principal-filter-is-proper
+          discharge-A]
+    }
+  @conclusion |
+    forall a: Element; isUltrafilter(principal(singleton(a)))
+    [by generalize generalize-a]
+qed
+
+// The principal filter of a point converges to it: each neighbourhood of the point contains it.
+theorem thePrincipalFilterOfAPointConvergesToIt:
+  forall a: Element; converges(principal(singleton(a)), a)
+proof
+  @converges-means |
+    forall source_filter: Filter; forall b: Element;
+      converges(source_filter, b) iff isFinerThan(source_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @finer-means |
+    forall first_filter, second_filter: Filter;
+      isFinerThan(first_filter, second_filter) iff
+      (forall A: Set; inFilter(A, second_filter) -> inFilter(A, first_filter))
+    [by definition isFinerThan]
+  @generalize-a |
+    fix a: Element {
+      @generalize-Neighbourhood |
+        fix Neighbourhood: Set {
+          @given-neighbourhood-is-large |
+            assume inFilter(Neighbourhood, neighbourhoodFilter(a)) {
+              @neighbourhood-is-large |
+                inFilter(Neighbourhood, neighbourhoodFilter(a))
+                [by hypothesis given-neighbourhood-is-large]
+              @neighbourhood-membership |
+                inFilter(Neighbourhood, neighbourhoodFilter(a)) iff
+                isNeighbourhood(Neighbourhood, a)
+                [using specialize filter.inNeighbourhoodFilterIffNeighbourhood(a, Neighbourhood)]
+              @is-a-neighbourhood |
+                isNeighbourhood(Neighbourhood, a)
+                [using tautology neighbourhood-membership neighbourhood-is-large]
+              @a-is-in-the-neighbourhood |
+                member(a, Neighbourhood)
+                [using specialize topology.aNeighbourhoodContainsItsPoint(Neighbourhood, a)
+                  is-a-neighbourhood]
+              @generalize-point |
+                fix point: Element {
+                  @given-point-is-in-the-singleton |
+                    assume member(point, singleton(a)) {
+                      @point-is-in-the-singleton |
+                        member(point, singleton(a))
+                        [by hypothesis given-point-is-in-the-singleton]
+                      @singleton-membership |
+                        member(point, singleton(a)) iff point = a
+                        [using specialize topology.singletonMember(a, point)]
+                      @point-is-a |
+                        point = a
+                        [using tautology singleton-membership point-is-in-the-singleton]
+                      @conclusion-point-is-in-the-neighbourhood |
+                        member(point, Neighbourhood)
+                        [by rewrite point-is-a a-is-in-the-neighbourhood]
+                    }
+                  @point-in-the-singleton-implies-point-in-the-neighbourhood |
+                    member(point, singleton(a)) -> member(point, Neighbourhood)
+                    [by discharge given-point-is-in-the-singleton]
+                }
+              @discharge-point |
+                topology.subset(singleton(a), Neighbourhood)
+                [by generalize generalize-point]
+              @membership-at-the-neighbourhood |
+                inFilter(Neighbourhood, principal(singleton(a))) iff
+                topology.subset(singleton(a), Neighbourhood)
+                [using specialize filter.aSetIsInThePrincipalFilterIffItContainsTheSet(singleton(a),
+                  Neighbourhood)]
+              @conclusion-the-neighbourhood-is-principal-large |
+                inFilter(Neighbourhood, principal(singleton(a)))
+                [using tautology membership-at-the-neighbourhood discharge-point]
+            }
+          @neighbourhood-large-implies-principal-large |
+            inFilter(Neighbourhood, neighbourhoodFilter(a)) ->
+            inFilter(Neighbourhood, principal(singleton(a)))
+            [by discharge given-neighbourhood-is-large]
+        }
+      @discharge-Neighbourhood |
+        forall Neighbourhood: Set;
+          inFilter(Neighbourhood, neighbourhoodFilter(a)) ->
+          inFilter(Neighbourhood, principal(singleton(a)))
+        [by generalize generalize-Neighbourhood]
+      @finer-at-the-principal-filter |
+        isFinerThan(principal(singleton(a)), neighbourhoodFilter(a)) iff
+        (forall A: Set; inFilter(A, neighbourhoodFilter(a)) -> inFilter(A, principal(singleton(a))))
+        [using specialize finer-means(principal(singleton(a)), neighbourhoodFilter(a))]
+      @converges-at-a |
+        converges(principal(singleton(a)), a) iff
+        isFinerThan(principal(singleton(a)), neighbourhoodFilter(a))
+        [using specialize converges-means(principal(singleton(a)), a)]
+      @conclusion-the-principal-filter-converges |
+        converges(principal(singleton(a)), a)
+        [using tautology converges-at-a finer-at-the-principal-filter discharge-Neighbourhood]
+    }
+  @conclusion |
+    forall a: Element; converges(principal(singleton(a)), a)
+    [by generalize generalize-a]
+qed

@@ -1,0 +1,1465 @@
+// std/choice/ultrafilter/compact.b4m — a set is compact exactly when each ultrafilter holding it
+// has a limit in it.
+//
+// requires the ultrafilter lemma (`std/choice/ultrafilter.b4m`), the Boolean prime ideal theorem: a
+// proper filter lies in an ultrafilter. It is strictly weaker than the choice axiom of
+// `std/choice.b4m`. The direction "a compact set holds a limit of each ultrafilter holding it" is
+// choice-free (`std/topology/compact/ultrafilter.b4m`); the converse direction uses the lemma, and
+// whether it needs it is not assessed.
+//
+// A set that is not compact has an open cover with no finite subcover. The sets that contain the
+// complement of finitely many members of the cover, within the set, are a proper filter holding
+// the set. An ultrafilter above it holding the set converges to a point of the set, that point
+// lies in a member of the cover, which is then in the ultrafilter, and so is its complement.
+
+theory choice_ultrafilter <<< "std/choice/ultrafilter.b4m"
+theory compact <<< "std/topology/compact.b4m"
+theory topology_ultrafilter <<< "std/topology/ultrafilter.b4m"
+theory lists <<< "std/topology/compact/lists.b4m"
+theory compact_ultrafilter <<< "std/topology/compact/ultrafilter.b4m"
+theory filter <<< "std/topology/filter.b4m"
+theory topology <<< "std/topology.b4m"
+theory subsets <<< "std/set/subsets.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = compact.Element
+sort Set = compact.Set
+sort Filter = choice_ultrafilter.Filter
+sort Collection = compact.Collection
+sort SetSeq = compact.SetSeq
+sort Nat = compact.Nat
+
+const EMPTY_SET = compact.EMPTY_SET
+const WHOLE_SPACE = compact.WHOLE_SPACE
+const ZERO = compact.ZERO
+
+oper intersection = compact.intersection
+oper complement = compact.complement
+oper neighbourhoodFilter = filter.neighbourhoodFilter
+oper setAt = compact.setAt
+oper succ = compact.succ
+oper add = peano.add
+
+pred member = compact.member
+pred inFilter = choice_ultrafilter.inFilter
+pred isProper = choice_ultrafilter.isProper
+pred isFinerThan = choice_ultrafilter.isFinerThan
+pred isUltrafilter = choice_ultrafilter.isUltrafilter
+pred converges = filter.converges
+pred isNeighbourhood = filter.isNeighbourhood
+pred isOpen = compact.isOpen
+pred inCollection = compact.inCollection
+pred isCompact = compact.isCompact
+pred isOpenCover = compact.isOpenCover
+pred hasFiniteSubcover = compact.hasFiniteSubcover
+pred listedIn = compact.listedIn
+pred reachedBy = compact.reachedBy
+pred lessThan = compact.lessThan
+
+fact ultrafilterLemma = choice_ultrafilter.ultrafilterLemma
+fact aFilterWithAGivenSpecificationExists = filter.aFilterWithAGivenSpecificationExists
+
+// What this file proves:
+
+intheory aSetWhoseUltrafiltersConvergeIsCompact
+intheory aSetIsCompactExactlyWhenEachUltrafilterHoldingItHasALimitInIt
+intheory aSpaceIsCompactExactlyWhenEveryUltrafilterConverges
+
+// The empty list is listed in any collection.
+lemma anEmptyListIsListed: forall X: Collection; exists t: SetSeq; listedIn(t, ZERO, X)
+proof
+  @listed-means |
+    forall t: SetSeq; forall m: Nat; forall Y: Collection;
+      listedIn(t, m, Y) iff (forall i: Nat; lessThan(i, m) -> inCollection(setAt(t, i), Y))
+    [by definition listedIn]
+  @generalize-X |
+    fix X: Collection {
+      @a-list-exists |
+        exists t: SetSeq; setAt(t, ZERO) = EMPTY_SET
+        [using specialize subsets.setSeqSingleton(EMPTY_SET)]
+      @with-list-listing |
+        unpack listing: SetSeq from a-list-exists {
+          @generalize-i |
+            fix i: Nat {
+              @given-i-is-below-zero |
+                assume lessThan(i, ZERO) {
+                  @i-is-below-zero |
+                    lessThan(i, ZERO)
+                    [by hypothesis given-i-is-below-zero]
+                  @nothing-is-below-zero |
+                    not lessThan(i, ZERO)
+                    [using specialize peano.notLessThanZero(i)]
+                  @conclusion-the-entry-is-listed |
+                    inCollection(setAt(listing, i), X)
+                    [using tautology i-is-below-zero nothing-is-below-zero]
+                }
+              @below-zero-implies-the-entry-is-listed |
+                lessThan(i, ZERO) -> inCollection(setAt(listing, i), X)
+                [by discharge given-i-is-below-zero]
+            }
+          @discharge-i |
+            forall i: Nat; lessThan(i, ZERO) -> inCollection(setAt(listing, i), X)
+            [by generalize generalize-i]
+          @listed-at-the-listing |
+            listedIn(listing, ZERO, X) iff
+            (forall i: Nat; lessThan(i, ZERO) -> inCollection(setAt(listing, i), X))
+            [using specialize listed-means(listing, ZERO, X)]
+          @the-listing-is-listed |
+            listedIn(listing, ZERO, X)
+            [using tautology listed-at-the-listing discharge-i]
+          @conclusion-an-empty-list-is-listed |
+            exists t: SetSeq; listedIn(t, ZERO, X)
+            [by witness(listing) the-listing-is-listed]
+        }
+      @conclusion-an-empty-list-is-listed-from-the-listing |
+        exists t: SetSeq; listedIn(t, ZERO, X)
+        [by unpacked with-list-listing]
+    }
+  @conclusion |
+    forall X: Collection; exists t: SetSeq; listedIn(t, ZERO, X)
+    [by generalize generalize-X]
+qed
+
+// The sets that contain, within `CompactSet`, what finitely many members of a collection miss are
+// the sets of a filter: the specification holds of the whole space, and is closed under supersets
+// and meets, the meet joining the two lists.
+lemma theFilterOfWhatFinitelyManyMembersMissExists:
+  forall X: Collection; forall CompactSet: Set; exists cover_filter: Filter; forall B: Set;
+    inFilter(B, cover_filter) iff
+    (exists s: SetSeq; exists n: Nat;
+       listedIn(s, n, X) and
+       (forall a: Element; member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)))
+proof
+  @generalize-X |
+    fix X: Collection {
+      @generalize-CompactSet |
+        fix CompactSet: Set {
+          @an-empty-list-exists |
+            exists t: SetSeq; listedIn(t, ZERO, X)
+            [using specialize anEmptyListIsListed(X)]
+          @with-list-empty-listing |
+            unpack empty_listing: SetSeq from an-empty-list-exists {
+              @empty-listing-is-listed |
+                listedIn(empty_listing, ZERO, X)
+                [by hypothesis with-list-empty-listing]
+              @generalize-a |
+                fix a: Element {
+                  @a-is-in-the-whole-space |
+                    member(a, WHOLE_SPACE)
+                    [using specialize topology.everyPointIsInTheWholeSpace(a)]
+                  @conclusion-a-is-in-the-whole-space-when-unreached |
+                    member(a, CompactSet) ->
+                    (not reachedBy(a, empty_listing, ZERO)) ->
+                    member(a, WHOLE_SPACE)
+                    [using tautology a-is-in-the-whole-space]
+                }
+              @discharge-a |
+                forall a: Element;
+                  member(a, CompactSet) ->
+                  (not reachedBy(a, empty_listing, ZERO)) ->
+                  member(a, WHOLE_SPACE)
+                [by generalize generalize-a]
+              @whole-space-facts |
+                listedIn(empty_listing, ZERO, X) and
+                (forall a: Element;
+                   member(a, CompactSet) ->
+                   (not reachedBy(a, empty_listing, ZERO)) ->
+                   member(a, WHOLE_SPACE))
+                [by both empty-listing-is-listed discharge-a]
+              @whole-space-length-exists |
+                exists n: Nat;
+                  listedIn(empty_listing, n, X) and
+                  (forall a: Element;
+                     member(a, CompactSet) ->
+                     (not reachedBy(a, empty_listing, n)) ->
+                     member(a, WHOLE_SPACE))
+                [by witness(ZERO) whole-space-facts]
+              @conclusion-the-whole-space-is-specified |
+                exists s: SetSeq; exists n: Nat;
+                  listedIn(s, n, X) and
+                  (forall a: Element;
+                     member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, WHOLE_SPACE))
+                [by witness(empty_listing) whole-space-length-exists]
+            }
+          @the-whole-space-is-specified |
+            exists s: SetSeq; exists n: Nat;
+              listedIn(s, n, X) and
+              (forall a: Element;
+                 member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, WHOLE_SPACE))
+            [by unpacked with-list-empty-listing]
+          @generalize-B |
+            fix B: Set {
+              @generalize-BAbove |
+                fix BAbove: Set {
+                  @given-B-is-specified |
+                    assume exists s: SetSeq; exists n: Nat;
+                        listedIn(s, n, X) and
+                        (forall a: Element;
+                           member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)) {
+                      @B-specification-exists |
+                        exists s: SetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall a: Element;
+                             member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B))
+                        [by hypothesis given-B-is-specified]
+                      @given-B-is-below-BAbove |
+                        assume topology.subset(B, BAbove) {
+                          @B-is-below-BAbove |
+                            topology.subset(B, BAbove)
+                            [by hypothesis given-B-is-below-BAbove]
+                          @with-list-subset-listing |
+                            unpack subset_listing: SetSeq from B-specification-exists {
+                              @subset-length-exists |
+                                exists n: Nat;
+                                  listedIn(subset_listing, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, subset_listing, n)) ->
+                                     member(a, B))
+                                [by hypothesis with-list-subset-listing]
+                              @with-length-subset-length |
+                                unpack subset_length: Nat from subset-length-exists {
+                                  @subset-listing-facts |
+                                    listedIn(subset_listing, subset_length, X) and
+                                    (forall a: Element;
+                                       member(a, CompactSet) ->
+                                       (not reachedBy(a, subset_listing, subset_length)) ->
+                                       member(a, B))
+                                    [by hypothesis with-length-subset-length]
+                                  @subset-listing-is-listed |
+                                    listedIn(subset_listing, subset_length, X)
+                                    [by and_lhs subset-listing-facts]
+                                  @subset-listing-leaves-B |
+                                    forall a: Element;
+                                      member(a, CompactSet) ->
+                                      (not reachedBy(a, subset_listing, subset_length)) ->
+                                      member(a, B)
+                                    [by and_rhs subset-listing-facts]
+                                  @generalize-above-point |
+                                    fix above_point: Element {
+                                      @B-leaves-above-point |
+                                        member(above_point, CompactSet) ->
+                                        (not reachedBy(above_point, subset_listing,
+                                           subset_length)) ->
+                                        member(above_point, B)
+                                        [using specialize subset-listing-leaves-B(above_point)]
+                                      @B-is-below-BAbove-at-above-point |
+                                        member(above_point, B) -> member(above_point, BAbove)
+                                        [using specialize B-is-below-BAbove(above_point)]
+                                      @conclusion-BAbove-contains-above-point |
+                                        member(above_point, CompactSet) ->
+                                        (not reachedBy(above_point, subset_listing,
+                                           subset_length)) ->
+                                        member(above_point, BAbove)
+                                        [using tautology B-leaves-above-point
+                                          B-is-below-BAbove-at-above-point]
+                                    }
+                                  @discharge-above-point |
+                                    forall above_point: Element;
+                                      member(above_point, CompactSet) ->
+                                      (not reachedBy(above_point, subset_listing, subset_length)) ->
+                                      member(above_point, BAbove)
+                                    [by generalize generalize-above-point]
+                                  @BAbove-facts |
+                                    listedIn(subset_listing, subset_length, X) and
+                                    (forall a: Element;
+                                       member(a, CompactSet) ->
+                                       (not reachedBy(a, subset_listing, subset_length)) ->
+                                       member(a, BAbove))
+                                    [by both subset-listing-is-listed discharge-above-point]
+                                  @BAbove-length-exists |
+                                    exists n: Nat;
+                                      listedIn(subset_listing, n, X) and
+                                      (forall a: Element;
+                                         member(a, CompactSet) ->
+                                         (not reachedBy(a, subset_listing, n)) ->
+                                         member(a, BAbove))
+                                    [by witness(subset_length) BAbove-facts]
+                                  @conclusion-BAbove-is-specified |
+                                    exists s: SetSeq; exists n: Nat;
+                                      listedIn(s, n, X) and
+                                      (forall a: Element;
+                                         member(a, CompactSet) ->
+                                         (not reachedBy(a, s, n)) ->
+                                         member(a, BAbove))
+                                    [by witness(subset_listing) BAbove-length-exists]
+                                }
+                              @conclusion-BAbove-is-specified-from-the-length |
+                                exists s: SetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, s, n)) ->
+                                     member(a, BAbove))
+                                [by unpacked with-length-subset-length]
+                            }
+                          @conclusion-BAbove-is-specified-from-the-listing |
+                            exists s: SetSeq; exists n: Nat;
+                              listedIn(s, n, X) and
+                              (forall a: Element;
+                                 member(a, CompactSet) ->
+                                 (not reachedBy(a, s, n)) ->
+                                 member(a, BAbove))
+                            [by unpacked with-list-subset-listing]
+                        }
+                      @below-implies-BAbove-is-specified |
+                        topology.subset(B, BAbove) ->
+                        exists s: SetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall a: Element;
+                             member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, BAbove))
+                        [by discharge given-B-is-below-BAbove]
+                    }
+                  @specified-implies-below-implies-BAbove-is-specified |
+                    (exists s: SetSeq; exists n: Nat;
+                       listedIn(s, n, X) and
+                       (forall a: Element;
+                          member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B))) ->
+                    topology.subset(B, BAbove) ->
+                    exists s: SetSeq; exists n: Nat;
+                      listedIn(s, n, X) and
+                      (forall a: Element;
+                         member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, BAbove))
+                    [by discharge given-B-is-specified]
+                }
+              @discharge-BAbove |
+                forall BAbove: Set;
+                  (exists s: SetSeq; exists n: Nat;
+                     listedIn(s, n, X) and
+                     (forall a: Element;
+                        member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B))) ->
+                  topology.subset(B, BAbove) ->
+                  exists s: SetSeq; exists n: Nat;
+                    listedIn(s, n, X) and
+                    (forall a: Element;
+                       member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, BAbove))
+                [by generalize generalize-BAbove]
+            }
+          @discharge-B |
+            forall B, BAbove: Set;
+              (exists s: SetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a: Element;
+                    member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B))) ->
+              topology.subset(B, BAbove) ->
+              exists s: SetSeq; exists n: Nat;
+                listedIn(s, n, X) and
+                (forall a: Element;
+                   member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, BAbove))
+            [by generalize generalize-B]
+          @generalize-FirstSet |
+            fix FirstSet: Set {
+              @generalize-SecondSet |
+                fix SecondSet: Set {
+                  @given-FirstSet-is-specified |
+                    assume exists s: SetSeq; exists n: Nat;
+                        listedIn(s, n, X) and
+                        (forall a: Element;
+                           member(a, CompactSet) ->
+                           (not reachedBy(a, s, n)) ->
+                           member(a, FirstSet)) {
+                      @FirstSet-specification-exists |
+                        exists s: SetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall a: Element;
+                             member(a, CompactSet) ->
+                             (not reachedBy(a, s, n)) ->
+                             member(a, FirstSet))
+                        [by hypothesis given-FirstSet-is-specified]
+                      @given-SecondSet-is-specified |
+                        assume exists s: SetSeq; exists n: Nat;
+                            listedIn(s, n, X) and
+                            (forall a: Element;
+                               member(a, CompactSet) ->
+                               (not reachedBy(a, s, n)) ->
+                               member(a, SecondSet)) {
+                          @SecondSet-specification-exists |
+                            exists s: SetSeq; exists n: Nat;
+                              listedIn(s, n, X) and
+                              (forall a: Element;
+                                 member(a, CompactSet) ->
+                                 (not reachedBy(a, s, n)) ->
+                                 member(a, SecondSet))
+                            [by hypothesis given-SecondSet-is-specified]
+                          @with-list-first-listing |
+                            unpack first_listing: SetSeq from FirstSet-specification-exists {
+                              @first-length-exists |
+                                exists n: Nat;
+                                  listedIn(first_listing, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, first_listing, n)) ->
+                                     member(a, FirstSet))
+                                [by hypothesis with-list-first-listing]
+                              @with-length-first-length |
+                                unpack first_length: Nat from first-length-exists {
+                                  @first-facts |
+                                    listedIn(first_listing, first_length, X) and
+                                    (forall a: Element;
+                                       member(a, CompactSet) ->
+                                       (not reachedBy(a, first_listing, first_length)) ->
+                                       member(a, FirstSet))
+                                    [by hypothesis with-length-first-length]
+                                  @first-listing-is-listed |
+                                    listedIn(first_listing, first_length, X)
+                                    [by and_lhs first-facts]
+                                  @first-listing-leaves-FirstSet |
+                                    forall a: Element;
+                                      member(a, CompactSet) ->
+                                      (not reachedBy(a, first_listing, first_length)) ->
+                                      member(a, FirstSet)
+                                    [by and_rhs first-facts]
+                                  @with-list-second-listing |
+                                    unpack second_listing: SetSeq from SecondSet-specification-exists {
+                                      @second-length-exists |
+                                        exists n: Nat;
+                                          listedIn(second_listing, n, X) and
+                                          (forall a: Element;
+                                             member(a, CompactSet) ->
+                                             (not reachedBy(a, second_listing, n)) ->
+                                             member(a, SecondSet))
+                                        [by hypothesis with-list-second-listing]
+                                      @with-length-second-length |
+                                        unpack second_length: Nat from second-length-exists {
+                                          @second-facts |
+                                            listedIn(second_listing, second_length, X) and
+                                            (forall a: Element;
+                                               member(a, CompactSet) ->
+                                               (not reachedBy(a, second_listing, second_length)) ->
+                                               member(a, SecondSet))
+                                            [by hypothesis with-length-second-length]
+                                          @second-listing-is-listed |
+                                            listedIn(second_listing, second_length, X)
+                                            [by and_lhs second-facts]
+                                          @second-listing-leaves-SecondSet |
+                                            forall a: Element;
+                                              member(a, CompactSet) ->
+                                              (not reachedBy(a, second_listing, second_length)) ->
+                                              member(a, SecondSet)
+                                            [by and_rhs second-facts]
+                                          @the-joined-listing-exists |
+                                            exists s: SetSeq;
+                                              listedIn(s, add(first_length, second_length), X) and
+                                              (forall a: Element;
+                                                 (reachedBy(a, first_listing, first_length) or
+                                                  reachedBy(a, second_listing, second_length)) ->
+                                                 reachedBy(a, s, add(first_length, second_length)))
+                                            [using specialize lists.twoListsOfMembersJoin(X,
+                                              first_listing, second_listing, first_length, second_length)
+                                              first-listing-is-listed second-listing-is-listed]
+                                          @with-list-joined-listing |
+                                            unpack joined_listing: SetSeq from the-joined-listing-exists {
+                                              @joined-facts |
+                                                listedIn(joined_listing, add(first_length, second_length),
+                                                  X) and
+                                                (forall a: Element;
+                                                   (reachedBy(a, first_listing, first_length) or
+                                                    reachedBy(a, second_listing, second_length)) ->
+                                                   reachedBy(a, joined_listing,
+                                                     add(first_length, second_length)))
+                                                [by hypothesis with-list-joined-listing]
+                                              @joined-listing-is-listed |
+                                                listedIn(joined_listing, add(first_length, second_length),
+                                                  X)
+                                                [by and_lhs joined-facts]
+                                              @joined-listing-reaches |
+                                                forall a: Element;
+                                                  (reachedBy(a, first_listing, first_length) or
+                                                   reachedBy(a, second_listing, second_length)) ->
+                                                  reachedBy(a, joined_listing,
+                                                    add(first_length, second_length))
+                                                [by and_rhs joined-facts]
+                                              @generalize-point |
+                                                fix point: Element {
+                                                  @joined-reaches-point |
+                                                    (reachedBy(point, first_listing, first_length) or
+                                                     reachedBy(point, second_listing, second_length)) ->
+                                                    reachedBy(point, joined_listing,
+                                                      add(first_length, second_length))
+                                                    [using specialize joined-listing-reaches(point)]
+                                                  @first-leaves-point |
+                                                    member(point, CompactSet) ->
+                                                    (not reachedBy(point, first_listing, first_length)) ->
+                                                    member(point, FirstSet)
+                                                    [using specialize first-listing-leaves-FirstSet(point)]
+                                                  @second-leaves-point |
+                                                    member(point, CompactSet) ->
+                                                    (not reachedBy(point, second_listing, second_length)) ->
+                                                    member(point, SecondSet)
+                                                    [using specialize second-listing-leaves-SecondSet(point)]
+                                                  @meet-membership |
+                                                    member(point, intersection(FirstSet, SecondSet)) iff
+                                                    (member(point, FirstSet) and member(point, SecondSet))
+                                                    [using specialize topology.intersectionMember(FirstSet,
+                                                      SecondSet, point)]
+                                                  @conclusion-the-meet-contains-point |
+                                                    member(point, CompactSet) ->
+                                                    (not reachedBy(point, joined_listing,
+                                                       add(first_length, second_length))) ->
+                                                    member(point, intersection(FirstSet, SecondSet))
+                                                    [using tautology joined-reaches-point first-leaves-point
+                                                      second-leaves-point meet-membership]
+                                                }
+                                              @discharge-point |
+                                                forall point: Element;
+                                                  member(point, CompactSet) ->
+                                                  (not reachedBy(point, joined_listing,
+                                                     add(first_length, second_length))) ->
+                                                  member(point, intersection(FirstSet, SecondSet))
+                                                [by generalize generalize-point]
+                                              @meet-facts |
+                                                listedIn(joined_listing, add(first_length, second_length),
+                                                  X) and
+                                                (forall a: Element;
+                                                   member(a, CompactSet) ->
+                                                   (not reachedBy(a, joined_listing,
+                                                      add(first_length, second_length))) ->
+                                                   member(a, intersection(FirstSet, SecondSet)))
+                                                [by both joined-listing-is-listed discharge-point]
+                                              @meet-length-exists |
+                                                exists n: Nat;
+                                                  listedIn(joined_listing, n, X) and
+                                                  (forall a: Element;
+                                                     member(a, CompactSet) ->
+                                                     (not reachedBy(a, joined_listing, n)) ->
+                                                     member(a, intersection(FirstSet, SecondSet)))
+                                                [by witness(add(first_length, second_length)) meet-facts]
+                                              @conclusion-the-meet-is-specified |
+                                                exists s: SetSeq; exists n: Nat;
+                                                  listedIn(s, n, X) and
+                                                  (forall a: Element;
+                                                     member(a, CompactSet) ->
+                                                     (not reachedBy(a, s, n)) ->
+                                                     member(a, intersection(FirstSet, SecondSet)))
+                                                [by witness(joined_listing) meet-length-exists]
+                                            }
+                                          @conclusion-the-meet-is-specified-from-the-joined-listing |
+                                            exists s: SetSeq; exists n: Nat;
+                                              listedIn(s, n, X) and
+                                              (forall a: Element;
+                                                 member(a, CompactSet) ->
+                                                 (not reachedBy(a, s, n)) ->
+                                                 member(a, intersection(FirstSet, SecondSet)))
+                                            [by unpacked with-list-joined-listing]
+                                        }
+                                      @conclusion-the-meet-is-specified-from-the-second-length |
+                                        exists s: SetSeq; exists n: Nat;
+                                          listedIn(s, n, X) and
+                                          (forall a: Element;
+                                             member(a, CompactSet) ->
+                                             (not reachedBy(a, s, n)) ->
+                                             member(a, intersection(FirstSet, SecondSet)))
+                                        [by unpacked with-length-second-length]
+                                    }
+                                  @conclusion-the-meet-is-specified-from-the-second-listing |
+                                    exists s: SetSeq; exists n: Nat;
+                                      listedIn(s, n, X) and
+                                      (forall a: Element;
+                                         member(a, CompactSet) ->
+                                         (not reachedBy(a, s, n)) ->
+                                         member(a, intersection(FirstSet, SecondSet)))
+                                    [by unpacked with-list-second-listing]
+                                }
+                              @conclusion-the-meet-is-specified-from-the-first-length |
+                                exists s: SetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, s, n)) ->
+                                     member(a, intersection(FirstSet, SecondSet)))
+                                [by unpacked with-length-first-length]
+                            }
+                          @conclusion-the-meet-is-specified-from-the-first-listing |
+                            exists s: SetSeq; exists n: Nat;
+                              listedIn(s, n, X) and
+                              (forall a: Element;
+                                 member(a, CompactSet) ->
+                                 (not reachedBy(a, s, n)) ->
+                                 member(a, intersection(FirstSet, SecondSet)))
+                            [by unpacked with-list-first-listing]
+                        }
+                      @second-is-specified-implies-the-meet-is-specified |
+                        (exists s: SetSeq; exists n: Nat;
+                           listedIn(s, n, X) and
+                           (forall a: Element;
+                              member(a, CompactSet) ->
+                              (not reachedBy(a, s, n)) ->
+                              member(a, SecondSet))) ->
+                        exists s: SetSeq; exists n: Nat;
+                          listedIn(s, n, X) and
+                          (forall a: Element;
+                             member(a, CompactSet) ->
+                             (not reachedBy(a, s, n)) ->
+                             member(a, intersection(FirstSet, SecondSet)))
+                        [by discharge given-SecondSet-is-specified]
+                    }
+                  @first-is-specified-implies-second-implies-the-meet-is-specified |
+                    (exists s: SetSeq; exists n: Nat;
+                       listedIn(s, n, X) and
+                       (forall a: Element;
+                          member(a, CompactSet) ->
+                          (not reachedBy(a, s, n)) ->
+                          member(a, FirstSet))) ->
+                    (exists s: SetSeq; exists n: Nat;
+                       listedIn(s, n, X) and
+                       (forall a: Element;
+                          member(a, CompactSet) ->
+                          (not reachedBy(a, s, n)) ->
+                          member(a, SecondSet))) ->
+                    exists s: SetSeq; exists n: Nat;
+                      listedIn(s, n, X) and
+                      (forall a: Element;
+                         member(a, CompactSet) ->
+                         (not reachedBy(a, s, n)) ->
+                         member(a, intersection(FirstSet, SecondSet)))
+                    [by discharge given-FirstSet-is-specified]
+                }
+              @discharge-SecondSet |
+                forall SecondSet: Set;
+                  (exists s: SetSeq; exists n: Nat;
+                     listedIn(s, n, X) and
+                     (forall a: Element;
+                        member(a, CompactSet) ->
+                        (not reachedBy(a, s, n)) ->
+                        member(a, FirstSet))) ->
+                  (exists s: SetSeq; exists n: Nat;
+                     listedIn(s, n, X) and
+                     (forall a: Element;
+                        member(a, CompactSet) ->
+                        (not reachedBy(a, s, n)) ->
+                        member(a, SecondSet))) ->
+                  exists s: SetSeq; exists n: Nat;
+                    listedIn(s, n, X) and
+                    (forall a: Element;
+                       member(a, CompactSet) ->
+                       (not reachedBy(a, s, n)) ->
+                       member(a, intersection(FirstSet, SecondSet)))
+                [by generalize generalize-SecondSet]
+            }
+          @discharge-FirstSet |
+            forall FirstSet, SecondSet: Set;
+              (exists s: SetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a: Element;
+                    member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, FirstSet))) ->
+              (exists s: SetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a: Element;
+                    member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, SecondSet))) ->
+              exists s: SetSeq; exists n: Nat;
+                listedIn(s, n, X) and
+                (forall a: Element;
+                   member(a, CompactSet) ->
+                   (not reachedBy(a, s, n)) ->
+                   member(a, intersection(FirstSet, SecondSet)))
+            [by generalize generalize-FirstSet]
+          @conclusion-the-filter-exists |
+            exists cover_filter: Filter; forall B: Set;
+              inFilter(B, cover_filter) iff
+              (exists s: SetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a: Element;
+                    member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)))
+            [using instantiation aFilterWithAGivenSpecificationExists(
+              (fun B: Set => exists s: SetSeq; exists n: Nat;
+                 listedIn(s, n, X) and
+                 (forall a: Element;
+                    member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B))))
+              the-whole-space-is-specified discharge-B discharge-FirstSet]
+        }
+      @discharge-CompactSet |
+        forall CompactSet: Set; exists cover_filter: Filter; forall B: Set;
+          inFilter(B, cover_filter) iff
+          (exists s: SetSeq; exists n: Nat;
+             listedIn(s, n, X) and
+             (forall a: Element; member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)))
+        [by generalize generalize-CompactSet]
+    }
+  @conclusion |
+    forall X: Collection; forall CompactSet: Set; exists cover_filter: Filter; forall B: Set;
+      inFilter(B, cover_filter) iff
+      (exists s: SetSeq; exists n: Nat;
+         listedIn(s, n, X) and
+         (forall a: Element; member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)))
+    [by generalize generalize-X]
+qed
+
+// A set that is not compact has an open cover with no finite subcover. What finitely many members
+// of the cover miss, within the set, generates a proper filter holding the set; an ultrafilter
+// above it holding the set converges to a point of the set, which lies in a member of the cover,
+// and that member and its complement are both in the choice_ultrafilter.
+theorem aSetWhoseUltrafiltersConvergeIsCompact:
+  forall CompactSet: Set;
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) ->
+       inFilter(CompactSet, source_filter) ->
+       exists a: Element; member(a, CompactSet) and converges(source_filter, a)) ->
+    isCompact(CompactSet)
+proof
+  @compact-means |
+    forall Y: Set;
+      isCompact(Y) iff (forall X: Collection; isOpenCover(X, Y) -> hasFiniteSubcover(X, Y))
+    [by definition isCompact]
+  @cover-means |
+    forall X: Collection; forall Y: Set;
+      isOpenCover(X, Y) iff
+      ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+       (forall a: Element; member(a, Y) -> exists A: Set; inCollection(A, X) and member(a, A)))
+    [by definition isOpenCover]
+  @subcover-means |
+    forall X: Collection; forall Y: Set;
+      hasFiniteSubcover(X, Y) iff
+      (exists s: SetSeq; exists n: Nat;
+         listedIn(s, n, X) and (forall a: Element; member(a, Y) -> reachedBy(a, s, n)))
+    [by definition hasFiniteSubcover]
+  @proper-means |
+    forall first_filter: Filter; isProper(first_filter) iff (not inFilter(EMPTY_SET, first_filter))
+    [by definition isProper]
+  @finer-means |
+    forall second_filter, third_filter: Filter;
+      isFinerThan(second_filter, third_filter) iff
+      (forall B: Set; inFilter(B, third_filter) -> inFilter(B, second_filter))
+    [by definition isFinerThan]
+  @converges-means |
+    forall fourth_filter: Filter; forall b: Element;
+      converges(fourth_filter, b) iff isFinerThan(fourth_filter, neighbourhoodFilter(b))
+    [by definition converges]
+  @ultrafilter-means |
+    forall fifth_filter: Filter;
+      isUltrafilter(fifth_filter) iff
+      (isProper(fifth_filter) and
+       (forall B: Set; inFilter(B, fifth_filter) or inFilter(complement(B), fifth_filter)))
+    [by definition isUltrafilter]
+  @generalize-CompactSet |
+    fix CompactSet: Set {
+      @given-ultrafilters-converge |
+        assume forall source_filter: Filter;
+            isUltrafilter(source_filter) ->
+            inFilter(CompactSet, source_filter) ->
+            exists a: Element; member(a, CompactSet) and converges(source_filter, a) {
+          @ultrafilters-converge |
+            forall source_filter: Filter;
+              isUltrafilter(source_filter) ->
+              inFilter(CompactSet, source_filter) ->
+              exists a: Element; member(a, CompactSet) and converges(source_filter, a)
+            [by hypothesis given-ultrafilters-converge]
+          @generalize-X |
+            fix X: Collection {
+              @given-X-is-an-open-cover |
+                assume isOpenCover(X, CompactSet) {
+                  @X-is-an-open-cover |
+                    isOpenCover(X, CompactSet)
+                    [by hypothesis given-X-is-an-open-cover]
+                  @cover-at-CompactSet |
+                    isOpenCover(X, CompactSet) iff
+                    ((forall A: Set; inCollection(A, X) -> isOpen(A)) and
+                     (forall a: Element;
+                        member(a, CompactSet) ->
+                        exists A: Set; inCollection(A, X) and member(a, A)))
+                    [using specialize cover-means(X, CompactSet)]
+                  @cover-facts |
+                    (forall A: Set; inCollection(A, X) -> isOpen(A)) and
+                    (forall a: Element;
+                       member(a, CompactSet) -> exists A: Set; inCollection(A, X) and member(a, A))
+                    [using tautology cover-at-CompactSet X-is-an-open-cover]
+                  @members-are-open |
+                    forall A: Set; inCollection(A, X) -> isOpen(A)
+                    [by and_lhs cover-facts]
+                  @points-are-covered |
+                    forall a: Element;
+                      member(a, CompactSet) -> exists A: Set; inCollection(A, X) and member(a, A)
+                    [by and_rhs cover-facts]
+                  @given-there-is-no-finite-subcover |
+                    assume not hasFiniteSubcover(X, CompactSet) {
+                      @there-is-no-finite-subcover |
+                        not hasFiniteSubcover(X, CompactSet)
+                        [by hypothesis given-there-is-no-finite-subcover]
+                      @the-filter-exists |
+                        exists candidate_filter: Filter; forall B: Set;
+                          inFilter(B, candidate_filter) iff
+                          (exists s: SetSeq; exists n: Nat;
+                             listedIn(s, n, X) and
+                             (forall a: Element;
+                                member(a, CompactSet) -> (not reachedBy(a, s, n)) -> member(a, B)))
+                        [using specialize theFilterOfWhatFinitelyManyMembersMissExists(X,
+                          CompactSet)]
+                      @with-filter-cover-filter |
+                        unpack cover_filter: Filter from the-filter-exists {
+                          @generation |
+                            forall B: Set;
+                              inFilter(B, cover_filter) iff
+                              (exists s: SetSeq; exists n: Nat;
+                                 listedIn(s, n, X) and
+                                 (forall a: Element;
+                                    member(a, CompactSet) ->
+                                    (not reachedBy(a, s, n)) ->
+                                    member(a, B)))
+                            [by hypothesis with-filter-cover-filter]
+                          @given-the-empty-set-is-in-the-cover-filter |
+                            assume inFilter(EMPTY_SET, cover_filter) {
+                              @the-empty-set-is-in-the-cover-filter |
+                                inFilter(EMPTY_SET, cover_filter)
+                                [by hypothesis given-the-empty-set-is-in-the-cover-filter]
+                              @generation-at-the-empty-set |
+                                inFilter(EMPTY_SET, cover_filter) iff
+                                (exists s: SetSeq; exists n: Nat;
+                                   listedIn(s, n, X) and
+                                   (forall a: Element;
+                                      member(a, CompactSet) ->
+                                      (not reachedBy(a, s, n)) ->
+                                      member(a, EMPTY_SET)))
+                                [using specialize generation(EMPTY_SET)]
+                              @the-empty-set-specification-exists |
+                                exists s: SetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, s, n)) ->
+                                     member(a, EMPTY_SET))
+                                [using tautology generation-at-the-empty-set
+                                  the-empty-set-is-in-the-cover-filter]
+                              @with-list-empty-listing |
+                                unpack empty_listing: SetSeq from the-empty-set-specification-exists {
+                                  @empty-length-exists |
+                                    exists n: Nat;
+                                      listedIn(empty_listing, n, X) and
+                                      (forall a: Element;
+                                         member(a, CompactSet) ->
+                                         (not reachedBy(a, empty_listing, n)) ->
+                                         member(a, EMPTY_SET))
+                                    [by hypothesis with-list-empty-listing]
+                                  @with-length-empty-length |
+                                    unpack empty_length: Nat from empty-length-exists {
+                                      @empty-facts |
+                                        listedIn(empty_listing, empty_length, X) and
+                                        (forall a: Element;
+                                           member(a, CompactSet) ->
+                                           (not reachedBy(a, empty_listing, empty_length)) ->
+                                           member(a, EMPTY_SET))
+                                        [by hypothesis with-length-empty-length]
+                                      @empty-listing-is-listed |
+                                        listedIn(empty_listing, empty_length, X)
+                                        [by and_lhs empty-facts]
+                                      @empty-listing-leaves-nothing |
+                                        forall a: Element;
+                                          member(a, CompactSet) ->
+                                          (not reachedBy(a, empty_listing, empty_length)) ->
+                                          member(a, EMPTY_SET)
+                                        [by and_rhs empty-facts]
+                                      @generalize-point |
+                                        fix point: Element {
+                                          @point-leaves-nothing |
+                                            member(point, CompactSet) ->
+                                            (not reachedBy(point, empty_listing, empty_length)) ->
+                                            member(point, EMPTY_SET)
+                                            [using specialize empty-listing-leaves-nothing(point)]
+                                          @point-is-not-in-the-empty-set |
+                                            not member(point, EMPTY_SET)
+                                            [using specialize topology.emptySetMember(point)]
+                                          @conclusion-point-is-reached |
+                                            member(point, CompactSet) ->
+                                            reachedBy(point, empty_listing, empty_length)
+                                            [using tautology point-leaves-nothing
+                                              point-is-not-in-the-empty-set]
+                                        }
+                                      @discharge-point |
+                                        forall point: Element;
+                                          member(point, CompactSet) ->
+                                          reachedBy(point, empty_listing, empty_length)
+                                        [by generalize generalize-point]
+                                      @subcover-facts |
+                                        listedIn(empty_listing, empty_length, X) and
+                                        (forall a: Element;
+                                           member(a, CompactSet) ->
+                                           reachedBy(a, empty_listing, empty_length))
+                                        [by both empty-listing-is-listed discharge-point]
+                                      @subcover-length-exists |
+                                        exists n: Nat;
+                                          listedIn(empty_listing, n, X) and
+                                          (forall a: Element;
+                                             member(a, CompactSet) -> reachedBy(a, empty_listing, n))
+                                        [by witness(empty_length) subcover-facts]
+                                      @subcover-exists |
+                                        exists s: SetSeq; exists n: Nat;
+                                          listedIn(s, n, X) and
+                                          (forall a: Element;
+                                             member(a, CompactSet) -> reachedBy(a, s, n))
+                                        [by witness(empty_listing) subcover-length-exists]
+                                      @subcover-at-X |
+                                        hasFiniteSubcover(X, CompactSet) iff
+                                        (exists s: SetSeq; exists n: Nat;
+                                           listedIn(s, n, X) and
+                                           (forall a: Element;
+                                              member(a, CompactSet) -> reachedBy(a, s, n)))
+                                        [using specialize subcover-means(X, CompactSet)]
+                                      @conclusion-a-finite-subcover-exists |
+                                        hasFiniteSubcover(X, CompactSet)
+                                        [using tautology subcover-at-X subcover-exists]
+                                    }
+                                  @conclusion-a-finite-subcover-exists-from-the-length |
+                                    hasFiniteSubcover(X, CompactSet)
+                                    [by unpacked with-length-empty-length]
+                                }
+                              @conclusion-a-finite-subcover-exists-from-the-listing |
+                                hasFiniteSubcover(X, CompactSet)
+                                [by unpacked with-list-empty-listing]
+                            }
+                          @the-empty-set-is-not-in-the-cover-filter |
+                            not inFilter(EMPTY_SET, cover_filter)
+                            [by contradiction given-the-empty-set-is-in-the-cover-filter
+                              conclusion-a-finite-subcover-exists-from-the-listing
+                              there-is-no-finite-subcover]
+                          @proper-at-the-cover-filter |
+                            isProper(cover_filter) iff (not inFilter(EMPTY_SET, cover_filter))
+                            [using specialize proper-means(cover_filter)]
+                          @the-cover-filter-is-proper |
+                            isProper(cover_filter)
+                            [using tautology proper-at-the-cover-filter
+                              the-empty-set-is-not-in-the-cover-filter]
+                          @an-empty-list-exists |
+                            exists t: SetSeq; listedIn(t, ZERO, X)
+                            [using specialize anEmptyListIsListed(X)]
+                          @with-list-nothing-listing |
+                            unpack nothing_listing: SetSeq from an-empty-list-exists {
+                              @nothing-listing-is-listed |
+                                listedIn(nothing_listing, ZERO, X)
+                                [by hypothesis with-list-nothing-listing]
+                              @generalize-covered-point |
+                                fix covered_point: Element {
+                                  @conclusion-covered-point-stays |
+                                    member(covered_point, CompactSet) ->
+                                    (not reachedBy(covered_point, nothing_listing, ZERO)) ->
+                                    member(covered_point, CompactSet)
+                                    [using tautology]
+                                }
+                              @discharge-covered-point |
+                                forall covered_point: Element;
+                                  member(covered_point, CompactSet) ->
+                                  (not reachedBy(covered_point, nothing_listing, ZERO)) ->
+                                  member(covered_point, CompactSet)
+                                [by generalize generalize-covered-point]
+                              @nothing-facts |
+                                listedIn(nothing_listing, ZERO, X) and
+                                (forall a: Element;
+                                   member(a, CompactSet) ->
+                                   (not reachedBy(a, nothing_listing, ZERO)) ->
+                                   member(a, CompactSet))
+                                [by both nothing-listing-is-listed discharge-covered-point]
+                              @nothing-length-exists |
+                                exists n: Nat;
+                                  listedIn(nothing_listing, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, nothing_listing, n)) ->
+                                     member(a, CompactSet))
+                                [by witness(ZERO) nothing-facts]
+                              @CompactSet-is-specified |
+                                exists s: SetSeq; exists n: Nat;
+                                  listedIn(s, n, X) and
+                                  (forall a: Element;
+                                     member(a, CompactSet) ->
+                                     (not reachedBy(a, s, n)) ->
+                                     member(a, CompactSet))
+                                [by witness(nothing_listing) nothing-length-exists]
+                              @generation-at-CompactSet |
+                                inFilter(CompactSet, cover_filter) iff
+                                (exists s: SetSeq; exists n: Nat;
+                                   listedIn(s, n, X) and
+                                   (forall a: Element;
+                                      member(a, CompactSet) ->
+                                      (not reachedBy(a, s, n)) ->
+                                      member(a, CompactSet)))
+                                [using specialize generation(CompactSet)]
+                              @CompactSet-is-in-the-cover-filter |
+                                inFilter(CompactSet, cover_filter)
+                                [using tautology generation-at-CompactSet CompactSet-is-specified]
+                              @an-ultrafilter-above-exists |
+                                exists candidate_ultrafilter: Filter;
+                                  isUltrafilter(candidate_ultrafilter) and
+                                  isFinerThan(candidate_ultrafilter, cover_filter)
+                                [using specialize ultrafilterLemma(cover_filter)
+                                  the-cover-filter-is-proper]
+                              @with-ultrafilter-refined-filter |
+                                unpack refined_filter: Filter from an-ultrafilter-above-exists {
+                                  @refined-facts |
+                                    isUltrafilter(refined_filter) and
+                                    isFinerThan(refined_filter, cover_filter)
+                                    [by hypothesis with-ultrafilter-refined-filter]
+                                  @refined-filter-is-an-ultrafilter |
+                                    isUltrafilter(refined_filter)
+                                    [by and_lhs refined-facts]
+                                  @refined-filter-is-finer |
+                                    isFinerThan(refined_filter, cover_filter)
+                                    [by and_rhs refined-facts]
+                                  @finer-at-the-refined-filter |
+                                    isFinerThan(refined_filter, cover_filter) iff
+                                    (forall B: Set;
+                                       inFilter(B, cover_filter) -> inFilter(B, refined_filter))
+                                    [using specialize finer-means(refined_filter, cover_filter)]
+                                  @every-cover-set-is-refined-large |
+                                    forall B: Set;
+                                      inFilter(B, cover_filter) -> inFilter(B, refined_filter)
+                                    [using tautology finer-at-the-refined-filter
+                                      refined-filter-is-finer]
+                                  @CompactSet-is-in-the-refined-filter |
+                                    inFilter(CompactSet, refined_filter)
+                                    [using specialize every-cover-set-is-refined-large(CompactSet)
+                                      CompactSet-is-in-the-cover-filter]
+                                  @a-limit-exists |
+                                    exists a: Element;
+                                      member(a, CompactSet) and converges(refined_filter, a)
+                                    [using specialize ultrafilters-converge(refined_filter)
+                                      refined-filter-is-an-ultrafilter
+                                      CompactSet-is-in-the-refined-filter]
+                                  @with-point-limit |
+                                    unpack limit: Element from a-limit-exists {
+                                      @limit-facts |
+                                        member(limit, CompactSet) and
+                                        converges(refined_filter, limit)
+                                        [by hypothesis with-point-limit]
+                                      @limit-is-in-CompactSet |
+                                        member(limit, CompactSet)
+                                        [by and_lhs limit-facts]
+                                      @refined-filter-converges-to-limit |
+                                        converges(refined_filter, limit)
+                                        [by and_rhs limit-facts]
+                                      @a-covering-member-exists |
+                                        exists A: Set; inCollection(A, X) and member(limit, A)
+                                        [using specialize points-are-covered(limit)
+                                          limit-is-in-CompactSet]
+                                      @with-set-Member |
+                                        unpack Member: Set from a-covering-member-exists {
+                                          @Member-facts |
+                                            inCollection(Member, X) and member(limit, Member)
+                                            [by hypothesis with-set-Member]
+                                          @Member-is-in-the-cover |
+                                            inCollection(Member, X)
+                                            [by and_lhs Member-facts]
+                                          @limit-is-in-Member |
+                                            member(limit, Member)
+                                            [by and_rhs Member-facts]
+                                          @Member-is-open |
+                                            isOpen(Member)
+                                            [using specialize members-are-open(Member)
+                                              Member-is-in-the-cover]
+                                          @Member-is-a-neighbourhood |
+                                            isNeighbourhood(Member, limit)
+                                            [using specialize topology.openIsNeighbourhoodOfItsPoints(
+                                              Member, limit) Member-is-open limit-is-in-Member]
+                                          @neighbourhood-membership |
+                                            inFilter(Member, neighbourhoodFilter(limit)) iff
+                                            isNeighbourhood(Member, limit)
+                                            [using specialize filter.inNeighbourhoodFilterIffNeighbourhood(
+                                              limit, Member)]
+                                          @Member-is-in-the-neighbourhood-filter |
+                                            inFilter(Member, neighbourhoodFilter(limit))
+                                            [using tautology neighbourhood-membership
+                                              Member-is-a-neighbourhood]
+                                          @converges-at-limit |
+                                            converges(refined_filter, limit) iff
+                                            isFinerThan(refined_filter, neighbourhoodFilter(limit))
+                                            [using specialize converges-means(refined_filter, limit)]
+                                          @finer-at-limit |
+                                            isFinerThan(refined_filter, neighbourhoodFilter(limit)) iff
+                                            (forall B: Set;
+                                               inFilter(B, neighbourhoodFilter(limit)) ->
+                                               inFilter(B, refined_filter))
+                                            [using specialize finer-means(refined_filter,
+                                              neighbourhoodFilter(limit))]
+                                          @neighbourhoods-are-refined-large |
+                                            forall B: Set;
+                                              inFilter(B, neighbourhoodFilter(limit)) ->
+                                              inFilter(B, refined_filter)
+                                            [using tautology converges-at-limit finer-at-limit
+                                              refined-filter-converges-to-limit]
+                                          @Member-is-in-the-refined-filter |
+                                            inFilter(Member, refined_filter)
+                                            [using specialize neighbourhoods-are-refined-large(Member)
+                                              Member-is-in-the-neighbourhood-filter]
+                                          @a-list-of-one-exists |
+                                            exists s: SetSeq;
+                                              listedIn(s, succ(ZERO), X) and
+                                              (forall a: Element;
+                                                 member(a, Member) -> reachedBy(a, s, succ(ZERO)))
+                                            [using specialize lists.aMemberIsAListOfOne(X, Member)
+                                              Member-is-in-the-cover]
+                                          @with-list-one-listing |
+                                            unpack one_listing: SetSeq from a-list-of-one-exists {
+                                              @one-listing-facts |
+                                                listedIn(one_listing, succ(ZERO), X) and
+                                                (forall a: Element;
+                                                   member(a, Member) -> reachedBy(a, one_listing, succ(ZERO)))
+                                                [by hypothesis with-list-one-listing]
+                                              @one-listing-is-listed |
+                                                listedIn(one_listing, succ(ZERO), X)
+                                                [by and_lhs one-listing-facts]
+                                              @one-listing-reaches-Member |
+                                                forall a: Element;
+                                                  member(a, Member) -> reachedBy(a, one_listing, succ(ZERO))
+                                                [by and_rhs one-listing-facts]
+                                              @generalize-reached-point |
+                                                fix reached_point: Element {
+                                                  @reached-point-in-Member-is-reached |
+                                                    member(reached_point, Member) ->
+                                                    reachedBy(reached_point, one_listing, succ(ZERO))
+                                                    [using specialize one-listing-reaches-Member(reached_point)]
+                                                  @complement-membership |
+                                                    member(reached_point, complement(Member)) iff
+                                                    (not member(reached_point, Member))
+                                                    [using specialize topology.complementMember(Member,
+                                                      reached_point)]
+                                                  @conclusion-reached-point-is-in-the-complement |
+                                                    member(reached_point, CompactSet) ->
+                                                    (not reachedBy(reached_point, one_listing, succ(ZERO))) ->
+                                                    member(reached_point, complement(Member))
+                                                    [using tautology reached-point-in-Member-is-reached
+                                                      complement-membership]
+                                                }
+                                              @discharge-reached-point |
+                                                forall reached_point: Element;
+                                                  member(reached_point, CompactSet) ->
+                                                  (not reachedBy(reached_point, one_listing, succ(ZERO))) ->
+                                                  member(reached_point, complement(Member))
+                                                [by generalize generalize-reached-point]
+                                              @one-facts |
+                                                listedIn(one_listing, succ(ZERO), X) and
+                                                (forall a: Element;
+                                                   member(a, CompactSet) ->
+                                                   (not reachedBy(a, one_listing, succ(ZERO))) ->
+                                                   member(a, complement(Member)))
+                                                [by both one-listing-is-listed discharge-reached-point]
+                                              @one-length-exists |
+                                                exists n: Nat;
+                                                  listedIn(one_listing, n, X) and
+                                                  (forall a: Element;
+                                                     member(a, CompactSet) ->
+                                                     (not reachedBy(a, one_listing, n)) ->
+                                                     member(a, complement(Member)))
+                                                [by witness(succ(ZERO)) one-facts]
+                                              @the-complement-is-specified |
+                                                exists s: SetSeq; exists n: Nat;
+                                                  listedIn(s, n, X) and
+                                                  (forall a: Element;
+                                                     member(a, CompactSet) ->
+                                                     (not reachedBy(a, s, n)) ->
+                                                     member(a, complement(Member)))
+                                                [by witness(one_listing) one-length-exists]
+                                              @generation-at-the-complement |
+                                                inFilter(complement(Member), cover_filter) iff
+                                                (exists s: SetSeq; exists n: Nat;
+                                                   listedIn(s, n, X) and
+                                                   (forall a: Element;
+                                                      member(a, CompactSet) ->
+                                                      (not reachedBy(a, s, n)) ->
+                                                      member(a, complement(Member))))
+                                                [using specialize generation(complement(Member))]
+                                              @the-complement-is-in-the-cover-filter |
+                                                inFilter(complement(Member), cover_filter)
+                                                [using tautology generation-at-the-complement
+                                                  the-complement-is-specified]
+                                              @the-complement-is-in-the-refined-filter |
+                                                inFilter(complement(Member), refined_filter)
+                                                [using specialize every-cover-set-is-refined-large(
+                                                  complement(Member)) the-complement-is-in-the-cover-filter]
+                                              @refined-at-ultrafilter |
+                                                isUltrafilter(refined_filter) iff
+                                                (isProper(refined_filter) and
+                                                 (forall B: Set;
+                                                    inFilter(B, refined_filter) or
+                                                    inFilter(complement(B), refined_filter)))
+                                                [using specialize ultrafilter-means(refined_filter)]
+                                              @refined-filter-is-proper-and-deciding |
+                                                isProper(refined_filter) and
+                                                (forall B: Set;
+                                                   inFilter(B, refined_filter) or
+                                                   inFilter(complement(B), refined_filter))
+                                                [using tautology refined-at-ultrafilter
+                                                  refined-filter-is-an-ultrafilter]
+                                              @refined-filter-is-proper |
+                                                isProper(refined_filter)
+                                                [by and_lhs refined-filter-is-proper-and-deciding]
+                                              @not-both-in-the-refined-filter |
+                                                inFilter(Member, refined_filter) ->
+                                                (not inFilter(complement(Member), refined_filter))
+                                                [using specialize topology_ultrafilter.aSetAndItsComplementAreNotBothInAProperFilter(
+                                                  refined_filter, Member) refined-filter-is-proper]
+                                              @conclusion-a-finite-subcover-exists-by-contradiction |
+                                                hasFiniteSubcover(X, CompactSet)
+                                                [using tautology not-both-in-the-refined-filter
+                                                  Member-is-in-the-refined-filter
+                                                  the-complement-is-in-the-refined-filter]
+                                            }
+                                          @conclusion-a-finite-subcover-exists-from-the-one-listing |
+                                            hasFiniteSubcover(X, CompactSet)
+                                            [by unpacked with-list-one-listing]
+                                        }
+                                      @conclusion-a-finite-subcover-exists-from-Member |
+                                        hasFiniteSubcover(X, CompactSet)
+                                        [by unpacked with-set-Member]
+                                    }
+                                  @conclusion-a-finite-subcover-exists-from-limit |
+                                    hasFiniteSubcover(X, CompactSet)
+                                    [by unpacked with-point-limit]
+                                }
+                              @conclusion-a-finite-subcover-exists-from-the-refined-filter |
+                                hasFiniteSubcover(X, CompactSet)
+                                [by unpacked with-ultrafilter-refined-filter]
+                            }
+                          @conclusion-a-finite-subcover-exists-from-the-nothing-listing |
+                            hasFiniteSubcover(X, CompactSet)
+                            [by unpacked with-list-nothing-listing]
+                        }
+                      @conclusion-a-finite-subcover-exists-from-the-cover-filter |
+                        hasFiniteSubcover(X, CompactSet)
+                        [by unpacked with-filter-cover-filter]
+                    }
+                  @not-no-finite-subcover |
+                    not not hasFiniteSubcover(X, CompactSet)
+                    [by contradiction given-there-is-no-finite-subcover
+                      conclusion-a-finite-subcover-exists-from-the-cover-filter
+                      there-is-no-finite-subcover]
+                  @conclusion-X-has-a-finite-subcover |
+                    hasFiniteSubcover(X, CompactSet)
+                    [by double_negation not-no-finite-subcover]
+                }
+              @X-is-an-open-cover-implies-X-has-a-finite-subcover |
+                isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet)
+                [by discharge given-X-is-an-open-cover]
+            }
+          @discharge-X |
+            forall X: Collection; isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet)
+            [by generalize generalize-X]
+          @compact-at-CompactSet |
+            isCompact(CompactSet) iff
+            (forall X: Collection; isOpenCover(X, CompactSet) -> hasFiniteSubcover(X, CompactSet))
+            [using specialize compact-means(CompactSet)]
+          @conclusion-CompactSet-is-compact |
+            isCompact(CompactSet)
+            [using tautology compact-at-CompactSet discharge-X]
+        }
+      @ultrafilters-converge-implies-CompactSet-is-compact |
+        (forall source_filter: Filter;
+           isUltrafilter(source_filter) ->
+           inFilter(CompactSet, source_filter) ->
+           exists a: Element; member(a, CompactSet) and converges(source_filter, a)) ->
+        isCompact(CompactSet)
+        [by discharge given-ultrafilters-converge]
+    }
+  @conclusion |
+    forall CompactSet: Set;
+      (forall source_filter: Filter;
+         isUltrafilter(source_filter) ->
+         inFilter(CompactSet, source_filter) ->
+         exists a: Element; member(a, CompactSet) and converges(source_filter, a)) ->
+      isCompact(CompactSet)
+    [by generalize generalize-CompactSet]
+qed
+
+// The two directions: the convergence of the ultrafilters holding a set gives its compactness,
+// and compactness gives the convergence.
+theorem aSetIsCompactExactlyWhenEachUltrafilterHoldingItHasALimitInIt:
+  forall CompactSet: Set;
+    isCompact(CompactSet) iff
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) ->
+       inFilter(CompactSet, source_filter) ->
+       exists a: Element; member(a, CompactSet) and converges(source_filter, a))
+proof
+  @generalize-CompactSet |
+    fix CompactSet: Set {
+      @given-CompactSet-is-compact |
+        assume isCompact(CompactSet) {
+          @CompactSet-is-compact |
+            isCompact(CompactSet)
+            [by hypothesis given-CompactSet-is-compact]
+          @generalize-source-filter |
+            fix source_filter: Filter {
+              @conclusion-a-limit-of-the-ultrafilter-exists |
+                isUltrafilter(source_filter) ->
+                inFilter(CompactSet, source_filter) ->
+                exists a: Element; member(a, CompactSet) and converges(source_filter, a)
+                [using specialize compact_ultrafilter.aCompactSetHoldsALimitOfEachUltrafilterHoldingIt(
+                  CompactSet, source_filter) CompactSet-is-compact]
+            }
+          @discharge-source-filter |
+            forall source_filter: Filter;
+              isUltrafilter(source_filter) ->
+              inFilter(CompactSet, source_filter) ->
+              exists a: Element; member(a, CompactSet) and converges(source_filter, a)
+            [by generalize generalize-source-filter]
+        }
+      @compact-implies-each-ultrafilter-has-a-limit |
+        isCompact(CompactSet) ->
+        (forall source_filter: Filter;
+           isUltrafilter(source_filter) ->
+           inFilter(CompactSet, source_filter) ->
+           exists a: Element; member(a, CompactSet) and converges(source_filter, a))
+        [by discharge given-CompactSet-is-compact]
+      @each-ultrafilter-has-a-limit-implies-compact |
+        (forall source_filter: Filter;
+           isUltrafilter(source_filter) ->
+           inFilter(CompactSet, source_filter) ->
+           exists a: Element; member(a, CompactSet) and converges(source_filter, a)) ->
+        isCompact(CompactSet)
+        [using specialize aSetWhoseUltrafiltersConvergeIsCompact(CompactSet)]
+      @conclusion-compact-exactly-when-each-ultrafilter-has-a-limit |
+        isCompact(CompactSet) iff
+        (forall source_filter: Filter;
+           isUltrafilter(source_filter) ->
+           inFilter(CompactSet, source_filter) ->
+           exists a: Element; member(a, CompactSet) and converges(source_filter, a))
+        [by make_equivalence compact-implies-each-ultrafilter-has-a-limit
+          each-ultrafilter-has-a-limit-implies-compact]
+    }
+  @conclusion |
+    forall CompactSet: Set;
+      isCompact(CompactSet) iff
+      (forall source_filter: Filter;
+         isUltrafilter(source_filter) ->
+         inFilter(CompactSet, source_filter) ->
+         exists a: Element; member(a, CompactSet) and converges(source_filter, a))
+    [by generalize generalize-CompactSet]
+qed
+
+// A space is compact exactly when each ultrafilter converges: every filter holds the whole space,
+// and every point lies in it.
+theorem aSpaceIsCompactExactlyWhenEveryUltrafilterConverges:
+  isCompact(WHOLE_SPACE) iff
+  (forall source_filter: Filter;
+     isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a))
+proof
+  @compactness-exactly-when-each-ultrafilter-has-a-limit |
+    isCompact(WHOLE_SPACE) iff
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) ->
+       inFilter(WHOLE_SPACE, source_filter) ->
+       exists a: Element; member(a, WHOLE_SPACE) and converges(source_filter, a))
+    [using specialize aSetIsCompactExactlyWhenEachUltrafilterHoldingItHasALimitInIt(WHOLE_SPACE)]
+  @given-the-space-is-compact |
+    assume isCompact(WHOLE_SPACE) {
+      @the-space-is-compact |
+        isCompact(WHOLE_SPACE)
+        [by hypothesis given-the-space-is-compact]
+      @each-ultrafilter-has-a-limit-in-the-space |
+        forall source_filter: Filter;
+          isUltrafilter(source_filter) ->
+          inFilter(WHOLE_SPACE, source_filter) ->
+          exists a: Element; member(a, WHOLE_SPACE) and converges(source_filter, a)
+        [using tautology compactness-exactly-when-each-ultrafilter-has-a-limit the-space-is-compact]
+      @generalize-source-filter |
+        fix source_filter: Filter {
+          @given-source-filter-is-an-ultrafilter |
+            assume isUltrafilter(source_filter) {
+              @source-filter-is-an-ultrafilter |
+                isUltrafilter(source_filter)
+                [by hypothesis given-source-filter-is-an-ultrafilter]
+              @the-whole-space-is-large |
+                inFilter(WHOLE_SPACE, source_filter)
+                [using specialize filter.theWholeSpaceIsInEveryFilter(source_filter)]
+              @a-limit-in-the-space-exists |
+                exists a: Element; member(a, WHOLE_SPACE) and converges(source_filter, a)
+                [using specialize each-ultrafilter-has-a-limit-in-the-space(source_filter)
+                  source-filter-is-an-ultrafilter the-whole-space-is-large]
+              @with-point-limit |
+                unpack limit: Element from a-limit-in-the-space-exists {
+                  @limit-facts |
+                    member(limit, WHOLE_SPACE) and converges(source_filter, limit)
+                    [by hypothesis with-point-limit]
+                  @source-filter-converges-to-limit |
+                    converges(source_filter, limit)
+                    [by and_rhs limit-facts]
+                  @conclusion-a-limit-exists |
+                    exists a: Element; converges(source_filter, a)
+                    [by witness(limit) source-filter-converges-to-limit]
+                }
+              @conclusion-a-limit-exists-from-limit |
+                exists a: Element; converges(source_filter, a)
+                [by unpacked with-point-limit]
+            }
+          @ultrafilter-implies-a-limit-exists |
+            isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a)
+            [by discharge given-source-filter-is-an-ultrafilter]
+        }
+      @discharge-source-filter |
+        forall source_filter: Filter;
+          isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a)
+        [by generalize generalize-source-filter]
+    }
+  @compact-implies-every-ultrafilter-converges |
+    isCompact(WHOLE_SPACE) ->
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a))
+    [by discharge given-the-space-is-compact]
+  @given-every-ultrafilter-converges |
+    assume forall source_filter: Filter;
+        isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a) {
+      @every-ultrafilter-converges |
+        forall source_filter: Filter;
+          isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a)
+        [by hypothesis given-every-ultrafilter-converges]
+      @generalize-held-filter |
+        fix held_filter: Filter {
+          @given-held-filter-is-an-ultrafilter |
+            assume isUltrafilter(held_filter) {
+              @held-filter-is-an-ultrafilter |
+                isUltrafilter(held_filter)
+                [by hypothesis given-held-filter-is-an-ultrafilter]
+              @given-the-space-is-held |
+                assume inFilter(WHOLE_SPACE, held_filter) {
+                  @a-limit-exists |
+                    exists a: Element; converges(held_filter, a)
+                    [using specialize every-ultrafilter-converges(held_filter)
+                      held-filter-is-an-ultrafilter]
+                  @with-point-held-limit |
+                    unpack held_limit: Element from a-limit-exists {
+                      @held-limit-converges |
+                        converges(held_filter, held_limit)
+                        [by hypothesis with-point-held-limit]
+                      @held-limit-is-in-the-space |
+                        member(held_limit, WHOLE_SPACE)
+                        [using specialize topology.everyPointIsInTheWholeSpace(held_limit)]
+                      @limit-facts |
+                        member(held_limit, WHOLE_SPACE) and converges(held_filter, held_limit)
+                        [by both held-limit-is-in-the-space held-limit-converges]
+                      @conclusion-a-limit-in-the-space-exists |
+                        exists a: Element; member(a, WHOLE_SPACE) and converges(held_filter, a)
+                        [by witness(held_limit) limit-facts]
+                    }
+                  @conclusion-a-limit-in-the-space-exists-from-the-limit |
+                    exists a: Element; member(a, WHOLE_SPACE) and converges(held_filter, a)
+                    [by unpacked with-point-held-limit]
+                }
+              @the-space-is-held-implies-a-limit-in-the-space-exists |
+                inFilter(WHOLE_SPACE, held_filter) ->
+                exists a: Element; member(a, WHOLE_SPACE) and converges(held_filter, a)
+                [by discharge given-the-space-is-held]
+            }
+          @ultrafilter-implies-the-space-is-held-implies-a-limit-in-the-space-exists |
+            isUltrafilter(held_filter) ->
+            inFilter(WHOLE_SPACE, held_filter) ->
+            exists a: Element; member(a, WHOLE_SPACE) and converges(held_filter, a)
+            [by discharge given-held-filter-is-an-ultrafilter]
+        }
+      @discharge-held-filter |
+        forall held_filter: Filter;
+          isUltrafilter(held_filter) ->
+          inFilter(WHOLE_SPACE, held_filter) ->
+          exists a: Element; member(a, WHOLE_SPACE) and converges(held_filter, a)
+        [by generalize generalize-held-filter]
+      @conclusion-the-space-is-compact |
+        isCompact(WHOLE_SPACE)
+        [using tautology compactness-exactly-when-each-ultrafilter-has-a-limit
+          discharge-held-filter]
+    }
+  @every-ultrafilter-converges-implies-compact |
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a)) ->
+    isCompact(WHOLE_SPACE)
+    [by discharge given-every-ultrafilter-converges]
+  @conclusion |
+    isCompact(WHOLE_SPACE) iff
+    (forall source_filter: Filter;
+       isUltrafilter(source_filter) -> exists a: Element; converges(source_filter, a))
+    [by make_equivalence compact-implies-every-ultrafilter-converges
+      every-ultrafilter-converges-implies-compact]
+qed
