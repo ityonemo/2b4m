@@ -1,0 +1,243 @@
+// std/mat/polynomial/product.b4m — THE PRODUCT OF MATRICES OF POLYNOMIALS: `std/mat/product.b4m`
+// read at the sort `PolyMat`.
+//
+// `mul(first, second)` is guarded on the columns of the first equaling the rows of the second;
+// its entry at a row and a column is the finite sum, over the shared index, of the products of the
+// entries along the row and down the column. The definition's existence and uniqueness are the
+// theorems `aProductExists` and `aProductIsUnique` of `std/mat/product.b4m`, read through
+// `PolyMatIsAMat`; `PolyMatHasTheProduct` adds the product, so every theorem of the product layer
+// holds for polynomial matrices.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory partial <<< "std/set/monoid/ring/partial.b4m" // the model keys on its names
+theory mat <<< "std/mat.b4m" // the model keys on its names
+theory product <<< "std/mat/product.b4m" // the model keys on its names
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m" // the model discharges with its theorems
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort Element = element.Element
+sort Poly = polynomial.Poly
+sort PolyMat = polynomial.PolyMat
+sort PolyFamily = polynomial.PolyFamily
+
+const ZERO_POLY = polynomial.ZERO_POLY
+const ONE_POLY = polynomial.ONE_POLY
+
+pred lessThan = peano.lessThan
+pred member = set.member
+
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper add = polynomial.add
+oper scale = polynomial.scale
+oper transpose = polynomial.transpose
+oper zero = polynomial.zero
+oper identity = polynomial.identity
+oper addPoly = polynomial.addPoly
+oper mulPoly = polynomial.mulPoly
+oper negPoly = polynomial.negPoly
+oper valueAt = polynomial.valueAt
+oper listingSum = polynomial.listingSum
+oper setSum = polynomial.setSum
+oper listingProduct = polynomial.listingProduct
+oper setProduct = polynomial.setProduct
+oper numeral = set.numeral
+oper segment = set.segment
+
+fact addPolyIsAssociative = polynomial.addPolyIsAssociative
+fact addPolyIsCommutative = polynomial.addPolyIsCommutative
+fact addPolyZeroLeft = polynomial.addPolyZeroLeft
+fact addPolyZeroRight = polynomial.addPolyZeroRight
+fact addPolyNegLeft = polynomial.addPolyNegLeft
+fact mulPolyIsAssociative = polynomial.mulPolyIsAssociative
+fact mulPolyIsCommutative = polynomial.mulPolyIsCommutative
+fact mulPolyOneLeft = polynomial.mulPolyOneLeft
+fact mulPolyOneRight = polynomial.mulPolyOneRight
+fact mulPolyDistributesOverAddLeft = polynomial.mulPolyDistributesOverAddLeft
+fact mulPolyDistributesOverAddRight = polynomial.mulPolyDistributesOverAddRight
+fact polyMatExtensionality = polynomial.polyMatExtensionality
+
+// What this file proves:
+
+intheory theSummandsExist
+intheory aProductExists
+intheory aProductIsUnique
+intheory aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond
+intheory theEntryOfAProductIsTheSumOfItsSummands
+intheory aSummandAtAnIndexIsTheProductOfTheEntries
+
+macro numbersTheIndex(first, second, i, j, x, k) =
+  ((lessThan(i, rows(first)) and lessThan(k, cols(first))) and
+   (lessThan(k, rows(second)) and lessThan(j, cols(second))) and
+   x = numeral(k))
+macro summandAt(first, second, i, j, x, summand_value) =
+  (exists k: Nat;
+     numbersTheIndex(first, second, i, j, x, k) and
+     summand_value = mulPoly(entry(first, i, k), entry(second, k, j)))
+macro isSummands(f, first, second, i, j) =
+  (forall x: Element;
+     member(x, segment(cols(first))) -> summandAt(first, second, i, j, x, valueAt(f, x)))
+macro entriesAreTheSums(first, second, the_product) =
+  (forall i, j: Nat; forall f: PolyFamily;
+     lessThan(i, rows(the_product)) ->
+     lessThan(j, cols(the_product)) ->
+     isSummands(f, first, second, i, j) ->
+     entry(the_product, i, j) = setSum(segment(cols(first)), f))
+macro isAProduct(first, second, the_product) =
+  (cols(first) = rows(second) and
+   rows(the_product) = rows(first) and
+   cols(the_product) = cols(second) and
+   (set.isFinite(segment(cols(first))) and entriesAreTheSums(first, second, the_product)))
+
+theorem aProductExists:
+  forall first, second: PolyMat;
+    cols(first) = rows(second) ->
+    exists the_product: PolyMat; isAProduct(first, second, the_product)
+proof
+  @conclusion |
+    forall first, second: PolyMat;
+      cols(first) = rows(second) ->
+      exists the_product: PolyMat; isAProduct(first, second, the_product)
+    [using model(polynomial.PolyMatIsAMat) product.aProductExists]
+qed
+
+theorem aProductIsUnique:
+  forall first, second: PolyMat; forall first_product, second_product: PolyMat;
+    isAProduct(first, second, first_product) ->
+    isAProduct(first, second, second_product) ->
+    first_product = second_product
+proof
+  @conclusion |
+    forall first, second: PolyMat; forall first_product, second_product: PolyMat;
+      isAProduct(first, second, first_product) ->
+      isAProduct(first, second, second_product) ->
+      first_product = second_product
+    [using model(polynomial.PolyMatIsAMat) product.aProductIsUnique]
+qed
+
+oper mul(first: PolyMat, second: PolyMat) => PolyMat requires cols(first) = rows(second):
+  cols(first) = rows(second) and
+    rows(mul(first, second)) = rows(first) and
+    cols(mul(first, second)) = cols(second) and
+    (set.isFinite(segment(cols(first))) and entriesAreTheSums(first, second, mul(first, second))).
+  existence: aProductExists,
+  uniqueness: aProductIsUnique
+
+model PolyMatHasTheProduct {
+  ring.Ring: Poly
+  ring.ZERO: ZERO_POLY
+  ring.ONE: ONE_POLY
+  ring.add: addPoly
+  ring.mul: mulPoly
+  ring.neg: negPoly
+  ring.addIsAssociative <- addPolyIsAssociative
+  ring.addIsCommutative <- addPolyIsCommutative
+  ring.addZeroLeft <- addPolyZeroLeft
+  ring.addNegLeft <- addPolyNegLeft
+  ring.mulIsAssociative <- mulPolyIsAssociative
+  ring.mulOneLeft <- mulPolyOneLeft
+  ring.mulOneRight <- mulPolyOneRight
+  ring.mulDistributesOverAddLeft <- mulPolyDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulPolyDistributesOverAddRight
+  commutative.mulIsCommutative <- mulPolyIsCommutative
+  monoid_ring.RingMap: PolyFamily
+  monoid_ring.valueAt: valueAt
+  monoid_ring.listingSum <- listingSum
+  monoid_ring.setSum <- setSum
+  monoid_ring.ringMapFromSpec <- ring_poly.polyFamilyFromSpec
+  monoid_ring.listingProduct <- listingProduct
+  monoid_ring.setProduct <- setProduct
+  partial.aRingMapOnADomainExists <- ring_poly.polyFamilyFromSpecOnDomain
+  monoid_ring.RingMapHasListingSums@monoid.opIdentityRight <- addPolyZeroRight
+  monoid_ring.RingMapHasSetSums@monoid.opIdentityRight <- addPolyZeroRight
+  mat.Mat: PolyMat
+  mat.rows: rows
+  mat.cols: cols
+  mat.entry: entry
+  mat.matExtensionality <- polyMatExtensionality
+  mat.matFromSpec <- polynomial.polyMatFromSpec
+  mat.add <- add
+  mat.scale <- scale
+  mat.transpose <- transpose
+  mat.zero <- zero
+  mat.identity <- identity
+  product.mul <- mul
+}
+
+theorem theSummandsExist:
+  forall first, second: PolyMat; forall i, j: Nat;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    cols(first) = rows(second) ->
+    exists f: PolyFamily; isSummands(f, first, second, i, j)
+proof
+  @conclusion |
+    forall first, second: PolyMat; forall i, j: Nat;
+      lessThan(i, rows(first)) ->
+      lessThan(j, cols(second)) ->
+      cols(first) = rows(second) ->
+      exists f: PolyFamily; isSummands(f, first, second, i, j)
+    [using model(PolyMatHasTheProduct) product.theSummandsExist]
+qed
+
+theorem aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond:
+  forall first, second: PolyMat;
+    cols(first) = rows(second) ->
+    (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+proof
+  @conclusion |
+    forall first, second: PolyMat;
+      cols(first) = rows(second) ->
+      (rows(mul(first, second)) = rows(first) and cols(mul(first, second)) = cols(second))
+    [using model(PolyMatHasTheProduct) product.aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond]
+qed
+
+theorem theEntryOfAProductIsTheSumOfItsSummands:
+  forall first, second: PolyMat; forall i, j: Nat; forall f: PolyFamily;
+    cols(first) = rows(second) ->
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    isSummands(f, first, second, i, j) ->
+    entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)
+proof
+  @conclusion |
+    forall first, second: PolyMat; forall i, j: Nat; forall f: PolyFamily;
+      cols(first) = rows(second) ->
+      lessThan(i, rows(first)) ->
+      lessThan(j, cols(second)) ->
+      isSummands(f, first, second, i, j) ->
+      entry(mul(first, second), i, j) = setSum(segment(cols(first)), f)
+    [using model(PolyMatHasTheProduct) product.theEntryOfAProductIsTheSumOfItsSummands]
+qed
+
+theorem aSummandAtAnIndexIsTheProductOfTheEntries:
+  forall first, second: PolyMat; forall i, j, k: Nat; forall f: PolyFamily;
+    lessThan(i, rows(first)) ->
+    lessThan(j, cols(second)) ->
+    lessThan(k, cols(first)) ->
+    lessThan(k, rows(second)) ->
+    cols(first) = rows(second) ->
+    isSummands(f, first, second, i, j) ->
+    valueAt(f, numeral(k)) = mulPoly(entry(first, i, k), entry(second, k, j))
+proof
+  @conclusion |
+    forall first, second: PolyMat; forall i, j, k: Nat; forall f: PolyFamily;
+      lessThan(i, rows(first)) ->
+      lessThan(j, cols(second)) ->
+      lessThan(k, cols(first)) ->
+      lessThan(k, rows(second)) ->
+      cols(first) = rows(second) ->
+      isSummands(f, first, second, i, j) ->
+      valueAt(f, numeral(k)) = mulPoly(entry(first, i, k), entry(second, k, j))
+    [using model(PolyMatHasTheProduct) product.aSummandAtAnIndexIsTheProductOfTheEntries]
+qed
