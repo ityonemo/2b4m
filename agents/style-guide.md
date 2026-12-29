@@ -286,6 +286,11 @@ The polynomial files are fixed at `int_poly`, `rat_poly`, `real_poly`, `cplx_pol
 
 In files layered above the primitives, prefer `[using arithmetic(<module>)]`.
 
+A forwarded predicate or macro is an ALIAS, never a macro redeclaration: write
+`pred subset = set.subset`, not `macro subset(A, B) = set.subset(A, B)`. The alias keeps the
+source's transparency, names the one symbol rather than a copy of it, and lets a model map or a
+citation reach the original. A symbol forwarded as an operation is `oper name = file.name`.
+
 ### One name per notion
 
 A second spelling of an existing symbol takes that symbol's name: a `≤` predicate is

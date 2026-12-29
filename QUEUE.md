@@ -35,6 +35,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 |---|---|
 | 1 | the ℝ/ℂ topology and the topology remnants; finite Galois theory (degree, Dedekind, the tower law and the linear-system lemma built; the correspondence and splitting-field existence left); ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built; substitution left); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure and the Lebesgue integral (design first: `MEASURE.md`) |
 | 1→2 | engine: a model onto a sort refined twice discharges a guard premise (PAINPOINT 106); every entry that waits on it is in wave 2 |
+| 1→2 | std: sweep the forwarding macros into aliases (689 lines, 341 files) |
 | 2 | infinite Galois theory and profinite groups; the gauge integral; matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -273,6 +274,11 @@ Decided (user, 2026-12-29): the simple extension K(a) is reached by re-basing `s
 Between wave 1 and wave 2 (user, 2026-12-29). The engine bug is PAINPOINT 106: with `sort Sub = Base where p` and `Base where p` itself a refinement, a model mapping a template's refined sort onto `Sub` fails to transfer a theorem whose proof needs a guard premise ("cannot discharge the guard premise ... at this call site"), even with the zero constant nominated by both guard facts; the same model onto a singly refined sort passes. First step (cheap, no engine change): probe the single conjoined refinement `Base where (p and q)`, which PAINPOINT 106 records as untried, since it may remove the need for a fix. Otherwise change `src/` so that a model transfer discharges a guard premise through a nested refinement (needs `zig build test`, and a fixture under `tests/cases/model/guarded/`).
 
 Unblocks, all of them wave 2: the units group of ℤ_n at one modulus as a model of the group theory (the doubly refined sort `Residue where modulus = n and isUnit`; `std/integer/residue/units.b4m` has the closure facts), and the matrix-times-vector instance (`Vec where len = cols` inside a refined matrix sort) of the matrices acting on vectors entry. The Dirichlet-character rows that need the units group move with them.
+
+
+## Then: std: sweep the forwarding macros into aliases (between waves 1 and 2)
+
+Between wave 1 and wave 2 (user, 2026-12-29). A forwarded symbol is an alias (`agents/style-guide.md`, Imports), but 689 lines in 341 std files forward by redeclaring a macro, `macro subset(A, B) = set.subset(A, B)`. The commonest: `isFinite` (74), `lessOrEqual` (66), `subset` (51), `divides` (34), `hasSize` (33), `bijectsOnto`, `linear`, `enumerates` (about 20 each). Sweep them to `pred name = file.name` (or `oper` where the target is an operation), by script (perl; the lines match `^macro (\w+)\(([^)]*)\) = \w+\.\1\(\2\)$`). Probe first that an alias of a macro keeps proofs transparent (`pred subset = set.subset` was checked on a one-file fixture); sweep in directory-sized commits, each under the 1 MB review cap, each through the hook, and run `check std --library` and `check aata` after the last one. No statement or theorem changes.
 
 
 ## Then: std: infinite Galois theory and profinite groups
