@@ -862,6 +862,33 @@ pub fn fileOf(self: *const Context, file: InternPool.Index) ?FileId {
     return self.pool_file.get(file);
 }
 
+/// An error raised while re-checking a proof through a model reports the SOURCE file's offset,
+/// so the consumer is not on the line. This is the note that names it: the model stack, each
+/// model with the file its block is declared in, the source's side first and the consuming file last. Null outside a transfer.
+pub fn modelStackNote(self: *const Context, arena: std.mem.Allocator, model: InternPool.Index) ?[]const u8 {
+    if (model == InternPool.Index.none or model == .universe) return null;
+    var buf: std.ArrayList(u8) = .empty;
+    buf.appendSlice(arena, "\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:") catch return null;
+    var m = model;
+    var depth: usize = 0;
+    while (m != InternPool.Index.none and m != .universe and depth < 32) : (depth += 1) {
+        const key = self.interner.keyOf(m);
+        if (key != .model) break;
+        const path = if (self.fileOf(key.model.home)) |fid| self.files.get(@intFromEnum(fid)).path else "?";
+        const named = if (key.model.home != InternPool.Index.none)
+            if (self.interner.namespace(.universe, key.model.home)) |home_ns| @constCast(&self.idents).nameOf(self.io, home_ns, if (key.model.declared != InternPool.Index.none) key.model.declared else m) else |_| null
+        else
+            null;
+        if (named) |n| {
+            buf.print(arena, "\n    model {s}, declared in {s}", .{ self.interner.stringBytes(n), path }) catch return null;
+        } else {
+            buf.print(arena, "\n    model declared in {s}", .{path}) catch return null;
+        }
+        m = key.model.parent;
+    }
+    return buf.items;
+}
+
 /// Is `fid` one of the files this run was asked about? Lock-free: `root_files` is complete
 /// before any worker runs.
 pub fn isRootFile(self: *const Context, fid: FileId) bool {

@@ -4398,6 +4398,7 @@ pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
         // `Model@theorem` so that is visible — without it the reader sees two formulas in
         // different vocabularies, in a file they did not write, with nothing naming the model.
         .context = self.transferLabel(),
+        .note = self.ctx.modelStackNote(self.ctx.arena, self.model) orelse "",
         .namer = .{ .ctx = self, .prefixOf = entityPrefix },
     };
     const proven = try k.check(.{ .steps = self.low_steps.items, .blocks = self.low_blocks.items }, goal, goal_loc);

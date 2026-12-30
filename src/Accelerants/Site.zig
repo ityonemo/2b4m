@@ -116,7 +116,11 @@ pub fn localName(self: *const Site, tok: lexer.Token) Error!StrId {
 }
 
 pub fn fail(self: *const Site, offset: u32, comptime fmt: []const u8, args: anytype) Error {
-    self.ctx.sink.add(self.diagFile(), offset, fmt, args) catch return error.OutOfMemory;
+    if (self.ctx.modelStackNote(self.ctx.arena, self.model)) |note| {
+        self.ctx.sink.add(self.diagFile(), offset, fmt ++ "{s}", args ++ .{note}) catch return error.OutOfMemory;
+    } else {
+        self.ctx.sink.add(self.diagFile(), offset, fmt, args) catch return error.OutOfMemory;
+    }
     return error.Recover;
 }
 

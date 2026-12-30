@@ -1349,7 +1349,12 @@ pub fn exprLoc(e: *const ast.Expr) u32 {
 }
 
 fn fail(self: *Elab, offset: u32, comptime fmt: []const u8, args: anytype) Error {
-    self.sink.add(self.diagFile(), offset, fmt, args) catch return error.OutOfMemory;
+    const model = self.interner.keyOf(self.ns).namespace.model;
+    if (self.ctx.modelStackNote(self.ctx.arena, model)) |note| {
+        self.sink.add(self.diagFile(), offset, fmt ++ "{s}", args ++ .{note}) catch return error.OutOfMemory;
+    } else {
+        self.sink.add(self.diagFile(), offset, fmt, args) catch return error.OutOfMemory;
+    }
     return error.Recover;
 }
 

@@ -409,7 +409,7 @@ pub fn addTests(
     // rejected. In the demand path an unmapped source axiom stays the SOURCE axiom under the
     // transfer (applyModel = identity), so its formula fails to match the transferred step's
     // relativized claim — the rejection surfaces at that source citation.
-    ctx.fail(&.{ "check", "tests/cases/model/model_cite_bad.b4m" }, "tests/cases/model/model_cite_source.b4m:47:8: error: ThingModel@unitCollapsesAndMarks: step claims 'forall b: Thing; combine(b, NEUTRAL) = b' but the axiom derives 'forall a: Sort; op(a, UNIT) = a'\n");
+    ctx.fail(&.{ "check", "tests/cases/model/model_cite_bad.b4m" }, "tests/cases/model/model_cite_source.b4m:47:8: error: ThingModel@unitCollapsesAndMarks: step claims 'forall b: Thing; combine(b, NEUTRAL) = b' but the axiom derives 'forall a: Sort; op(a, UNIT) = a'\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model ThingModel, declared in tests/cases/model/model_cite_bad.b4m\n");
     // a model maps only the source theory's AXIOMS; mapping a source THEOREM (which
     // materializes through the mapped axioms) is misuse and rejected at that mapping.
     ctx.fail(&.{ "check", "tests/cases/model/model_maps_theorem_bad.b4m" }, "tests/cases/model/model_maps_theorem_bad.b4m:22:3: error: model maps only axioms; 'src.leftUnit' is a theorem — it materializes through the mapped axioms, so drop this mapping\n");
@@ -515,14 +515,14 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_nested.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_conjoined.b4m" });
     ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_bad.b4m" },
-        "tests/cases/model/guarded/model_guarded_conjunct_ref_source.b4m:28:44: error: M@keepAtTheConstant: instantiate: expected premise 'p(D) and q(D)', got 'p(D)'\n");
+        "tests/cases/model/guarded/model_guarded_conjunct_ref_source.b4m:28:44: error: M@keepAtTheConstant: instantiate: expected premise 'p(D) and q(D)', got 'p(D)'\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model M, declared in tests/cases/model/guarded/model_guarded_conjunct_ref_bad.b4m\n");
     // a DEFINITION paired (`<-`) under a guarded model: the clause is cited weakened to the guard.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_definition.b4m" });
     // a DISJUNCTIVE guard the transfer owes: one side from the refined sort is enough, and with neither
     // it stays unproved.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_or_guard.b4m" });
     ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_or_guard_bad.b4m" },
-        "tests/cases/model/guarded/model_guarded_or_guard_source.b4m:21:20: error: cannot discharge the guard premise 'flagged(a) or flagged(b)' at this call site\n");
+        "tests/cases/model/guarded/model_guarded_or_guard_source.b4m:21:20: error: cannot discharge the guard premise 'flagged(a) or flagged(b)' at this call site\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model BigIsBase, declared in tests/cases/model/guarded/model_guarded_or_guard_bad.b4m\n");
     // THE SUBSUMED-ANTECEDENT ARM of auto-weakening, the converse of the transfer above.
     // `std/permutation/symmetric.b4m` models the normal-subgroup theory onto A_n with the
     // ambient sort `SymPerm = Perm where hasFiniteSupport` over `Perm = Fn where invertible`.
@@ -648,7 +648,7 @@ pub fn addTests(
     // ... and the overlay's CONSISTENCY condition: a model that maps the symbols but leaves
     // base's axiom undischarged is REJECTED when the transfer reaches it two hops down —
     // the unmapped axiom stays in source terms and fails to match the relativized claim.
-    ctx.fail(&.{ "check", "tests/cases/model/alias/model_alias_borrowed_bad.b4m" }, "tests/cases/model/alias/model_alias_borrowed_base.b4m:12:4: error: Undischarged@unitTwice: step claims 'forall a: T; add(Z, a) = a' but the axiom derives 'forall a: S; op(U, a) = a'\n");
+    ctx.fail(&.{ "check", "tests/cases/model/alias/model_alias_borrowed_bad.b4m" }, "tests/cases/model/alias/model_alias_borrowed_base.b4m:12:4: error: Undischarged@unitTwice: step claims 'forall a: T; add(Z, a) = a' but the axiom derives 'forall a: S; op(U, a) = a'\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model Undischarged, declared in tests/cases/model/alias/model_alias_borrowed_bad.b4m\n");
 
     // TWO ALIASES OF ONE ORIGIN, PLAYING TWO ROLES — a model maps one and must leave the other
     // alone. `model_alias_two_roles_source.b4m` declares `sort Value = b.Thing` and
@@ -831,7 +831,7 @@ pub fn addTests(
     // symbol — rather than falling through to a bare sort mismatch in a file the author
     // never opened (PAINPOINTS.md).
     ctx.okSilent(&.{ "check", "tests/cases/model/composed/composed_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_axiom_bad.b4m" }, "tests/cases/model/composed/inner.b4m:19:39: error: this step cites a fact the model does not discharge: it arrives over 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.\n");
+    ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_axiom_bad.b4m" }, "tests/cases/model/composed/inner.b4m:19:39: error: this step cites a fact the model does not discharge: it arrives over 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model MidIsBase, declared in tests/cases/model/composed/middle.b4m\n    model TopIsMid, declared in tests/cases/model/composed/composed_missing_axiom_bad.b4m\n");
     ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_symbol_bad.b4m" }, "tests/cases/model/composed/middle.b4m:22:50: error: 'mop' is not mapped by the model: it still takes 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add its `:` mapping to the model block — a transferred proof may only mention symbols the model interprets.\n");
     // AN OBLIGATION NAMED THROUGH THE MODEL THAT OWES IT (`Model@axiom <- fact`): a middle layer
     // that discharges an axiom with a THEOREM leaves the outer model nothing to map, so the outer
@@ -845,6 +845,10 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/model/through/three_missing_bad.b4m" },
         \\tests/cases/model/through/three_missing_bad.b4m:16:7: error: lemma 'threeOpAssoc' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)
         \\tests/cases/model/through/base.b4m:25:47: error: this step cites a fact the model does not discharge: it arrives over 'Two', the model's SOURCE sort, while the proof is in 'Three'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.
+        \\  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:
+        \\    model OneIsBase, declared in tests/cases/model/through/one.b4m
+        \\    model TwoIsOne, declared in tests/cases/model/through/two.b4m
+        \\    model ThreeIsTwo, declared in tests/cases/model/through/three_missing_bad.b4m
 
         \\
     );
@@ -856,6 +860,10 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/model/through/three_wrong_fact_bad.b4m" },
         \\tests/cases/model/through/three_wrong_fact_bad.b4m:15:7: error: lemma 'threeOpAssoc' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)
         \\tests/cases/model/through/base.b4m:23:20: error: regroupFour: step claims 'threeOp(threeOp(threeOp(a, b), c), d) = threeOp(threeOp(a, b), threeOp(c, d))' but instantiate derives 'threeOp(threeOp(a, b), threeOp(c, d)) = threeOp(threeOp(threeOp(a, b), c), d)'
+        \\  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:
+        \\    model OneIsBase, declared in tests/cases/model/through/one.b4m
+        \\    model TwoIsOne, declared in tests/cases/model/through/two.b4m
+        \\    model ThreeIsTwo, declared in tests/cases/model/through/three_wrong_fact_bad.b4m
 
         \\
     );

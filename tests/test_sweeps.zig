@@ -41,6 +41,8 @@ pub fn addTests(
     // as a remapping BUG until the `Model@theorem` prefix made the transfer visible. Pin it.
     ctx.fail(&.{ "check", "tests/cases/model/transfer_label/transfer.b4m" },
         \\tests/cases/model/transfer_label/source.b4m:15:4: error: M@srcPlain: step claims 'forall x: Group; op(x, E) = x' but the axiom derives 'forall x: SrcVal; scomb(x, SRCE) = x'
+        \\  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:
+        \\    model M, declared in tests/cases/model/transfer_label/transfer.b4m
         \\
     );
 

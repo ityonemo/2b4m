@@ -200,7 +200,7 @@ pub const Tag = enum(u8) {
     /// `extra` decoding to `File` (the path's string `Index`).
     file,
     /// A MODEL — an interpretation. `data` is an offset into `extra` holding
-    /// `[parent, home, discharger_count, …pairs, mapping_count, …entries, substitution_count, …entries]` (see
+    /// `[parent, home, declared, discharger_count, …pairs, mapping_count, …entries, substitution_count, …entries]` (see
     /// `addModel`). The ancestor chain is the parent WALK: follow `parent` until it points at
     /// itself. Universe (Index 0) is its own parent with no mappings — the fixpoint that
     /// terminates the walk, so no sentinel is needed.
@@ -334,7 +334,7 @@ pub const Key = union(enum) {
     /// `(universe, home)` for names absent from the SOURCE file (relativization introduces
     /// target-file symbols like `inH` into the transferred formulas; the model's home file is
     /// exactly where they resolve). `.none` for universe (no fallback).
-    pub const Model = struct { parent: Index, dischargers: []const Mapping = &.{}, home: Index = .none, lexical: []const Lexical = &.{}, substitutions: []const Substitution = &.{} };
+    pub const Model = struct { parent: Index, declared: Index = .none, dischargers: []const Mapping = &.{}, home: Index = .none, lexical: []const Lexical = &.{}, substitutions: []const Substitution = &.{} };
 
     /// Where the steps of one tactic about one sort cite their laws from, under this model:
     /// `tactic` is the word's StrId, `sort` the source carrier (a root sort), and the laws are
@@ -422,6 +422,7 @@ fn hashKey(key: Key) u64 {
         .model => |m| {
             std.hash.autoHash(&h, m.parent);
             std.hash.autoHash(&h, m.home);
+            std.hash.autoHash(&h, m.declared);
             for (m.dischargers) |d| std.hash.autoHash(&h, d);
             for (m.lexical) |l| std.hash.autoHash(&h, l);
             for (m.substitutions) |s| std.hash.autoHash(&h, s);
@@ -445,7 +446,7 @@ fn sigEql(a: Key.Sig, b: Key.Sig) bool {
 }
 
 fn modelEql(a: Key.Model, b: Key.Model) bool {
-    if (a.parent != b.parent or a.home != b.home or a.dischargers.len != b.dischargers.len or a.lexical.len != b.lexical.len or a.substitutions.len != b.substitutions.len) return false;
+    if (a.parent != b.parent or a.home != b.home or a.declared != b.declared or a.dischargers.len != b.dischargers.len or a.lexical.len != b.lexical.len or a.substitutions.len != b.substitutions.len) return false;
     for (a.substitutions, b.substitutions) |x, y| if (!std.meta.eql(x, y)) return false;
     for (a.dischargers, b.dischargers) |x, y| if (x.src != y.src or x.tgt != y.tgt) return false;
     for (a.lexical, b.lexical) |x, y| if (x.ns != y.ns or x.name != y.name or x.src != y.src or x.tgt != y.tgt or x.tgt_ns != y.tgt_ns or x.tgt_name != y.tgt_name or x.src_root != y.src_root) return false;
@@ -1230,6 +1231,8 @@ pub fn composeModelWith(self: *InternPool, io: std.Io, outer: Index, inner: Inde
     var dischargers: std.ArrayList(Key.Mapping) = .empty;
     var lexical: std.ArrayList(Key.Lexical) = .empty;
     const home = self.keyOf(inner).model.home;
+    // the DECLARED model this composition came from, so a diagnostic can name it
+    const declared = if (self.keyOf(inner).model.declared != Index.none) self.keyOf(inner).model.declared else inner;
     var cur = inner;
     while (true) {
         const m = self.keyOf(cur).model;
@@ -1248,7 +1251,7 @@ pub fn composeModelWith(self: *InternPool, io: std.Io, outer: Index, inner: Inde
     }
     // `intern` synchronizes itself; no caller-held lock (see `write_lock`).
     _ = io;
-    return self.intern(.{ .model = .{ .parent = outer, .dischargers = dischargers.items, .home = home, .lexical = lexical.items } });
+    return self.intern(.{ .model = .{ .parent = outer, .declared = declared, .dischargers = dischargers.items, .home = home, .lexical = lexical.items } });
 }
 
 /// What `outer` discharges the obligation `e` of `inner` with, when its block names that
@@ -1269,9 +1272,10 @@ fn addModel(self: *InternPool, m: Key.Model) std.mem.Allocator.Error!u32 {
     // `addSortPayload` for why a segmented store needs the whole payload in one block).
     var buf: std.ArrayList(u32) = .empty;
     defer buf.deinit(self.scratch);
-    try buf.ensureTotalCapacity(self.scratch, 5 + m.dischargers.len * 2 + m.lexical.len * 7 + m.substitutions.len * 4);
+    try buf.ensureTotalCapacity(self.scratch, 6 + m.dischargers.len * 2 + m.lexical.len * 7 + m.substitutions.len * 4);
     buf.appendAssumeCapacity(@intFromEnum(m.parent));
     buf.appendAssumeCapacity(@intFromEnum(m.home));
+    buf.appendAssumeCapacity(@intFromEnum(m.declared));
     buf.appendAssumeCapacity(@intCast(m.dischargers.len));
     for (m.dischargers) |d| {
         buf.appendAssumeCapacity(@intFromEnum(d.src));
@@ -1298,14 +1302,15 @@ fn addModel(self: *InternPool, m: Key.Model) std.mem.Allocator.Error!u32 {
 fn modelData(self: *const InternPool, off: u32) Key.Model {
     const parent: Index = @enumFromInt(self.extra.get(off));
     const home: Index = @enumFromInt(self.extra.get(off + 1));
-    const dn = self.extra.get(off + 2);
-    const disch_raw = self.extra.sliceContiguous(off + 3, dn * 2);
-    const lcount_at = off + 3 + dn * 2;
+    const declared: Index = @enumFromInt(self.extra.get(off + 2));
+    const dn = self.extra.get(off + 3);
+    const disch_raw = self.extra.sliceContiguous(off + 4, dn * 2);
+    const lcount_at = off + 4 + dn * 2;
     const ln = self.extra.get(lcount_at);
     const lex_raw = self.extra.sliceContiguous(lcount_at + 1, ln * 7);
     const scount_at = lcount_at + 1 + ln * 7;
     const sub_raw = self.extra.sliceContiguous(scount_at + 1, self.extra.get(scount_at) * 4);
-    return .{ .parent = parent, .home = home, .dischargers = @ptrCast(disch_raw), .lexical = @ptrCast(lex_raw), .substitutions = @ptrCast(sub_raw) };
+    return .{ .parent = parent, .home = home, .declared = declared, .dischargers = @ptrCast(disch_raw), .lexical = @ptrCast(lex_raw), .substitutions = @ptrCast(sub_raw) };
 }
 
 // -- signature encoding (`[result, result_refined, argc, a0, …]`) ----------------------
