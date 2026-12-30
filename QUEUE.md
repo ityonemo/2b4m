@@ -303,14 +303,6 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 
 Wave 1. Built: the sort of families `FnSet` (`std/embed/fn.b4m`: a set of families, with the 8 axioms of the set theory restated once, and the model `FnSetIsASet` sending `Element` to `Fn` and `Set` to `FnSet`), and the topology of the restricted product on it (`std/topology/restricted-product/family/topology.b4m`: `isOpenFn`, the model `FnSetIsASpace` onto `std/topology.b4m`, so every topology theorem transfers). A family that is not restricted lies in no basic box, so it is an isolated point and the restricted families form an open subspace. The three adelic GRH statements (`isOpen_forall_mem`, `isEmbedding_structureMap`, `continuous_eval`) are not yet matched to these theorems.
 
-## Then: engine: `by definition` on a parameterized definition
-
-Immediately after wave 1. Depends on: nothing. Reported by the multivariate agent (`std/ring/polynomial/multivariate/evaluation-homomorphism.b4m`); reproduce it with a minimal fixture before treating it as a limitation (a red and a green fixture differing in one line, with what was varied noted).
-
-A shim lemma that `--fast` accepts and strict rejects is not a defect (user, 2026-12-30): `--fast` generally accepts what strict rejects, and a model's discharging lemmas are not demanded when nothing uses the model.
-
-- `[by definition X]` on a definition with parameters fails with "the axiom derives forall …". The working forms are `[using specialize definition(X)(args)]` for one clause, or `[by definition(k) X]` into a local step and then a specialize. DECIDED (user, 2026-12-30): `by definition X` accepts the instantiated use, and the error for a form that still fails says which form to write.
-
 ## Then: std: look through std for repeated structure to share by a model
 
 Immediately after wave 1. Depends on: nothing. Direction (user, 2026-12-27): survey `std/` for places where the same development is stated more than once, at different carriers or rings, and share it the way ℂ takes ℝ's exponential development and the multivariate polynomials over a target ring take the coefficient-ring development: state it once over the root and reach each instance by a `model`, so a theorem is proved once and transferred.

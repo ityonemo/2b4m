@@ -1863,6 +1863,12 @@ qualified `definition(N) lib.f` is an error; without an alias, write
 `[using theory(lib) definition(N) f]`. In any other fact slot, `definition(NAME)` names
 clause 0: `[using specialize definition(isZero)(ZERO)]`. See `DEFINITION BLOCKS`.
 
+The step claims the clause as stated, quantified over its parameters, or the clause at
+arguments: the arguments are read off the claim, so `isZero(ZERO) iff ZERO = ZERO` is
+`[by definition isZero]` too. A guard of the clause that the claim does not restate (a refined
+parameter's qualifier, a `requires`, a `when` condition) is met from a step or a hypothesis in
+scope; one that nothing states is an error naming the guard.
+
 ### RULE: hypothesis
 
 `[by hypothesis BLOCK]` — restate an enclosing `assume` block's assumption, or the

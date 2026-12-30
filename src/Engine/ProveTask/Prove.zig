@@ -1480,6 +1480,130 @@ pub fn conjunctPath(self: *Prove, tree: TermId, g: TermId, path: *std.ArrayList(
     return false;
 }
 
+/// One-way match of `pattern` against `t`: an fvar named in `metas` is a wildcard, bound
+/// consistently into `bound`; everything else must agree node for node. A wildcard never binds a
+/// term with a loose bound variable (it would escape its binder). Sorts are not compared: the
+/// kernel's `apply_at` checks each argument against its binder.
+fn matchInstance(self: *Prove, metas: []const StrId, bound: []?TermId, pattern: TermId, t: TermId) Error!bool {
+    var stack: std.ArrayList([2]TermId) = .empty;
+    try stack.append(self.ta(), .{ pattern, t });
+    while (stack.pop()) |pair| {
+        const tn = self.pool.get(pair[1]);
+        switch (self.pool.get(pair[0])) {
+            .fvar => |v| {
+                if (std.mem.indexOfScalar(StrId, metas, v.name)) |i| {
+                    if (bound[i]) |prev| {
+                        if (!self.pool.alphaEq(prev, pair[1])) return false;
+                        continue;
+                    }
+                    switch (tn) {
+                        .fvar, .app, .bvar => {},
+                        else => return false, // a formula is no argument
+                    }
+                    if (!self.pool.isLocallyClosed(pair[1])) return false;
+                    bound[i] = pair[1];
+                    continue;
+                }
+                if (!(tn == .fvar and tn.fvar.name == v.name)) return false;
+            },
+            .bvar => |i| if (!(tn == .bvar and tn.bvar == i)) return false,
+            .quant => |q| {
+                if (!(tn == .quant and tn.quant.q == q.q and tn.quant.sort == q.sort)) return false;
+                try stack.append(self.ta(), .{ q.body, tn.quant.body });
+            },
+            .app => |a| {
+                if (tn != .app or tn.app.sym != a.sym or tn.app.args.len != a.args.len) return false;
+                for (self.pool.args(a), self.pool.args(tn.app)) |pa, ta_| try stack.append(self.ta(), .{ pa, ta_ });
+            },
+            .pred => |a| {
+                if (tn != .pred or tn.pred.sym != a.sym or tn.pred.args.len != a.args.len) return false;
+                for (self.pool.args(a), self.pool.args(tn.pred)) |pa, ta_| try stack.append(self.ta(), .{ pa, ta_ });
+            },
+            .eq => |p| {
+                if (tn != .eq) return false;
+                try stack.append(self.ta(), .{ p.lhs, tn.eq.lhs });
+                try stack.append(self.ta(), .{ p.rhs, tn.eq.rhs });
+            },
+            .not => |inner| {
+                if (tn != .not) return false;
+                try stack.append(self.ta(), .{ inner, tn.not });
+            },
+            .bin => |b| {
+                if (!(tn == .bin and tn.bin.op == b.op)) return false;
+                try stack.append(self.ta(), .{ b.lhs, tn.bin.lhs });
+                try stack.append(self.ta(), .{ b.rhs, tn.bin.rhs });
+            },
+        }
+    }
+    return true;
+}
+
+/// `[by definition X]` on a claim that is the clause AT ARGUMENTS: the clause is
+/// `∀x…; guard… -> body`, the step claims `body` (or a guarded suffix of the clause) with terms in
+/// place of the parameters. The arguments are read off the claim by matching, and the step lowers
+/// to what `[by apply_at(args…)]` on the cited clause lowers to: an `apply_at` per parameter and a
+/// `modus_ponens` per guard the claim does not restate, each guard discharged from scope. Returns
+/// null when the clause is not a quantified fact (nothing to instantiate); FAILS, naming the form
+/// to write, when the claim is no instance or a guard is not in scope.
+fn citeDefinitionInstance(self: *Prove, kb: kernel.BlockId, rtok: lexer.Token, arm: usize, stmt: InternPool.Index, fact_f: TermId, goal: TermId) Error!?kernel.Justification {
+    const loc = rtok.start;
+    const top = self.pool.get(fact_f);
+    if (top != .quant or top.quant.q != .forall) return null;
+
+    // PEEL the clause, a wildcard per `∀` and a strip per `->`, until what is left matches.
+    const Peel = enum { open, strip };
+    var peels: std.ArrayList(Peel) = .empty;
+    var metas: std.ArrayList(StrId) = .empty;
+    var bound: []?TermId = &.{};
+    var cur = fact_f;
+    const matched = while (true) {
+        const n = self.pool.get(cur);
+        if (n == .quant and n.quant.q == .forall) {
+            const name = try self.freshNamed("definition-argument");
+            try metas.append(self.ta(), name);
+            try peels.append(self.ta(), .open);
+            cur = try self.pool.open(n.quant.body, try self.pool.add(.{ .fvar = .{ .name = name, .sort = @enumFromInt(@intFromEnum(n.quant.sort)) } }));
+        } else if (n == .bin and n.bin.op == .implies) {
+            try peels.append(self.ta(), .strip);
+            cur = n.bin.rhs;
+        } else break false;
+        bound = try self.ta().alloc(?TermId, metas.items.len);
+        @memset(bound, null);
+        if (!try self.matchInstance(metas.items, bound, cur, goal)) continue;
+        if (std.mem.indexOfScalar(?TermId, bound, null) == null) break true;
+    };
+    if (!matched) return self.fail(loc, "step claims '{s}', which is neither clause {d} of '{s}' nor that clause at arguments; the clause is '{s}' (write it as stated, or with a term in place of each parameter)", .{
+        try self.renderTerm(goal), arm, self.text(rtok), try self.renderTerm(fact_f),
+    });
+
+    // REPLAY the peel with the arguments in hand. Every op but the last is a synthetic step; the
+    // last is the claim's own justification.
+    var step = try self.emitSynthetic(kb, loc, fact_f, .{ .cite_ref = .{ .stmt = stmt, .loc = loc } });
+    var cur_f = fact_f;
+    var next_arg: usize = 0;
+    for (peels.items, 0..) |peel, i| {
+        const n = self.pool.get(cur_f);
+        const result: TermId, const just: kernel.Justification = switch (peel) {
+            .open => blk: {
+                const arg = bound[next_arg].?;
+                next_arg += 1;
+                break :blk .{ try self.pool.open(n.quant.body, arg), .{ .apply_at = .{ .step = step, .with = arg, .with_loc = loc } } };
+            },
+            .strip => blk: {
+                const guard = (try self.emitDischargeStep(kb, loc, n.bin.lhs)) orelse
+                    return self.fail(loc, "clause {d} of '{s}' at these arguments holds under '{s}', which no step in scope states; state it before this step, or claim '{s}'", .{
+                        arm, self.text(rtok), try self.renderTerm(n.bin.lhs), try self.renderTerm(cur_f),
+                    });
+                break :blk .{ n.bin.rhs, .{ .modus_ponens = .{ .implication = step, .antecedent = guard } } };
+            },
+        };
+        if (i == peels.items.len - 1) return just;
+        step = try self.emitSynthetic(kb, loc, result, just);
+        cur_f = result;
+    }
+    unreachable;
+}
+
 /// Cite `stmt` for `goal`, weakening it when a model transfer relativized the claim: a fact holding
 /// UNCONDITIONALLY on the carrier derives the bare `∀v; …` where the step claims `∀v; guard(v) -> …`.
 /// Axioms, theorems and definition clauses all come through here: a clause paired under a guarded
@@ -3697,7 +3821,12 @@ fn projectBlockGuard(self: *Prove, kb: kernel.BlockId, bref: kernel.BRef, goal: 
 /// binder's guard (a multi-qualifier guard's conjunct extracted), an unpack witness's guard
 /// conjunct. Null when nothing taught it here (a refined result's closure fact has no step).
 fn refForKnown(self: *Prove, kb: kernel.BlockId, loc: u32, prop: TermId) Error!?kernel.SRef {
-    const t = self.known.lookup(prop, kb) orelse return null;
+    var t = self.known.lookup(prop, kb) orelse return null;
+    // A refined result's closure fact is taught at the root with no step, and it shadows an
+    // earlier step that PROVES the same proposition: look past it for a teacher with a proof.
+    while (t.step == null and self.low_blocks.items[@intFromEnum(t.block)].kind == .root) {
+        t = self.known.lookupFrom(t.next, kb) orelse return null;
+    }
     if (t.step) |s| {
         try self.known.reachable.append(self.ta(), s);
         const whole = self.low_steps.items[s].formula;
@@ -3944,6 +4073,13 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                 error.Recover => return self.fail(rtok.start, "'{s}' has no definition clause {d} (a definition block publishes one clause per arm, numbered from 0)", .{ self.text(rtok), arm }),
                 else => return err,
             };
+            const clause = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(stmt).fact.formula);
+            if (!self.pool.alphaEq(clause, goal)) {
+                const universal = self.model == InternPool.Index.none or self.model == .universe;
+                const weakened = if (universal) null else try self.emitWeakening(kb, rtok.start, stmt, clause, goal);
+                if (weakened) |just| return just;
+                if (try self.citeDefinitionInstance(kb, rtok, arm, stmt, clause, goal)) |just| return just;
+            }
             return self.citeOrWeaken(kb, rtok.start, stmt, goal);
         },
         .axiom, .theorem, .cite => {

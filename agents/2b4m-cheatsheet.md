@@ -559,8 +559,10 @@ termination check.
   first-match-wins, and axioms have no precedence.
 - **Cite with `by definition`** — `[by definition isZero]` for a pred, `[by definition(0) add]`
   for a function clause (ZERO-indexed).
-  `by definition` derives the clause as stated, quantified over its parameters. To use it at one
-  argument, instantiate it: `[using specialize definition(abs)(z)]`, as for any quantified fact.
+  The step claims the clause as stated (quantified over its parameters) or the clause AT ARGUMENTS:
+  `double(succ(m)) = add(succ(m), succ(m)) [by definition double]` reads `succ(m)` off the claim. A guard the claim
+  does not restate (a refined parameter, a `requires`, a `when`) is met from a step or hypothesis
+  in scope, as for `specialize`.
 - **One clause, on the declaration**: `pred isZero(n: Nat) iff n = ZERO`,
   `oper double(n: Nat) => Nat = add(n, n)`, `const TWO: Real = add(ONE, ONE)` (no colon, no
   repeated head). It owes nothing and cannot recurse. An oper with `requires` takes a block: the

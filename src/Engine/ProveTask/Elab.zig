@@ -118,7 +118,12 @@ pub const Known = struct {
 
     /// The visible entry teaching `prop` for a use in block `kb`, if any.
     pub fn lookup(self: *const Known, prop: TermId, kb: kernel.BlockId) ?Teach {
-        var cur = self.index.get(prop);
+        return self.lookupFrom(self.index.get(prop), kb);
+    }
+
+    /// `lookup` resumed at entry `start` of a proposition's chain of teachers (a `Teach.next`).
+    pub fn lookupFrom(self: *const Known, start: ?u32, kb: kernel.BlockId) ?Teach {
+        var cur = start;
         while (cur) |i| {
             const t = self.entries.items[i];
             if (self.ancestorOrSelf(t.block, kb)) return t;
