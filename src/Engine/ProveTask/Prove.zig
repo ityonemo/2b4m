@@ -3426,6 +3426,32 @@ fn withGuardPremises(self: *Prove, kb: kernel.BlockId, loc: u32, instance: TermI
         _ = k;
         return .{ .schema_instance = .{ .instance = instance, .premises = all } };
     }
+    // A CITED REF THAT IS ONE CONJUNCT OF ITS ANTECEDENT. A source proof written against a
+    // single-qualifier sort cites that one guard (`[using specialize law(x) x-is-good]`). Under
+    // a model onto a sort with SEVERAL qualifiers (a refinement of a refinement, or a conjoined
+    // refinement) the instance's antecedent is the conjunction of all of them, and the cited
+    // ref proves one conjunct. The ref stays consumed; the whole antecedent is discharged in
+    // the caller's context, as any guard premise is.
+    if (total == prems.len and total > 0) {
+        const all = try self.ta().alloc(kernel.SRef, total);
+        var gf = instance;
+        var widened = false;
+        for (0..total) |i| {
+            const n = self.pool.get(gf);
+            const ant = n.bin.lhs;
+            gf = n.bin.rhs;
+            all[i] = prems[i];
+            const cited = self.low_steps.items[@intFromEnum(prems[i].id)].formula;
+            if (self.pool.alphaEq(cited, ant)) continue;
+            var path: std.ArrayList(bool) = .empty;
+            if (!try self.conjunctPath(ant, cited, &path)) continue;
+            const whole = (try self.emitDischargeStep(kb, loc, ant)) orelse continue;
+            try self.known.reachable.append(self.ta(), @intFromEnum(prems[i].id));
+            all[i] = whole;
+            widened = true;
+        }
+        if (widened) return .{ .schema_instance = .{ .instance = instance, .premises = all } };
+    }
     return .{ .schema_instance = .{ .instance = instance, .premises = prems } };
 }
 

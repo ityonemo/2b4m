@@ -173,15 +173,6 @@ hypothesis with `[by hypothesis …]`), and the result of a `specialize` cannot 
 `setProduct` fails strictly with an unproved `isFinite(segment(...))` obligation even with the flat
 `isFinite` step in scope (a case of 97): use `[by apply_at(args) label]` and one `modus_ponens`.
 
-**106. A model onto a sort refined twice cannot discharge a guard premise.** With
-`sort Sub = LengthTwoVecs where isAny` (a refinement of a refinement) and a model mapping the
-template's `VecN` onto `Sub`, with the zero constant nominated by both guard facts, the transfer of
-`theZeroHasLengthN` fails with "cannot discharge the guard premise 'hasLengthTwo(ZERO_SUB)' at this
-call site". The same model onto the singly refined `LengthTwoVecs` passes, and so does the two-length
-pattern (two models of one template). A refinement inside another refinement, as a matrix-times-vector
-instance needs (`Vec where len = cols` inside a refined matrix sort), is what fails. The conjoined
-single refinement `Vec where hasLengthTwo and isAny` was not carried to a verdict.
-
 **107. A `chain` step over two equations that share an atom hangs.** In
 `coeff(p, i) = coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), i)` with `i-is-zero : i = ZERO_NAT` and
 `the-constant-term : coeff(monomial(coeff(p, ZERO_NAT), ZERO_NAT), ZERO_NAT) = coeff(p, ZERO_NAT)`,

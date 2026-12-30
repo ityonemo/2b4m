@@ -508,6 +508,14 @@ pub fn addTests(
     // a source theory could only be modeled onto a universal base. Complements the fixture
     // above, which works precisely BECAUSE its base sort is universal.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_refined_base.b4m" });
+    // A CITED REF THAT IS ONE CONJUNCT OF ITS ANTECEDENT. The source proof discharges a law over
+    // its single-qualifier sort with that one guard as a `specialize` ref; onto a target with two
+    // qualifiers (nested or conjoined) the transferred antecedent is their conjunction, discharged
+    // whole at the call site. With a qualifier of the constant not nominated it stays unproved.
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_nested.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_conjoined.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_bad.b4m" },
+        "tests/cases/model/guarded/model_guarded_conjunct_ref_source.b4m:28:44: error: M@keepAtTheConstant: instantiate: expected premise 'p(D) and q(D)', got 'p(D)'\n");
     // a DEFINITION paired (`<-`) under a guarded model: the clause is cited weakened to the guard.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_definition.b4m" });
     // a DISJUNCTIVE guard the transfer owes: one side from the refined sort is enough, and with neither
