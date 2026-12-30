@@ -299,7 +299,7 @@ In files layered above the primitives, prefer `[using arithmetic(<module>)]`.
 A forwarded predicate or macro is an ALIAS, never a macro redeclaration: write
 `pred subset = set.subset`, not `macro subset(A, B) = set.subset(A, B)`. The checker enforces it:
 a macro whose body only applies another symbol to the macro's own parameters in order, or names
-another symbol alone, is a parse error. The alias keeps the
+another symbol alone, is a parse error (`--draft` relaxes it). The alias keeps the
 source's transparency, names the one symbol rather than a copy of it, and lets a model map or a
 citation reach the original. A symbol forwarded as an operation is `oper name = file.name`.
 

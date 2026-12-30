@@ -2647,10 +2647,12 @@ pub const Parser = struct {
                 // A macro whose whole body is another symbol at the macro's own parameters, in order
                 // (or, with no parameters, another symbol alone) expands to nothing of its own: it
                 // is an alias, and an alias is citable and model-mappable where a macro is not.
-                if (forwardedSymbol(params, value)) |target| {
-                    self.sink.add(self.file, name.start, "macro '{s}' only forwards '{s}'; write the alias `{s} {s} = {s}` (the keyword is that of what '{s}' is: `pred`, `oper` or `const`)", .{
-                        self.text(name), self.text(target), if (params.len == 0) "const" else "pred", self.text(name), self.text(target), self.text(target),
-                    }) catch return error.OutOfMemory;
+                if (self.settings.strict_forms) {
+                    if (forwardedSymbol(params, value)) |target| {
+                        self.sink.add(self.file, name.start, "macro '{s}' only forwards '{s}'; write the alias `{s} {s} = {s}` (the keyword is that of what '{s}' is: `pred`, `oper` or `const`; --draft relaxes this)", .{
+                            self.text(name), self.text(target), if (params.len == 0) "const" else "pred", self.text(name), self.text(target), self.text(target),
+                        }) catch return error.OutOfMemory;
+                    }
                 }
                 return .{ .macro = .{ .name = name, .params = params, .value = value } };
             },

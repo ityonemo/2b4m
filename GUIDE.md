@@ -365,7 +365,8 @@ alias (`pred does_divide = int_divides.divides`). It has no identity of its own,
 cannot be *named* where a symbol is required (a model mapping's SOURCE, a citation).
 
 A macro that merely FORWARDS another symbol is an ALIAS written as a macro, and is a parse
-error: `macro lt(a, b) = ordering.lessThan(a, b)` (the macro's own parameters, in order) or
+error (`--draft` relaxes it): `macro lt(a, b) = ordering.lessThan(a, b)` (the macro's own
+parameters, in order) or
 `macro NOUGHT = ZERO` (another symbol alone), whatever the target is: local or imported, a
 declared symbol or a macro. Write the alias form `pred lt = ordering.lessThan`
 (`oper`, `const`) instead: an alias binds the name to the target, a model mapping and a
