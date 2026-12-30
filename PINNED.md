@@ -423,3 +423,15 @@ A definition has no way to cite the theorem that makes its guard true, so the se
 - clause-local guards only, which forces `abs` and its like to carry a `requires` at every use.
 
 Then: repair the std definitions, a red and a green fixture under `tests/cases/`, the three gates, and delete PAINPOINT 84 if this resolves it.
+
+## 29. ℕ has no partial `prev`: downward recursion names its predecessor by a relation
+
+`peano.prev(n)` is `requires n != ZERO`, the only partial predecessor in std (ℤ, ℚ and ℝ have a total `prev`). It is the descent of ℕ recursion: about 135 recursive arms of the form `f(n) = … f(prev(n)) … when n != ZERO`, in about 820 lines across 60 files. Every one states the guard its `prev` owes, so none of them fails the rule that a definition owes its guards; the partial `prev` is still the source of every guard that was missed.
+
+Design: the arm says `n = succ(k)` for a free `k` and recurses on `k`, so the descent is visible on the right and no guard exists to owe. Open points:
+
+- the engine must read `n = succ(k)` as a recognised descent for `termination:` (today the descent is `prev` of a parameter, and a constructor pattern on the left is rejected on purpose);
+- the generated grounded predicate and `peano.aDescentByOneIsGrounded` change shape accordingly;
+- `monus(n, ONE)` is not an option: it invents a value at `ZERO`.
+
+Order: after the guard rule lands (PINNED 28 is its record), as its own project: engine descent first, then the 135 arms by file, then delete `peano.prev` and its guarded uses.
