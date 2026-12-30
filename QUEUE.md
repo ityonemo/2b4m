@@ -288,7 +288,7 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 
 ## Built: the open sets of the restricted product of a family
 
-Wave 1. Built: the sort of families `FnSet` (`std/embed/fn.b4m`: a set of families, with the 8 axioms of the set theory restated once, and the model `FnSetIsASet` sending `Element` to `Fn` and `Set` to `FnSet`), and the topology of the restricted product on it (`std/topology/restricted-product/family/topology.b4m`: `isOpenFn`, the model `FnSetIsASpace` onto `std/topology.b4m`, so every topology theorem transfers). A family that is not restricted lies in no basic box, so it is an isolated point and the restricted families form an open subspace. The three adelic GRH statements (`isOpen_forall_mem`, `isEmbedding_structureMap`, `continuous_eval`) are not yet matched to these theorems.
+Wave 1. Built: the sort of families `FnSet` (`std/embedding/fn.b4m`: a set of families, with the 8 axioms of the set theory restated once, and the model `FnSetIsASet` sending `Element` to `Fn` and `Set` to `FnSet`), and the topology of the restricted product on it (`std/topology/restricted-product/family/topology.b4m`: `isOpenFn`, the model `FnSetIsASpace` onto `std/topology.b4m`, so every topology theorem transfers). A family that is not restricted lies in no basic box, so it is an isolated point and the restricted families form an open subspace. The three adelic GRH statements (`isOpen_forall_mem`, `isEmbedding_structureMap`, `continuous_eval`) are not yet matched to these theorems.
 
 ## Then: std: look through std for repeated structure to share by a model
 
