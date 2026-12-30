@@ -5,15 +5,14 @@
 // group is listed by n entries (`listsTheGroup(listing, n)` of
 // `std/field/automorphism/finite-group.b4m`), so Artin's bound reads with no listing hypothesis.
 //
-// WHAT THIS FILE ASSUMES. Two axioms.
+// WHAT THIS FILE ASSUMES. One axiom.
 // `automorphismSeqFromSpec`: a specification picking exactly one automorphism per index is
 // realized by a listing of automorphisms. It is the shape of `elementSeqFromSpec` of
 // `std/field/automorphism/dedekind.b4m`.
-// `embedAutomorphismInjective`: the automorphisms are injected into the elements of sets, which
-// count them. This is a smallness assumption, not a mathematical claim: the elements of sets are
-// an unconstrained universe, so any sort of automorphisms injects into it (as
-// `embedGroupInjective` does for a group). It is consistent here because the injection
-// states nothing about the field and no other axiom constrains the universe it maps into.
+// The automorphisms are counted through `embedAutomorphism`, the code of the family an
+// automorphism is (`embedFn` of `std/embedding/fn/embedding.b4m`). Its injectivity,
+// `embedAutomorphismInjective`, is a theorem that rests on the injectivity of the code of a
+// family, so the smallness of the automorphisms is the smallness of the families.
 //
 // WHAT THIS FILE PROVIDES. `theGroupHasAnImageSet`: the images of the members form a set.
 // `aFiniteGroupOfAutomorphismsHasAListing`: if the image set has n elements, some listing lists
@@ -24,6 +23,8 @@ theory finite_group <<< "std/field/automorphism/finite-group.b4m"
 theory fixed_field <<< "std/field/automorphism/fixed-field.b4m"
 theory dedekind <<< "std/field/automorphism/dedekind.b4m"
 theory automorphism <<< "std/field/automorphism.b4m"
+theory embedding <<< "std/embedding.b4m" // the model keys on its names
+theory fn_embedding <<< "std/embedding/fn/embedding.b4m"
 theory set <<< "std/set.b4m"
 theory peano <<< "std/peano.b4m"
 
@@ -33,6 +34,11 @@ sort Element = automorphism.Element
 sort SetElement = set.Element
 sort Fn = automorphism.Fn
 sort AutomorphismFns = automorphism.AutomorphismFns
+
+oper embedFn = fn_embedding.embedFn
+
+fact embedFnInjective = fn_embedding.embedFnInjective
+
 sort AutomorphismSeq = dedekind.AutomorphismSeq
 
 const ZERO_NAT = peano.ZERO
@@ -81,12 +87,10 @@ axiom automorphismSeqFromSpec(spec(Nat, Fn)):
   (exists listing: AutomorphismSeq; forall position: Nat;
      spec(position, atAutomorphismSeq(listing, position)))
 
-// Smallness: the automorphisms inject into the elements of the counting theory.
+// The automorphisms are families, so each is coded by the element that codes its family, and
+// the code is injective because the code of a family is.
 
-oper embedAutomorphism(g: AutomorphismFns) => SetElement
-
-axiom embedAutomorphismInjective:
-  forall g, h: AutomorphismFns; embedAutomorphism(g) = embedAutomorphism(h) -> g = h
+oper embedAutomorphism(g: AutomorphismFns) => SetElement = embedFn(g)
 
 // The first n entries of a listing are pairwise different, and are exactly the automorphisms
 // whose image is in the set.
@@ -105,6 +109,57 @@ intheory theGroupHasAnImageSet
 intheory aFiniteGroupOfAutomorphismsHasAListing
 intheory theDegreeOfTheFixedFieldOfAGroupWithNMembersIsAtMostN
 intheory aListingExtendsByOneEntry
+intheory embedAutomorphismInjective
+
+model AutomorphismFnsAreEmbedded {
+  embedding.Source: AutomorphismFns
+  embedding.Target: SetElement
+  embedding.embed: embedAutomorphism
+  embedding.embedIsInjective <- embedAutomorphismInjective
+}
+
+// two automorphisms with the same code are equal: the code is the code of the family.
+theorem embedAutomorphismInjective:
+  forall g, h: AutomorphismFns; embedAutomorphism(g) = embedAutomorphism(h) -> g = h
+proof
+  @generalize-g |
+    fix g: AutomorphismFns {
+      @generalize-h |
+        fix h: AutomorphismFns {
+          @given-the-codes-agree |
+            assume embedAutomorphism(g) = embedAutomorphism(h) {
+              @the-codes-agree |
+                embedAutomorphism(g) = embedAutomorphism(h)
+                [by hypothesis given-the-codes-agree]
+              @the-automorphism-code-of-g |
+                embedAutomorphism(g) = embedFn(g)
+                [by definition embedAutomorphism]
+              @the-automorphism-code-of-h |
+                embedAutomorphism(h) = embedFn(h)
+                [by definition embedAutomorphism]
+              @the-family-code-of-g-is-the-automorphism-code-of-h |
+                embedFn(g) = embedAutomorphism(h)
+                [by rewrite the-automorphism-code-of-g the-codes-agree]
+              @the-codes-of-the-families-agree |
+                embedFn(g) = embedFn(h)
+                [by rewrite the-automorphism-code-of-h
+                  the-family-code-of-g-is-the-automorphism-code-of-h]
+              @conclusion-the-automorphisms-agree |
+                g = h
+                [using specialize embedFnInjective(g, h) the-codes-of-the-families-agree]
+            }
+          @codes-agree-implies-automorphisms-agree |
+            embedAutomorphism(g) = embedAutomorphism(h) -> g = h
+            [by discharge given-the-codes-agree]
+        }
+      @discharge-h |
+        forall h: AutomorphismFns; embedAutomorphism(g) = embedAutomorphism(h) -> g = h
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: AutomorphismFns; embedAutomorphism(g) = embedAutomorphism(h) -> g = h
+    [by generalize generalize-g]
+qed
 
 // A listing extends by one entry at index n: the entries below n are kept and entry n is g.
 theorem aListingExtendsByOneEntry:
