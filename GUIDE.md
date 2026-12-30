@@ -407,8 +407,8 @@ work to rediscover, so they are stated as rules with their failure mode.
 
 **1. A STATEMENT owes nothing.** A fact's stated formula is a CLAIM, not a use: `theorem t:
 forall z: Real; z != a -> apply(q, z) = div(n, sub(z, a))` declares fine with no guard in
-sight. Only proof steps carry guards. The same goes for an `axiom` or a `definition` — which is why
-`definition isDerivativeAt` can write an unguarded `div` in its body.
+sight. Only proof steps carry guards. The same goes for an `axiom`. A definition clause is
+the exception, and owes its guards (below).
 
 **2. A guard mentioning a STILL-OPEN BINDER is not owed.** While the body of `forall z: …`
 elaborates, `z` is an open scope fvar, so an obligation whose subject mentions `z` is
@@ -446,6 +446,20 @@ WHOLE over rebuilding it element-by-element. A function-level equation (`functio
 turning pointwise agreement into `q = r`) plus one `rewrite` moves an entire quotient spec with
 no guard obligation anywhere, because exemption 2 covers the quantified formula and the guarded
 subterm is only ever substituted into, never constructed at a concrete element.
+
+**A DEFINITION CLAUSE owes the guard of every guarded application in its body.** `oper f(a:
+T) => U = g(a)` with `g` guarded by `requires p(a)` is an error unless the clause already has
+`p(a)`: from a refined parameter sort of `f`, from `f`'s own `requires`, or from a `when`
+condition (or antecedent) on the clause. The clause covers a guard that is a conjunct of
+something it states, a disjunct of it (stating `A` covers `A or B`), or a conjunction of facts it
+states between them. There is no equality reasoning, predicate unfolding or arithmetic: a guard
+that is true by a theorem or about constants is stated as a `when` condition, and the proofs
+that unfold the definition at an argument meet it from the step that proves it (`by definition f`
+at arguments). The same holds for a block clause and for the long form `definition`. Clauses
+the engine writes itself (a recursive grounded clause) and model transfers are exempt. The miss
+reads `the definition of 'f' owes 'G', which its clause does not state`.
+
+A block with `requires` states its coverage obligation (`totality:`) under that guard.
 
 ### KEYWORD: pred
 
