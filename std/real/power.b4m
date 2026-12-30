@@ -58,8 +58,10 @@ pred lessThanInt = integer_ordering.lessThan
 
 oper power(a: Real, n: Int) => Real requires nonzero(a) or nonnegInt(n):
   power(a, ZERO_INT) = ONE;
-  power(a, n) = mul(power(a, integer.prev(n)), a) when lessThanInt(ZERO_INT, n);
-  power(a, n) = mul(power(a, integer.succ(n)), recip(a)) when lessThanInt(n, ZERO_INT).
+  power(a, n) = mul(power(a, integer.prev(n)), a)
+    when lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n));
+  power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+    when lessThanInt(n, ZERO_INT) and nonzero(a).
   consistency(integer): powerZeroAndPositiveArmsAgree, powerZeroAndNegativeArmsAgree,
     powerPositiveAndNegativeArmsAgree
   totality(integer): powerCovers
@@ -68,7 +70,8 @@ oper power(a: Real, n: Int) => Real requires nonzero(a) or nonnegInt(n):
 
 // `power` at a natural exponent, which every base has.
 
-oper powerAtNatural(a: Real, n: Nat) => Real = power(a, embedding.toInt(n))
+oper powerAtNatural(a: Real, n: Nat) => Real:
+  powerAtNatural(a, n) = power(a, embedding.toInt(n)) when nonnegInt(embedding.toInt(n)).
 
 // What this file proves:
 
@@ -102,77 +105,152 @@ intheory powersContainOne
 intheory powersClosedUnderProduct
 intheory powersClosedUnderRecip
 
-lemma powerIsGroundedAbove:
-  forall a: Real; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+// The generated predicate holds at every exponent. Where `a` is nonzero it is the step toward zero
+// of the arms; where `a` is zero the negative exponents satisfy it outright, since the arm below
+// zero is then vacuous.
+lemma powerIsGrounded: forall a: Real; forall n: Int; powerGrounded(a, n)
 proof
   @the-generated-clause |
-    forall n: Int;
-      powerGrounded(n) iff
-      ((lessThanInt(ZERO_INT, n) ->
-        (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
-       (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+    forall a: Real; forall n: Int;
+      powerGrounded(a, n) iff
+      (((lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) ->
+        (powerGrounded(a, integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
+       ((lessThanInt(n, ZERO_INT) and nonzero(a)) ->
+        (powerGrounded(a, integer.succ(n)) or integer.succ(n) = ZERO_INT)))
     [by definition powerGrounded]
-  @grounded |
-    forall n: Int; powerGrounded(n)
-    [using instantiation integer_ordering.aStepTowardZeroIsGrounded(
-      (fun k: Int => powerGrounded(k))) the-generated-clause]
+  @generalize-a |
+    fix a: Real {
+      @the-clause-at-a |
+        forall n: Int;
+          powerGrounded(a, n) iff
+          (((lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) ->
+            (powerGrounded(a, integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
+           ((lessThanInt(n, ZERO_INT) and nonzero(a)) ->
+            (powerGrounded(a, integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+        [using specialize the-generated-clause(a)]
+      @generalize-k |
+        fix k: Int {
+          @the-clause-at-k |
+            powerGrounded(a, k) iff
+            (((lessThanInt(ZERO_INT, k) and nonnegInt(integer.prev(k))) ->
+              (powerGrounded(a, integer.prev(k)) or integer.prev(k) = ZERO_INT)) and
+             ((lessThanInt(k, ZERO_INT) and nonzero(a)) ->
+              (powerGrounded(a, integer.succ(k)) or integer.succ(k) = ZERO_INT)))
+            [using specialize the-clause-at-a(k)]
+          @not-both-ways |
+            lessThanInt(ZERO_INT, k) -> (not lessThanInt(k, ZERO_INT))
+            [using specialize integer_ordering.lessThanAsymmetric(ZERO_INT, k)]
+          @conclusion-at-k |
+            (not nonzero(a)) -> (lessThanInt(k, ZERO_INT) -> powerGrounded(a, k))
+            [using tautology the-clause-at-k not-both-ways]
+        }
+      @discharge-k |
+        forall k: Int; (not nonzero(a)) -> (lessThanInt(k, ZERO_INT) -> powerGrounded(a, k))
+        [by generalize generalize-k]
+      @generalize-n |
+        fix n: Int {
+          @the-clause-at-n |
+            powerGrounded(a, n) iff
+            (((lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) ->
+              (powerGrounded(a, integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
+             ((lessThanInt(n, ZERO_INT) and nonzero(a)) ->
+              (powerGrounded(a, integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+            [using specialize the-clause-at-a(n)]
+          @the-predecessor-is-nonneg |
+            lessThanInt(ZERO_INT, n) -> nonnegInt(integer.prev(n))
+            [using specialize integer_ordering.aPositiveHasANonnegativePredecessor(n)]
+          @the-successor-is-negative-or-zero |
+            lessThanInt(n, ZERO_INT) ->
+            (lessThanInt(integer.succ(n), ZERO_INT) or integer.succ(n) = ZERO_INT)
+            [using specialize integer_ordering.lessThanZeroSuccSplit(n)]
+          @the-successor-at-a-zero |
+            (not nonzero(a)) ->
+            (lessThanInt(integer.succ(n), ZERO_INT) -> powerGrounded(a, integer.succ(n)))
+            [using specialize discharge-k(integer.succ(n))]
+          @conclusion-at-n |
+            powerGrounded(a, n) iff
+            ((lessThanInt(ZERO_INT, n) ->
+              (powerGrounded(a, integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
+             (lessThanInt(n, ZERO_INT) ->
+              (powerGrounded(a, integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+            [using tautology the-clause-at-n the-predecessor-is-nonneg
+              the-successor-is-negative-or-zero the-successor-at-a-zero]
+        }
+      @discharge-n |
+        forall n: Int;
+          powerGrounded(a, n) iff
+          ((lessThanInt(ZERO_INT, n) ->
+            (powerGrounded(a, integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
+           (lessThanInt(n, ZERO_INT) ->
+            (powerGrounded(a, integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+        [by generalize generalize-n]
+      @conclusion-at-a |
+        forall n: Int; powerGrounded(a, n)
+        [using instantiation integer_ordering.aStepTowardZeroIsGrounded(
+          (fun k: Int => powerGrounded(a, k))) discharge-n]
+    }
+  @conclusion |
+    forall a: Real; forall n: Int; powerGrounded(a, n)
+    [by generalize generalize-a]
+qed
+
+lemma powerIsGroundedAbove:
+  forall a: Real; forall n: Int;
+    (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) -> powerGrounded(a, n)
+proof
   @generalize-a |
     fix a: Real {
       @generalize-n |
         fix n: Int {
           @grounded-at-n |
-            powerGrounded(n)
-            [using specialize grounded(n)]
+            powerGrounded(a, n)
+            [using specialize powerIsGrounded(a, n)]
           @conclusion-at-n |
-            lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+            (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) -> powerGrounded(a, n)
             [using tautology grounded-at-n]
         }
       @discharge-n |
-        forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+        forall n: Int;
+          (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) -> powerGrounded(a, n)
         [by generalize generalize-n]
     }
   @conclusion |
-    forall a: Real; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+    forall a: Real; forall n: Int;
+      (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) -> powerGrounded(a, n)
     [by generalize generalize-a]
 qed
 
 lemma powerIsGroundedBelow:
-  forall a: Real; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+  forall a: Real; forall n: Int; (lessThanInt(n, ZERO_INT) and nonzero(a)) -> powerGrounded(a, n)
 proof
-  @the-generated-clause |
-    forall n: Int;
-      powerGrounded(n) iff
-      ((lessThanInt(ZERO_INT, n) ->
-        (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and
-       (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
-    [by definition powerGrounded]
-  @grounded |
-    forall n: Int; powerGrounded(n)
-    [using instantiation integer_ordering.aStepTowardZeroIsGrounded(
-      (fun k: Int => powerGrounded(k))) the-generated-clause]
   @generalize-a |
     fix a: Real {
       @generalize-n |
         fix n: Int {
           @grounded-at-n |
-            powerGrounded(n)
-            [using specialize grounded(n)]
+            powerGrounded(a, n)
+            [using specialize powerIsGrounded(a, n)]
           @conclusion-at-n |
-            lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+            (lessThanInt(n, ZERO_INT) and nonzero(a)) -> powerGrounded(a, n)
             [using tautology grounded-at-n]
         }
       @discharge-n |
-        forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+        forall n: Int; (lessThanInt(n, ZERO_INT) and nonzero(a)) -> powerGrounded(a, n)
         [by generalize generalize-n]
     }
   @conclusion |
-    forall a: Real; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+    forall a: Real; forall n: Int; (lessThanInt(n, ZERO_INT) and nonzero(a)) -> powerGrounded(a, n)
     [by generalize generalize-a]
 qed
 
+// The arms cover the exponents the guard admits: a negative exponent is admitted only for a
+// nonzero base.
 lemma powerCovers:
   forall a: Real; forall n: Int;
-    n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+    (nonzero(a) or nonnegInt(n)) ->
+    (n = ZERO_INT or
+     (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) or
+     (lessThanInt(n, ZERO_INT) and nonzero(a)))
 proof
   @generalize-a |
     fix a: Real {
@@ -181,17 +259,33 @@ proof
           @has-a-sign |
             lessThanInt(ZERO_INT, n) or n = ZERO_INT or lessThanInt(n, ZERO_INT)
             [using specialize integer_ordering.signTrichotomy(n)]
+          @the-predecessor-is-nonneg |
+            lessThanInt(ZERO_INT, n) -> nonnegInt(integer.prev(n))
+            [using specialize integer_ordering.aPositiveHasANonnegativePredecessor(n)]
+          @a-nonneg-exponent-is-not-negative |
+            nonnegInt(n) -> (not lessThanInt(n, ZERO_INT))
+            [using specialize integer.nonnegNotLessThanZero(n)]
           @conclusion-at-n |
-            n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
-            [using tautology has-a-sign]
+            (nonzero(a) or nonnegInt(n)) ->
+            (n = ZERO_INT or
+             (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) or
+             (lessThanInt(n, ZERO_INT) and nonzero(a)))
+            [using tautology has-a-sign the-predecessor-is-nonneg a-nonneg-exponent-is-not-negative]
         }
       @discharge-n |
-        forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+        forall n: Int;
+          (nonzero(a) or nonnegInt(n)) ->
+          (n = ZERO_INT or
+           (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) or
+           (lessThanInt(n, ZERO_INT) and nonzero(a)))
         [by generalize generalize-n]
     }
   @conclusion |
     forall a: Real; forall n: Int;
-      n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+      (nonzero(a) or nonnegInt(n)) ->
+      (n = ZERO_INT or
+       (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) or
+       (lessThanInt(n, ZERO_INT) and nonzero(a)))
     [by generalize generalize-a]
 qed
 
@@ -201,7 +295,9 @@ qed
 // Zero above itself contradicts irreflexivity.
 lemma powerZeroAndPositiveArmsAgree:
   forall a: Real; forall n: Int;
-    ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n)) ->
+    ((nonzero(a) or nonnegInt(n)) and
+     n = ZERO_INT and
+     (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n)))) ->
     ONE = mul(power(a, integer.prev(n)), a)
 proof
   @generalize-a |
@@ -209,9 +305,13 @@ proof
       @generalize-n |
         fix n: Int {
           @given-zero-and-positive |
-            assume (nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n) {
+            assume (nonzero(a) or nonnegInt(n)) and
+              n = ZERO_INT and
+              (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) {
               @zero-and-positive |
-                (nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n)
+                (nonzero(a) or nonnegInt(n)) and
+                n = ZERO_INT and
+                (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n)))
                 [by hypothesis given-zero-and-positive]
               @n-is-zero |
                 n = ZERO_INT
@@ -233,19 +333,25 @@ proof
                 [by ex_falso zero-is-positive zero-is-not-positive]
             }
           @overlap-implies-agreement |
-            ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n)) ->
+            ((nonzero(a) or nonnegInt(n)) and
+             n = ZERO_INT and
+             (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n)))) ->
             ONE = mul(power(a, integer.prev(n)), a)
             [by discharge given-zero-and-positive]
         }
       @discharge-n |
         forall n: Int;
-          ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n)) ->
+          ((nonzero(a) or nonnegInt(n)) and
+           n = ZERO_INT and
+           (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n)))) ->
           ONE = mul(power(a, integer.prev(n)), a)
         [by generalize generalize-n]
     }
   @conclusion |
     forall a: Real; forall n: Int;
-      ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(ZERO_INT, n)) ->
+      ((nonzero(a) or nonnegInt(n)) and
+       n = ZERO_INT and
+       (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n)))) ->
       ONE = mul(power(a, integer.prev(n)), a)
     [by generalize generalize-a]
 qed
@@ -253,7 +359,7 @@ qed
 // Zero below itself contradicts irreflexivity.
 lemma powerZeroAndNegativeArmsAgree:
   forall a: Real; forall n: Int;
-    ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT)) ->
+    ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
     ONE = mul(power(a, integer.succ(n)), recip(a))
 proof
   @generalize-a |
@@ -261,9 +367,13 @@ proof
       @generalize-n |
         fix n: Int {
           @given-zero-and-negative |
-            assume (nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT) {
+            assume (nonzero(a) or nonnegInt(n)) and
+              n = ZERO_INT and
+              (lessThanInt(n, ZERO_INT) and nonzero(a)) {
               @zero-and-negative |
-                (nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT)
+                (nonzero(a) or nonnegInt(n)) and
+                n = ZERO_INT and
+                (lessThanInt(n, ZERO_INT) and nonzero(a))
                 [by hypothesis given-zero-and-negative]
               @n-is-zero |
                 n = ZERO_INT
@@ -288,19 +398,25 @@ proof
                 [by ex_falso zero-is-negative zero-is-not-negative]
             }
           @overlap-implies-agreement |
-            ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT)) ->
+            ((nonzero(a) or nonnegInt(n)) and
+             n = ZERO_INT and
+             (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
             ONE = mul(power(a, integer.succ(n)), recip(a))
             [by discharge given-zero-and-negative]
         }
       @discharge-n |
         forall n: Int;
-          ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT)) ->
+          ((nonzero(a) or nonnegInt(n)) and
+           n = ZERO_INT and
+           (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
           ONE = mul(power(a, integer.succ(n)), recip(a))
         [by generalize generalize-n]
     }
   @conclusion |
     forall a: Real; forall n: Int;
-      ((nonzero(a) or nonnegInt(n)) and n = ZERO_INT and lessThanInt(n, ZERO_INT)) ->
+      ((nonzero(a) or nonnegInt(n)) and
+       n = ZERO_INT and
+       (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
       ONE = mul(power(a, integer.succ(n)), recip(a))
     [by generalize generalize-a]
 qed
@@ -308,7 +424,9 @@ qed
 // An exponent above zero and below it contradicts asymmetry.
 lemma powerPositiveAndNegativeArmsAgree:
   forall a: Real; forall n: Int;
-    ((nonzero(a) or nonnegInt(n)) and lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+    ((nonzero(a) or nonnegInt(n)) and
+     (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+     (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
     mul(power(a, integer.prev(n)), a) = mul(power(a, integer.succ(n)), recip(a))
 proof
   @generalize-a |
@@ -317,12 +435,12 @@ proof
         fix n: Int {
           @given-positive-and-negative |
             assume (nonzero(a) or nonnegInt(n)) and
-              lessThanInt(ZERO_INT, n) and
-              lessThanInt(n, ZERO_INT) {
+              (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+              (lessThanInt(n, ZERO_INT) and nonzero(a)) {
               @positive-and-negative |
                 (nonzero(a) or nonnegInt(n)) and
-                lessThanInt(ZERO_INT, n) and
-                lessThanInt(n, ZERO_INT)
+                (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+                (lessThanInt(n, ZERO_INT) and nonzero(a))
                 [by hypothesis given-positive-and-negative]
               @n-is-positive |
                 lessThanInt(ZERO_INT, n)
@@ -348,22 +466,24 @@ proof
             }
           @overlap-implies-agreement |
             ((nonzero(a) or nonnegInt(n)) and
-             lessThanInt(ZERO_INT, n) and
-             lessThanInt(n, ZERO_INT)) ->
+             (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+             (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
             mul(power(a, integer.prev(n)), a) = mul(power(a, integer.succ(n)), recip(a))
             [by discharge given-positive-and-negative]
         }
       @discharge-n |
         forall n: Int;
           ((nonzero(a) or nonnegInt(n)) and
-           lessThanInt(ZERO_INT, n) and
-           lessThanInt(n, ZERO_INT)) ->
+           (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+           (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
           mul(power(a, integer.prev(n)), a) = mul(power(a, integer.succ(n)), recip(a))
         [by generalize generalize-n]
     }
   @conclusion |
     forall a: Real; forall n: Int;
-      ((nonzero(a) or nonnegInt(n)) and lessThanInt(ZERO_INT, n) and lessThanInt(n, ZERO_INT)) ->
+      ((nonzero(a) or nonnegInt(n)) and
+       (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) and
+       (lessThanInt(n, ZERO_INT) and nonzero(a))) ->
       mul(power(a, integer.prev(n)), a) = mul(power(a, integer.succ(n)), recip(a))
     [by generalize generalize-a]
 qed
@@ -381,20 +501,114 @@ lemma powerStepsAboveZero:
   forall a: Real; forall n: Int;
     lessThanInt(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
 proof
+  @the-clause |
+    forall a: Real; forall n: Int;
+      (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) ->
+      power(a, n) = mul(power(a, integer.prev(n)), a)
+    [by definition(1) power]
+  @generalize-a |
+    fix a: Real {
+      @generalize-n |
+        fix n: Int {
+          @given-positive |
+            assume lessThanInt(ZERO_INT, n) {
+              @positive |
+                lessThanInt(ZERO_INT, n)
+                [by hypothesis given-positive]
+              @the-exponent-is-nonneg |
+                nonnegInt(n)
+                [using specialize integer_ordering.positiveIsNonneg(n) positive]
+              @the-power-is-defined |
+                nonzero(a) or nonnegInt(n)
+                [using tautology the-exponent-is-nonneg]
+              @the-predecessor-is-nonneg |
+                nonnegInt(integer.prev(n))
+                [using specialize integer_ordering.aPositiveHasANonnegativePredecessor(n) positive]
+              @the-power-below-is-defined |
+                nonzero(a) or nonnegInt(integer.prev(n))
+                [using tautology the-predecessor-is-nonneg]
+              @the-clause-at-n |
+                (lessThanInt(ZERO_INT, n) and nonnegInt(integer.prev(n))) ->
+                power(a, n) = mul(power(a, integer.prev(n)), a)
+                [using specialize the-clause(a, n)]
+              @conclusion-given-positive |
+                power(a, n) = mul(power(a, integer.prev(n)), a)
+                [using tautology the-clause-at-n positive the-predecessor-is-nonneg]
+            }
+          @positive-implies-the-step |
+            lessThanInt(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
+            [by discharge given-positive]
+        }
+      @discharge-n |
+        forall n: Int; lessThanInt(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
+        [by generalize generalize-n]
+    }
   @conclusion |
     forall a: Real; forall n: Int;
       lessThanInt(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
-    [by definition(1) power]
+    [by generalize generalize-a]
 qed
 
 lemma powerStepsBelowZero:
-  forall a: Real; forall n: Int;
-    lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
-proof
-  @conclusion |
-    forall a: Real; forall n: Int;
+  forall a: Real;
+    nonzero(a) ->
+    forall n: Int;
       lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+proof
+  @the-clause |
+    forall a: Real; forall n: Int;
+      (lessThanInt(n, ZERO_INT) and nonzero(a)) ->
+      power(a, n) = mul(power(a, integer.succ(n)), recip(a))
     [by definition(2) power]
+  @generalize-a |
+    fix a: Real {
+      @given-nonzero |
+        assume nonzero(a) {
+          @a-nonzero |
+            nonzero(a)
+            [by hypothesis given-nonzero]
+          @generalize-n |
+            fix n: Int {
+              @given-negative |
+                assume lessThanInt(n, ZERO_INT) {
+                  @negative |
+                    lessThanInt(n, ZERO_INT)
+                    [by hypothesis given-negative]
+                  @the-power-is-defined |
+                    nonzero(a) or nonnegInt(n)
+                    [using tautology a-nonzero]
+                  @the-power-above-is-defined |
+                    nonzero(a) or nonnegInt(integer.succ(n))
+                    [using tautology a-nonzero]
+                  @the-clause-at-n |
+                    (lessThanInt(n, ZERO_INT) and nonzero(a)) ->
+                    power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+                    [using specialize the-clause(a, n)]
+                  @conclusion-given-negative |
+                    power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+                    [using tautology the-clause-at-n negative a-nonzero]
+                }
+              @negative-implies-the-step |
+                lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+                [by discharge given-negative]
+            }
+          @discharge-n |
+            forall n: Int;
+              lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+            [by generalize generalize-n]
+        }
+      @nonzero-implies-the-steps |
+        nonzero(a) ->
+        forall n: Int;
+          lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+        [by discharge given-nonzero]
+    }
+  @conclusion |
+    forall a: Real;
+      nonzero(a) ->
+      forall n: Int;
+        lessThanInt(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+    [by generalize generalize-a]
 qed
 
 model RealIsAFieldWithPowers {
@@ -445,7 +659,8 @@ qed
 theorem powerAtNaturalZero: forall a: Real; powerAtNatural(a, peano.ZERO) = ONE
 proof
   @unfolds |
-    forall a: Real; forall n: Nat; powerAtNatural(a, n) = power(a, embedding.toInt(n))
+    forall a: Real; forall n: Nat;
+      nonnegInt(embedding.toInt(n)) -> powerAtNatural(a, n) = power(a, embedding.toInt(n))
     [by definition(0) powerAtNatural]
   @generalize-a |
     fix a: Real {
@@ -457,7 +672,7 @@ proof
         [using tautology zero-is-nonneg]
       @at-a |
         powerAtNatural(a, peano.ZERO) = power(a, embedding.toInt(peano.ZERO))
-        [using specialize unfolds(a, peano.ZERO)]
+        [using specialize unfolds(a, peano.ZERO) zero-is-nonneg]
       @zeroth |
         power(a, embedding.toInt(peano.ZERO)) = ONE
         [using specialize zeroAtANatural(a)]
@@ -478,7 +693,8 @@ proof
       power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
     [by cite stepsAtANatural]
   @unfolds |
-    forall a: Real; forall n: Nat; powerAtNatural(a, n) = power(a, embedding.toInt(n))
+    forall a: Real; forall n: Nat;
+      nonnegInt(embedding.toInt(n)) -> powerAtNatural(a, n) = power(a, embedding.toInt(n))
     [by definition(0) powerAtNatural]
   @generalize-a |
     fix a: Real {
@@ -498,10 +714,10 @@ proof
             [using tautology next-is-nonneg]
           @at-n |
             powerAtNatural(a, n) = power(a, embedding.toInt(n))
-            [using specialize unfolds(a, n)]
+            [using specialize unfolds(a, n) n-is-nonneg]
           @at-next |
             powerAtNatural(a, peano.succ(n)) = power(a, embedding.toInt(peano.succ(n)))
-            [using specialize unfolds(a, peano.succ(n))]
+            [using specialize unfolds(a, peano.succ(n)) next-is-nonneg]
           @the-step |
             power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
             [using specialize steps(a, n)]
