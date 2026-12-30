@@ -153,6 +153,11 @@ pub fn addTests(
     // `[by definition X]` on the clause AT ARGUMENTS: the arguments are read off the claim and the
     // guards met from scope; a claim that is no instance, or whose guard nothing states, is refused
     // with the form to write. It transfers through a guarded model.
+    // a definition owes the guard of each guarded application in its clause
+    ctx.okSilent(&.{ "check", "tests/cases/definition/guards/ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/guards/bad-missing-guard.b4m" }, "tests/cases/definition/guards/bad-missing-guard.b4m:12:33: error: the definition of 'unguarded' owes 'pos(n)', which its clause does not state; state it as a `when` condition on the clause (or a `requires` on 'unguarded', which every caller then owes)\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/guards/bad-refined-argument.b4m" }, "tests/cases/definition/guards/bad-refined-argument.b4m:14:42: error: the definition of 'passesNat' owes 'pos(n)', which its clause does not state; state it as a `when` condition on the clause (or a `requires` on 'passesNat', which every caller then owes)\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/guards/bad-theorem-guard.b4m" }, "tests/cases/definition/guards/bad-theorem-guard.b4m:12:33: error: the definition of 'byTheorem' owes 'pos(sq(n))', which its clause does not state; state it as a `when` condition on the clause (or a `requires` on 'byTheorem', which every caller then owes)\n");
     ctx.okSilent(&.{ "check", "tests/cases/definition/instance/ok.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/instance/guard-step-at-constant.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/instance/model-target.b4m" });

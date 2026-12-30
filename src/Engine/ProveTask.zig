@@ -509,7 +509,11 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     if (st.prove.known.missed) { // a statement carries no obligation; a miss here is diagnosed as one anyway
         for (st.prove.known.misses.items) |m| {
             const text = e.renderProp(m.prop) catch return error.OutOfMemory;
-            self.sink.add(st.file, m.loc, "unproved obligation: '{s}'", .{text}) catch return error.OutOfMemory;
+            if (e.defining) |symbol| {
+                self.sink.add(st.file, m.loc, "the definition of '{s}' owes '{s}', which its clause does not state; state it as a `when` condition on the clause (or a `requires` on '{s}', which every caller then owes)", .{ self.interner.stringBytes(symbol), text, self.interner.stringBytes(symbol) }) catch return error.OutOfMemory;
+            } else {
+                self.sink.add(st.file, m.loc, "unproved obligation: '{s}'", .{text}) catch return error.OutOfMemory;
+            }
         }
         return .done;
     }
