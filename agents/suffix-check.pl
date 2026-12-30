@@ -20,6 +20,8 @@
 # part of Real: `real.mul` and `extended_nonnegative.mul` in one file collide, so Real takes
 # `mulReal`. Their own names are not judged, and they claim target names against the other families
 # only in a file that spells them with the `ExtendedNonnegativeReal` suffix.
+# The counting theory (`std/peano/sized.b4m`) states sizes of an abstract sort: its names are not
+# Nat's and are not judged.
 #
 #   --as PATH    FILE holds the content of PATH (a staged blob); PATH decides the file's domain.
 #   --lines SPEC report only these lines of the file, e.g. 12,40-52 (the lines a commit adds).
@@ -32,6 +34,8 @@ my %SORT = (peano => 'Nat', integer => 'Int', rational => 'Rat', real => 'Real',
 our $DOMAIN = q();
 sub subsort_root {
     my ($root, $path) = @_;
+    # the counting theory states sizes of an abstract sort: its names are not Nat's
+    return q(sized) if $root eq q(peano) && $path =~ m{^std/peano/sized};
     return $root unless $DOMAIN ne q(real) && $root eq q(real) && $path =~ m{^std/real/extended-nonnegative};
     return q(extended_nonnegative);
 }
@@ -130,7 +134,8 @@ for my $file (@files) {
     my $logical = defined $as ? $as : $file;
     (my $domain = $logical) =~ s{^std/([\w-]+)(?:/.*|\.b4m)$}{$1};
     $DOMAIN = $domain;
-    my %base = (%own, root_names($domain));
+    # the domain root is judged on what it declares: its own aliases are the names under judgement
+    my %base = $logical eq "std/$domain.b4m" ? %own : (%own, root_names($domain));
 
     my %family;                                  # root theory => [aliases]
     for my $a (@alias) {
@@ -153,7 +158,7 @@ for my $file (@files) {
         # the extended nonnegative reals are a family of their own, not lumped into Real: they claim
         # the bare names of their targets against the other families, and are not judged here
         my $sfx = $SORT{$root} // q();
-        my $judged = $root ne q(extended_nonnegative);
+        my $judged = $root ne q(extended_nonnegative) && $root ne q(sized);
         my @names = @{ $family{$root} };
         # the constants `pi`, `e` and `i` are the style guide's exceptions and keep their names
         @names = grep { !($_->{kind} eq 'const' && $_->{name} =~ /^(?:pi|e|i)$/) } @names;

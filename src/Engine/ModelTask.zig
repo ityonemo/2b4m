@@ -409,8 +409,13 @@ fn definitionOrigin(self: *Context, h: *Engine.Handle, file: InternPool.Index, n
 /// the import + the target file's parse as needed (blocker recorded).
 fn defineTargetOf(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?Context.MacroKey {
     const md = (try mappingDecl(self, h, file, tok, blocker)) orelse return null;
-    if (md.decl.* != .macro) return null;
-    return .{ .file = md.file, .name = tok.name };
+    if (md.decl.* == .macro) return .{ .file = md.file, .name = tok.name };
+    // an alias of a macro (`pred subset = set.subset`) names that macro: follow it to its end.
+    const origin = (try definitionOrigin(self, h, md.file, tok.name, blocker)) orelse return null;
+    const fid = self.fileOf(origin.file) orelse return null;
+    const decl = self.declOf(fid, origin.name) orelse return null;
+    if (decl.* != .macro) return null;
+    return .{ .file = origin.file, .name = origin.name };
 }
 
 /// The declaration a mapping token names — in the model's file for a bare token, in the

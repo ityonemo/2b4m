@@ -276,6 +276,8 @@ spelling (`pred hasSeriesSumExtendedNonnegativeReal = basic.hasSeriesSumExtended
 name; only the names the root declares itself, and its bare aliases, do. The extended nonnegative
 reals are a sort of their own, not part of `Real`: in one file `real.mul` and
 `extended_nonnegative.mul` collide, so the `Real` one takes the suffix (`mulReal`).
+The counting theory `std/peano/sized.b4m` states the size of a set of an abstract sort, so its
+names (`hasSize`) are not `Nat` names and stay bare beside a suffixed `Nat` family.
 `perl agents/suffix-check.pl` decides all of this.
 
 Check that something does compete before suffixing a sort: `lessThanNat` in a permutation file guards
