@@ -1722,9 +1722,11 @@ pub const Parser = struct {
     /// Deterministic from source text, like every other synthesized obligation — the author
     /// never writes it, so `--library` reports both sides when a named theorem states something
     /// else.
-    fn coverageObligation(self: *Parser, name: Token, params: []const ast.Binder, conds: []const *const ast.Expr) ParseError!*const ast.Expr {
+    fn coverageObligation(self: *Parser, name: Token, params: []const ast.Binder, conds: []const *const ast.Expr, requires: ?*const ast.Expr) ParseError!*const ast.Expr {
         var body = conds[0];
         for (conds[1..]) |c| body = try self.binary(.or_op, name, body, c);
+        // the arms cover the domain the `requires` guard admits, as the agreement obligations say
+        if (requires) |guard| body = try self.binary(.implies, name, guard, body);
         var i = params.len;
         while (i > 0) {
             i -= 1;
@@ -3454,7 +3456,7 @@ pub const Parser = struct {
                 totality = .{
                     .theory = tot_theory,
                     .theorem = thm,
-                    .obligation = try self.coverageObligation(name, params, conds.items),
+                    .obligation = try self.coverageObligation(name, params, conds.items, requires),
                 };
                 try self.stageObligationCitation(name, "totality", totality.?.obligation.?, thm);
             } else if (tot_theorem) |thm| {
