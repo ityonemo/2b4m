@@ -404,3 +404,22 @@ the same.
   misses a consistency review;
 - `--axioms` grouping them under one heading, so a reader sees "builders" separately from the
   substantive axioms (the other half of the smallness item, PINNED 26).
+
+## 28. Engine: a definition owes the guard of each guarded application in its clause
+
+A definition is not checked for the guards of the opers it applies: `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, and the same holds inside the clause of a definition block. Decided (user, 2026-12-30): the definition owes the guard, because a definition has no proof whose steps could owe it later (a theorem STATEMENT owes none; the proof step that writes the guarded term does).
+
+**Built, not landed:** branch `engine-definition-guards`. A clause must cover the guard of everything it applies from a refined parameter, a `when` condition or leading conjunct, or the defined symbol's own `requires`; the termination predicate the engine generates for a recursive block is exempt.
+
+**What blocks it.** With the rule on, `check std --library` rejects 77 definitions in 32 files, of three kinds:
+
+- the guard is missing and can be written into the definition (`prev(j)` with no guard on `j` in the polynomial convolution files; the `add(a, b)` wrappers of `std/integer/residue/modulus-two.b4m`; `len(v) = len(w)` in `std/vec/scaling/laws/`);
+- the guard is a THEOREM, not something the clause states (`abs(z) = sqrtReal(normSq(z))` in `std/complex/modulus.b4m`, whose guard is `normSqNonneg`; the matrix `entry` clauses of `std/mat.b4m` and `std/mat/polynomial.b4m`; `power` at an integer exponent);
+- the guard is a fact about constants (`lessThan(ZERO, TWO)`, `isDifferentiableAt(f, POINT)`).
+
+A definition has no way to cite the theorem that makes its guard true, so the second and third kinds need a design decision first:
+
+- a section on the definition block naming the discharging theorems, beside `consistency:` and `termination:` (keeps the rule strict, the citation sits at the definition); or
+- clause-local guards only, which forces `abs` and its like to carry a `requires` at every use.
+
+Then: repair the std definitions, a red and a green fixture under `tests/cases/`, the three gates, and delete PAINPOINT 84 if this resolves it.

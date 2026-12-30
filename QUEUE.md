@@ -303,10 +303,6 @@ The Krull topology, profinite groups, the cyclotomic character, and the decompos
 
 Wave 1. Built: the sort of families `FnSet` (`std/embed/fn.b4m`: a set of families, with the 8 axioms of the set theory restated once, and the model `FnSetIsASet` sending `Element` to `Fn` and `Set` to `FnSet`), and the topology of the restricted product on it (`std/topology/restricted-product/family/topology.b4m`: `isOpenFn`, the model `FnSetIsASpace` onto `std/topology.b4m`, so every topology theorem transfers). A family that is not restricted lies in no basic box, so it is an isolated point and the restricted families form an open subspace. The three adelic GRH statements (`isOpen_forall_mem`, `isEmbedding_structureMap`, `continuous_eval`) are not yet matched to these theorems.
 
-## Then: engine: a short-form oper is not checked for the guards of the opers it applies
-
-Immediately after wave 1. Depends on: nothing. A short-form definition such as `oper bad(a: Residue, b: Residue) => Residue = add(a, b)`, where `add` requires `modulus(a) = modulus(b)`, checks without owing that guard, and the same holds for an oper applied inside the clause of a definition block, recursive calls included, so a wrapper is sound only when every argument happens to lie in a refined sort (as the wrappers of `std/integer/residue/modulus-two.b4m` do). Reproduce it with the residue file's guarded `add`, DECIDED (user, 2026-12-30): the definition owes the guard of each guarded application in its body, as a theorem statement does, so the bad wrapper is rejected where it is written. Implement it, run `check std --library` and add the guard by hand where a std definition now fails, and add a case under `tests/cases/`. Then log the finding in `PAINPOINTS.md` with the next free number.
-
 ## Then: engine: `by definition` on a parameterized definition
 
 Immediately after wave 1. Depends on: nothing. Reported by the multivariate agent (`std/ring/polynomial/multivariate/evaluation-homomorphism.b4m`); reproduce it with a minimal fixture before treating it as a limitation (a red and a green fixture differing in one line, with what was varied noted).
