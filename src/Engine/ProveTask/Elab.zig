@@ -217,6 +217,15 @@ local_known: std.ArrayList(TermId) = .empty,
 /// (User ruling 2026-09-13: "only the proof steps carry the guards".)
 in_statement: bool = false,
 
+/// DEFINITION-CLAUSE phase: the symbol a clause defines (its local name), or null. A definition has
+/// no proof, so its clause is the one place a guarded application in its body can be owed: every
+/// `requires` guard and refined-sort argument there must follow from the clause itself: a refined
+/// parameter, an antecedent or left conjunct (a `when` condition), or the defined symbol's own
+/// guard, which its head application teaches (`definition_known`) rather than owes.
+defining: ?StrId = null,
+defining_head_seen: bool = false,
+definition_known: std.ArrayList(TermId) = .empty,
+
 /// expression-local binders (quantifiers), innermost last; transient per elaboration
 scope: std.ArrayList(ScopeEntry) = .empty,
 
@@ -338,6 +347,9 @@ pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
                     try self.checkNoShadow(bname, b.name);
                     fr.* = try self.freshNamed(bname);
                     try self.scope.append(self.arena, .{ .name = bname, .sort = sort, .fvar = fr.* });
+                    if (self.defining != null) {
+                        if (try self.conjoinQuals(quals, fr.*, sort)) |guard| try self.definition_known.append(self.arena, guard);
+                    }
                 }
                 try frames.append(wa, .{ .finish_quant = .{
                     .q = q,
@@ -600,6 +612,10 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
             self.text(c.callee), sig.args.len, c.args.len,
         });
     }
+    // the HEAD of a definition clause: the first application of the defined symbol. Its guard and
+    // its refined-parameter qualifiers are what a caller owes, so here they are taught, not owed.
+    const is_head = !dotted and !self.defining_head_seen and self.defining != null and self.defining.? == target.base;
+    if (is_head) self.defining_head_seen = true;
     const arg_ids = try self.arena.alloc(TermId, c.args.len);
     for (c.args, sig.args, arg_ids) |arg, expected_ix, *out| {
         const typed = try self.elaborateExpr(arg);
@@ -633,13 +649,20 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
             });
         }
         // a REFINED param sort demands `inH(arg)` — a proof obligation (Step 3c).
-        try self.emitArgObligations(expected_ix, typed.id, exprLoc(arg));
+        if (is_head) {
+            if (self.interner.isRefined(expected_ix)) {
+                const quals = self.interner.qualifiersOf(self.arena, expected_ix) catch return error.OutOfMemory;
+                for (quals) |qpred| try self.definition_known.append(self.arena, try self.qualifierApp(qpred, typed.id));
+            }
+        } else try self.emitArgObligations(expected_ix, typed.id, exprLoc(arg));
         out.* = typed.id;
     }
     // a GUARDED oper demands its (substituted) precondition — the TCC that forbids `div(x, 0)`
     // (mirrors the refined-sort obligation above). Emitted AFTER the args, so a nested guarded
     // arg's obligation is reported before the outer one.
-    try self.emitGuardObligation(callable.guard, arg_ids, c.callee.start);
+    if (is_head) {
+        if (callable.guard != InternPool.no_term) try self.definition_known.append(self.arena, try self.guardProposition(callable.guard, arg_ids));
+    } else try self.emitGuardObligation(callable.guard, arg_ids, c.callee.start);
     return self.applyResolved(sym, arg_ids);
 }
 
@@ -828,7 +851,11 @@ fn requireKnown(self: *Elab, prop: TermId, loc: u32) Error!void {
     // quantifier binders, still open as a scope fvar while the body elaborates) is not owed:
     // a quantified formula is a CLAIM about all its elements, like a statement (user ruling
     // 2026-09-13); the step that uses a specific element — a `fix`-var, a constant — owes it.
-    for (self.scope.items) |entry| if (self.scratch.occursFree(prop, entry.fvar)) return;
+    // A definition clause owes its guards itself, bound elements included (see `defining`).
+    if (self.defining == null) {
+        for (self.scope.items) |entry| if (self.scratch.occursFree(prop, entry.fvar)) return;
+    }
+    for (self.definition_known.items) |k| if (self.conjunctOf(k, prop)) return;
     for (self.local_known.items) |k| if (self.conjunctOf(k, prop)) return;
     if (known.guardLookup(prop, self.known_block)) |t| {
         known.met.append(self.arena, prop) catch return error.OutOfMemory;

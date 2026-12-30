@@ -156,7 +156,7 @@ const State = struct {
         /// `admitted`: a THEOREM taken at its statement (`Verify.within_roots`). It is a leaf like
         /// an axiom but publishes as a theorem, so a model transfer that cites it still re-proves
         /// it under the model rather than demanding the model discharge it.
-        axiom: struct { formula: *const ast.Expr, admitted: bool = false },
+        axiom: struct { formula: *const ast.Expr, admitted: bool = false, generated: bool = false },
         theorem: struct { formula: *const ast.Expr, steps: []const ast.Step },
         /// a schema INSTANCE: the schema's body is the goal, its steps are the proof, both
         /// elaborated with `prove.schema_args` (already installed) resolving the params.
@@ -490,6 +490,15 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     e.known = &st.prove.known;
     e.known_block = @enumFromInt(0);
     e.in_statement = true; // suppress refined-sort arg obligations in the statement (guard-oper only)
+    // A DEFINITION CLAUSE is not a claim with a proof behind it: nothing else will ever owe the
+    // guards of the applications in its body, so the clause owes them itself (see `Elab.defining`).
+    // Read in its own file only: a model transfer restates the clause over the target's guards.
+    if (st.decl == .axiom and !st.decl.axiom.generated and (st.prove.model == InternPool.Index.none or st.prove.model == .universe)) {
+        if (InternPool.definitionClauseParts(self.interner.stringBytes(task.name))) |parts| {
+            e.in_statement = false;
+            e.defining = try self.interner.internString(parts.symbol);
+        }
+    }
     const typed = e.requireProp(e.elaborateExpr(formula) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .done, // diagnosed; no publish (st.goal stays null)
@@ -817,7 +826,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
                     try demandDiag(self, task, "'{s}' is a schema; use `[using instantiation {s}(...)]`, not a fact citation", .{ self.interner.stringBytes(task.name), self.interner.stringBytes(task.name) });
                     return null;
                 }
-                break :blk .{ .axiom = .{ .formula = f.formula } };
+                break :blk .{ .axiom = .{ .formula = f.formula, .generated = f.generated } };
             },
             .alias => {
                 try demandDiag(self, task, "fact aliases are not yet supported by the demand prover", .{});
@@ -886,7 +895,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // expanded again.
     const d: State.Decl = switch (raw) {
         .axiom => |a| switch (try Expand.expandFormula(self, h, task.file, a.formula, .{ .model = task.model, .out_arena = ta })) {
-            .ready => |f| .{ .axiom = .{ .formula = f, .admitted = a.admitted } },
+            .ready => |f| .{ .axiom = .{ .formula = f, .admitted = a.admitted, .generated = a.generated } },
             .suspended, .failed => {
                 prove.deinit();
                 return null;

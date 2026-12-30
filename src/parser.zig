@@ -1141,7 +1141,7 @@ pub const Parser = struct {
                 },
             },
         });
-        try self.stageDefinitionAxiom(pred_name, pred_params, defining, 0);
+        try self.stageDefinitionAxiom(pred_name, pred_params, defining, 0, true);
     }
 
     /// The SHARED grounded predicate of a block with TWO OR MORE recursive arms. One predicate
@@ -1239,7 +1239,7 @@ pub const Parser = struct {
             .params = kept_params.items,
             .consistency = null,
         } } });
-        try self.stageDefinitionAxiom(pred_name, kept_params.items, defining, 0);
+        try self.stageDefinitionAxiom(pred_name, kept_params.items, defining, 0, true);
     }
 
     /// The union, in slot order, of the controlling slots of every recursive arm: the
@@ -2941,7 +2941,7 @@ pub const Parser = struct {
                     return error.Recover;
                 }
             }
-            try self.stageDefinitionAxiom(name, params, clause, 0);
+            try self.stageDefinitionAxiom(name, params, clause, 0, false);
         }
         const written = try self.arena.alloc(ast.Definition.Clause, 1);
         written[0] = .{ .body = clause, .guard = null };
@@ -2994,7 +2994,7 @@ pub const Parser = struct {
                 return self.fail("each arm of predicate '{s}' reads `{s}(…) iff …`; anything else is written as a `definition`", .{ self.text(name), self.text(name) });
             }
             try clauses.append(self.arena, .{ .body = clause, .guard = guard, .explicit = clauseIsExplicit(clause, name) });
-            if (!self.settings.surface_only) try self.stageDefinitionAxiom(name, params, formula, arm);
+            if (!self.settings.surface_only) try self.stageDefinitionAxiom(name, params, formula, arm, false);
             arm += 1;
             if (self.tok.tag != .semicolon) break;
             _ = self.advance();
@@ -3513,7 +3513,7 @@ pub const Parser = struct {
 
     /// Wrap one clause in `forall` over the declaration's params plus any extra free
     /// variables it mentions, and stage it as an axiom.
-    fn stageDefinitionAxiom(self: *Parser, name: Token, params: []const ast.Binder, clause: *const ast.Expr, arm: usize) ParseError!void {
+    fn stageDefinitionAxiom(self: *Parser, name: Token, params: []const ast.Binder, clause: *const ast.Expr, arm: usize, generated: bool) ParseError!void {
         const formula = try self.quantifyClause(name, params, clause);
         // The emitted axiom's name is MANGLED — it cannot be the declaration's own, which
         // already names the pred/oper (that collision is what `definition{…}` avoids). The
@@ -3528,7 +3528,7 @@ pub const Parser = struct {
                 return;
             };
         }
-        try self.pending.append(self.arena, .{ .axiom = .{ .local = .{ .name = mangled, .formula = formula } } });
+        try self.pending.append(self.arena, .{ .axiom = .{ .local = .{ .name = mangled, .formula = formula, .generated = generated } } });
     }
 
     /// `clause` closed over `params` (at their declared sorts, those it mentions) and any other
