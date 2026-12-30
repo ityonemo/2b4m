@@ -111,44 +111,6 @@ macro evaluate(p, x) = evalUpTo(p, x, peano.succ(degree(p)))
 // reversal behind commutativity, the triple sums behind associativity). A model must map
 // every symbol a transferred proof names, so ℝ[x] declares them too. The index
 // arithmetic the triple sums need is `monusNat`, which is total.
-// The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
-// left, which the l-value rule requires of a recursive definition — every l-value argument
-// must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
-// `peano.prev` is guarded (`requires n != ZERO_REAL`) and the arm's own `j != ZERO_NAT` discharges it.
-//
-// Mirror of `convolution`: there the second index descends and the first ascends, here the
-// first descends and the second ascends. Termination asks only about the DESCENDING index.
-
-oper tailConvolution(p: RealPoly, q: RealPoly, j: Nat, m: Nat) => Real:
-  tailConvolution(p, q, ZERO_NAT, m) = real.mul(coeff(p, ZERO_NAT), coeff(q, m));
-  tailConvolution(p, q, j, m) =
-      real.add(real.mul(coeff(p, j), coeff(q, m)),
-        tailConvolution(p, q, peano.prev(j), peano.succ(m)))
-    when j != ZERO_NAT.
-  termination(peano): _, {tailConvolutionIsGrounded, rtailConvolutionGrounded}
-
-// `n` IS THE LENGTH and the only descent; `j` and `k` are exponents that RIDE in the
-// payload. See the ring layer for the full reasoning.
-
-oper segmentOf(p: RealPoly, q: RealPoly, j: Nat, k: Nat, n: Nat) => Real:
-  segmentOf(p, q, j, k, ZERO_NAT) = real.mul(coeff(p, j), coeff(q, k));
-  segmentOf(p, q, j, k, n) =
-      real.add(real.mul(coeff(p, j), coeff(q, k)),
-        segmentOf(p, q, peano.prev(j), peano.succ(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {segmentOfIsGrounded, rsegmentOfGrounded}
-
-// the mirror: the FIRST exponent rides up and the SECOND rides down, while `n` is the
-// LENGTH and the only descent. See the ring layer for the full reasoning.
-
-oper rsegmentOf(p: RealPoly, q: RealPoly, j: Nat, k: Nat, n: Nat) => Real:
-  rsegmentOf(p, q, j, k, ZERO_NAT) = real.mul(coeff(p, j), coeff(q, k));
-  rsegmentOf(p, q, j, k, n) =
-      real.add(real.mul(coeff(p, j), coeff(q, k)),
-        rsegmentOf(p, q, peano.succ(j), peano.prev(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {rsegmentOfIsGrounded, rrsegmentOfGrounded}
-
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
 // Every index is `peano.prev(n)` (a clause variable would denote the PREDECESSOR when the arm
@@ -402,9 +364,6 @@ model RealPolyIsAFieldPoly {
   field_power.powerAtNatural: power
   field_poly.evalUpTo <- evalUpTo
   field_poly.isZeroOf <- isZeroOf
-  field_poly.tailConvolution <- tailConvolution
-  field_poly.segment <- segmentOf
-  field_poly.rsegment <- rsegmentOf
   field_poly.cappedRun <- cappedRun
   field_poly.tripleTerm <- tripleTerm
   field_poly.tripleRow <- tripleRow
@@ -486,9 +445,6 @@ model RealPolyIsARingPoly {
   ring_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
   ring_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
   ring_poly.convolution <- convolution
-  ring_poly.tailConvolution <- tailConvolution
-  ring_poly.segment <- segmentOf
-  ring_poly.rsegment <- rsegmentOf
   ring_poly.mul <- mul
 }
 
@@ -623,88 +579,6 @@ proof
 qed
 
 // `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma segmentOfIsGrounded:
-  forall q, r: RealPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      rsegmentOfGrounded(n) iff (rsegmentOfGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition rsegmentOfGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => rsegmentOfGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: RealPoly {
-      @generalize-r |
-        fix r: RealPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: RealPoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: RealPoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentOfGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma rsegmentOfIsGrounded:
-  forall q, r: RealPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      rrsegmentOfGrounded(n) iff (rrsegmentOfGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition rrsegmentOfGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => rrsegmentOfGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: RealPoly {
-      @generalize-r |
-        fix r: RealPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: RealPoly; forall j, k, n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: RealPoly; forall j, k, n: Nat; n != ZERO_NAT -> rrsegmentOfGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma cappedRunIsGrounded:
   forall q, r: RealPoly; forall total, n: Nat; n != ZERO_NAT -> rcappedRunGrounded(n)
 proof
@@ -773,49 +647,6 @@ proof
     }
   @conclusion |
     forall p, q: RealPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionRealPolyGrounded(m)
-    [by generalize generalize-p]
-qed
-
-// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
-lemma tailConvolutionIsGrounded:
-  forall p: RealPoly; forall q: RealPoly; forall j: Nat; forall m: Nat;
-    j != ZERO_NAT -> rtailConvolutionGrounded(j)
-proof
-  @the-generated-clause |
-    forall j: Nat;
-      rtailConvolutionGrounded(j) iff
-      (rtailConvolutionGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
-    [by definition rtailConvolutionGrounded]
-  @grounded |
-    forall j: Nat; j != ZERO_NAT -> rtailConvolutionGrounded(j)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => rtailConvolutionGrounded(index))) the-generated-clause]
-  @generalize-p |
-    fix p: RealPoly {
-      @generalize-q |
-        fix q: RealPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @grounded-at-j |
-                    j != ZERO_NAT -> rtailConvolutionGrounded(j)
-                    [using specialize grounded(j)]
-                }
-              @discharge-m |
-                forall m: Nat; j != ZERO_NAT -> rtailConvolutionGrounded(j)
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat; j != ZERO_NAT -> rtailConvolutionGrounded(j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: RealPoly; forall j, m: Nat; j != ZERO_NAT -> rtailConvolutionGrounded(j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: RealPoly; forall j, m: Nat; j != ZERO_NAT -> rtailConvolutionGrounded(j)
     [by generalize generalize-p]
 qed
 
