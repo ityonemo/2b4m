@@ -32,12 +32,14 @@ fact noZeroDivisors = real.noZeroDivisors
 // -- the operation and the cut ---------------------------------------------------------------
 
 oper star(x: Real, y: Real) => Real = add(add(x, y), mul(x, y))
-oper starInverse(x: Real) => Real = mul(neg(x), recip(add(ONE, x)))
 
 // the cut predicate is OPAQUE (like real/units' `nonzero`), pinned by its characterization,
 // so it stays folded through the model transfer.
 
 pred isNotMinusOne(x: Real)
+
+oper starInverse(x: Real) => Real requires isNotMinusOne(x):
+  starInverse(x) = mul(neg(x), recip(add(ONE, x))) when real.nonzero(add(ONE, x)).
 
 axiom notMinusOneCharacterization: forall x: Real; isNotMinusOne(x) iff x != neg(ONE)
 
@@ -61,11 +63,38 @@ proof
     [by definition(0) star]
 qed
 
-lemma starInverseUnfolds: forall x: Real; starInverse(x) = mul(neg(x), recip(add(ONE, x)))
+lemma starInverseUnfolds:
+  forall x: Real;
+    isNotMinusOne(x) ->
+    real.nonzero(add(ONE, x)) ->
+    starInverse(x) = mul(neg(x), recip(add(ONE, x)))
 proof
+  @generalize-x |
+    fix x: Real {
+      @given-not-minus-one |
+        assume isNotMinusOne(x) {
+          @given-shift-nonzero |
+            assume real.nonzero(add(ONE, x)) {
+              @conclusion-inverse-unfolds |
+                starInverse(x) = mul(neg(x), recip(add(ONE, x)))
+                [by definition starInverse]
+            }
+          @shift-nonzero-implies-inverse-unfolds |
+            real.nonzero(add(ONE, x)) -> starInverse(x) = mul(neg(x), recip(add(ONE, x)))
+            [by discharge given-shift-nonzero]
+        }
+      @not-minus-one-implies-inverse-unfolds |
+        isNotMinusOne(x) ->
+        real.nonzero(add(ONE, x)) ->
+        starInverse(x) = mul(neg(x), recip(add(ONE, x)))
+        [by discharge given-not-minus-one]
+    }
   @conclusion |
-    forall x: Real; starInverse(x) = mul(neg(x), recip(add(ONE, x)))
-    [by definition(0) starInverse]
+    forall x: Real;
+      isNotMinusOne(x) ->
+      real.nonzero(add(ONE, x)) ->
+      starInverse(x) = mul(neg(x), recip(add(ONE, x)))
+    [by generalize generalize-x]
 qed
 
 // (x ∗ y) ∗ z = x ∗ (y ∗ z): both are x + y + z + xy + xz + yz + xyz.
@@ -206,24 +235,30 @@ proof
 qed
 
 // x⁻¹ ∗ x = 0 for x ≠ −1: (−x·r) ∗ x = x − x·(r·(1 + x)) with r = 1/(1 + x), and r(1 + x) = 1.
-lemma starInverseLeftOnReals: forall x: Real; x != neg(ONE) -> star(starInverse(x), x) = ZERO
+lemma starInverseLeftOnReals: forall x: Real; isNotMinusOne(x) -> star(starInverse(x), x) = ZERO
 proof
   @generalize-x |
     fix x: Real {
       @given-not-minus-one |
-        assume x != neg(ONE) {
+        assume isNotMinusOne(x) {
           @not-minus-one |
-            x != neg(ONE)
+            isNotMinusOne(x)
             [by hypothesis given-not-minus-one]
+          @not-minus-one-characterized |
+            isNotMinusOne(x) iff x != neg(ONE)
+            [using specialize notMinusOneCharacterization(x)]
+          @x-is-not-minus-one |
+            x != neg(ONE)
+            [using tautology not-minus-one-characterized not-minus-one]
           @shift-nonzero |
             real.nonzero(add(ONE, x))
-            [using specialize theShiftIsNonzero(x) not-minus-one]
+            [using specialize theShiftIsNonzero(x) x-is-not-minus-one]
           @shift-times-recip |
             mul(add(ONE, x), recip(add(ONE, x))) = ONE
             [using specialize recipMulRight(add(ONE, x)) shift-nonzero]
           @inverse-unfolds |
             starInverse(x) = mul(neg(x), recip(add(ONE, x)))
-            [using specialize starInverseUnfolds(x)]
+            [using specialize starInverseUnfolds(x) not-minus-one shift-nonzero]
           @star-unfolds |
             star(starInverse(x), x) = add(add(starInverse(x), x), mul(starInverse(x), x))
             [using specialize starUnfolds(starInverse(x), x)]
@@ -232,11 +267,11 @@ proof
             [using linear_combination(real) inverse-unfolds star-unfolds shift-times-recip]
         }
       @not-minus-one-implies |
-        x != neg(ONE) -> star(starInverse(x), x) = ZERO
+        isNotMinusOne(x) -> star(starInverse(x), x) = ZERO
         [by discharge given-not-minus-one]
     }
   @conclusion |
-    forall x: Real; x != neg(ONE) -> star(starInverse(x), x) = ZERO
+    forall x: Real; isNotMinusOne(x) -> star(starInverse(x), x) = ZERO
     [by generalize generalize-x]
 qed
 
@@ -393,18 +428,12 @@ proof
           @a-in |
             isNotMinusOne(x)
             [by hypothesis given-x]
-          @a-characterized |
-            isNotMinusOne(x) iff x != neg(ONE)
-            [using specialize notMinusOneCharacterization(x)]
           @inverse-characterized |
             isNotMinusOne(starInverse(x)) iff starInverse(x) != neg(ONE)
             [using specialize notMinusOneCharacterization(starInverse(x))]
-          @a-not-minus-one |
-            x != neg(ONE)
-            [using tautology a-characterized a-in]
           @inverse-law |
             star(starInverse(x), x) = ZERO
-            [using specialize starInverseLeftOnReals(x) a-not-minus-one]
+            [using specialize starInverseLeftOnReals(x) a-in]
           @minus-one-star-x-unfolds |
             star(neg(ONE), x) = add(add(neg(ONE), x), mul(neg(ONE), x))
             [using specialize starUnfolds(neg(ONE), x)]
@@ -486,15 +515,9 @@ proof
       @x-in |
         isNotMinusOne(x)
         [by predicate generalize-x]
-      @x-characterized |
-        isNotMinusOne(x) iff x != neg(ONE)
-        [using specialize notMinusOneCharacterization(x)]
-      @x-not-minus-one |
-        x != neg(ONE)
-        [using tautology x-characterized x-in]
       @conclusion-inverse-left |
         star(starInverse(x), x) = ZERO
-        [using specialize starInverseLeftOnReals(x) x-not-minus-one]
+        [using specialize starInverseLeftOnReals(x) x-in]
     }
   @conclusion |
     forall x: NotMinusOneReals; star(starInverse(x), x) = ZERO
