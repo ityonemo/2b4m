@@ -315,7 +315,7 @@ Immediately after wave 1. Depends on: nothing. Reported by the multivariate agen
 
 A shim lemma that `--fast` accepts and strict rejects is not a defect (user, 2026-12-30): `--fast` generally accepts what strict rejects, and a model's discharging lemmas are not demanded when nothing uses the model.
 
-- `[by definition X]` on a definition with parameters fails with "the axiom derives forall …". The working forms are `[using specialize definition(X)(args)]` for one clause, or `[by definition(k) X]` into a local step and then a specialize. Decide whether `by definition X` should accept the instantiated use or the error should say which form to write.
+- `[by definition X]` on a definition with parameters fails with "the axiom derives forall …". The working forms are `[using specialize definition(X)(args)]` for one clause, or `[by definition(k) X]` into a local step and then a specialize. DECIDED (user, 2026-12-30): `by definition X` accepts the instantiated use, and the error for a form that still fails says which form to write.
 
 ## Then: std: look through std for repeated structure to share by a model
 
