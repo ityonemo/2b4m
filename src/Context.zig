@@ -96,7 +96,7 @@ task_backing: std.mem.Allocator,
 ///
 /// THE RECURRING BUG is not lock count but reach-past: these maps are public fields, so a
 /// caller can `.get()` them directly and skip the accessor. Five such accesses were fixed on
-/// 2026-09-29 (`inheritAxioms`, `inheritHoles`, `modelMacroTarget`, `expand_linted`) after
+/// 2026-09-29 (`inheritAxioms`, `inheritHoles`, `modelMacroTarget`) after
 /// one of them segfaulted intermittently. Read DURING proving only via the accessors below.
 ///
 /// EVIDENCE, stated honestly: the `inheritAxioms` crash was seen ONCE, in one suite run, with
@@ -117,7 +117,7 @@ files_lock: InternPool.Lock = .{},
 /// generated — so reads take it too: a hashmap rehashes on growth.
 ast_lock: InternPool.Lock = .{},
 /// Guards the publish-time SIDE TABLES — `accelerated`, `axiom_origin`, `axiom_taint`,
-/// `hole_taint`, `model_discharged`, `model_macro_targets`, `holes_reached`, `expand_linted`
+/// `hole_taint`, `model_discharged`, `model_macro_targets`, `holes_reached`
 /// — plus the `declarations` counter and the `fact_trace` buffer. One lock for all of them:
 /// they are low-traffic, written only as a task publishes, and never held together, so one
 /// lock-order edge beats eight. Reporting READS (root.zig) run after quiescence and are
@@ -294,10 +294,8 @@ proof_parent: std.AutoHashMapUnmanaged(InternPool.Index, ?FactKV.Key) = .empty,
 /// else; this is a pure reporting side-channel, never consulted for the proof verdict.
 hole_taint: std.AutoHashMapUnmanaged(InternPool.Index, []const InternPool.StrId) = .empty,
 /// MACRO EXPANSION (Engine/Expand): the hygienic-binder counter (`name#N` — program-wide, so
-/// two expansions nested by substitution never rename to the same binder) and the set of
-/// macros already diagnosed as an alias-in-disguise (once each).
+/// two expansions nested by substitution never rename to the same binder).
 expand_fresh: u32 = 0,
-expand_linted: std.AutoHashMapUnmanaged(MacroKey, void) = .empty,
 /// MODEL MAPPINGS ONTO DEFINES: `model M { src.UNIT: DOUBLED }` where `DOUBLED` is a macro. A
 /// macro has no pool Index, so it cannot sit in M's mapping table; instead the mapping is
 /// recorded here — (M, the source NAME as written) → the macro — and the expansion pass,
@@ -686,23 +684,6 @@ pub fn recordModelMacroTargets(self: *Context, model: InternPool.Index, targets:
     self.side_lock.lock();
     defer self.side_lock.unlock();
     for (targets) |t| try self.model_macro_targets.put(self.arena, .{ .model = model, .ns = t.ns, .name = t.name }, .{ .src = t.src, .def = t.def });
-}
-
-/// Was this macro-forwarding site already linted? Guarded: the expansion pass reads and
-/// writes this map DURING proving, so an unguarded `contains` can race a concurrent `put`
-/// and probe rehashed metadata.
-pub fn expandAlreadyLinted(self: *const Context, key: MacroKey) bool {
-    const lock = @constCast(&self.side_lock);
-    lock.lock();
-    defer lock.unlock();
-    return self.expand_linted.contains(key);
-}
-
-/// Record that this site has been linted. Guarded, as above.
-pub fn recordExpandLinted(self: *Context, key: MacroKey) std.mem.Allocator.Error!void {
-    self.side_lock.lock();
-    defer self.side_lock.unlock();
-    try self.expand_linted.put(self.arena, key, {});
 }
 
 /// Read `fact`'s axiom set UNDER THE LOCK — for readers that run DURING proving, where a

@@ -376,16 +376,15 @@ pub fn addTests(
     // error, so --draft does not relax it.
     ctx.fail(&.{ "check", "tests/cases/define/define_param_sort_bad.b4m" }, "tests/cases/define/define_param_sort_bad.b4m:7:15: error: macro parameters take no sort — a macro's sorts are inferred from its body\n");
 
-    // a macro that ONLY FORWARDS an opaque symbol (`macro lt(a, b) = ordering.lessThan(a, b)`)
-    // is an alias written as a macro — the name gets the wrong kind (define, not pred), so
-    // downstream `pred lt = this.lt` aliases refuse it. Rejected unless --draft (diagnosed at
-    // the macro's FIRST USE — a macro is only ever met by expansion); the diagnostic spells
-    // the alias form. A PERMUTED forward (`gt(a, b) = lessThan(b, a)`) is
-    // a genuine macro and is accepted.
-    ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: macro 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
-    ctx.okSilent(&.{ "check", "--draft", "tests/cases/define/define_alias_bad.b4m" });
-    // a parameterless alias of a macro that takes parameters: the error spells the alias
-    ctx.fail(&.{ "check", "tests/cases/define/macro_alias_params_bad.b4m" }, "tests/cases/define/macro_alias_params_bad.b4m:9:42: error: 'huge' takes no parameters, so it cannot be applied; a macro alias names its parameters: `macro huge(x) = source.huge(x)`\n");
+    // a macro that ONLY FORWARDS another symbol (`macro below(a, b) = lessThan(a, b)`, or
+    // `macro NOUGHT = ZERO`) is an alias written as a macro: a parse error naming the alias form,
+    // whatever the target is (local or imported, a declared symbol or a macro). A reordered,
+    // partial or repeated argument list is a genuine macro, and an alias reaches a macro.
+    ctx.fail(&.{ "check", "tests/cases/define/forward/bad.b4m" }, "tests/cases/define/forward/bad.b4m:10:7: error: macro 'below' only forwards 'lessThan'; write the alias `pred below = lessThan` (the keyword is that of what 'lessThan' is: `pred`, `oper` or `const`)\n" ++
+        "tests/cases/define/forward/bad.b4m:11:7: error: macro 'NOUGHT' only forwards 'ZERO'; write the alias `const NOUGHT = ZERO` (the keyword is that of what 'ZERO' is: `pred`, `oper` or `const`)\n" ++
+        "tests/cases/define/forward/bad.b4m:12:7: error: macro 'huge' only forwards 'source.huge'; write the alias `pred huge = source.huge` (the keyword is that of what 'source.huge' is: `pred`, `oper` or `const`)\n" ++
+        "tests/cases/define/forward/bad.b4m:13:7: error: macro 'alsoHuge' only forwards 'source.huge'; write the alias `const alsoHuge = source.huge` (the keyword is that of what 'source.huge' is: `pred`, `oper` or `const`)\n");
+    ctx.okSilent(&.{ "check", "tests/cases/define/forward/ok.b4m" });
     // `define` is not a keyword: the parser names `macro` instead.
     ctx.fail(&.{ "check", "tests/cases/define/define_keyword_bad.b4m" }, "tests/cases/define/define_keyword_bad.b4m:4:1: error: 'define' is not a keyword; declare a transparent abbreviation with `macro`\n");
     ctx.okSilent(&.{ "check", "tests/cases/define/define_forward_permuted_ok.b4m" });

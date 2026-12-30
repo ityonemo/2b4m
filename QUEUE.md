@@ -34,9 +34,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 | wave | entries |
 |---|---|
 | 1 | the ℝ/ℂ topology and the topology remnants; ideals (maximal ideals built); direct sums, tensor products and length; multivariate polynomials (target ring built); cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
-| 1→2 | engine: reject a macro that only forwards another symbol (`macro xxx(a, b) = anything(a, b)`, or `macro xxx = a const`) |
 | 1→2 | review PINNED #26, the smallness axioms (a quick review; #26 stays in PINNED) |
-| 1→2 | std: the nine forwarding macros the sweep left (a model key or the suffix rule blocks them) |
 | 2 | finite Galois theory (what remains: the finite-dimensionality of a finite group's fixed-field extension, inclusion reversal over varying subgroups and intermediate fields, and the normal-subgroup half; built: degree, Dedekind, the tower law, the linear-system lemma, the reverse Artin bound, [L:L^H] = |H|, a Galois extension has degree its group's order, Aut(L/L^H) = H); infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -270,21 +268,10 @@ The finite theory is built before the infinite layer: the Krull topology is the 
 
 Decided (user, 2026-12-29): the simple extension K(a) is reached by re-basing `std/field/extension/degree.b4m` so its field pair is the polynomial pair of `std/field/polynomial/map.b4m` (one extension pair instead of two, one copy of the listing axioms); `tower.b4m`, `fixed-field.b4m` and the other consumers keep their models. If it cannot be done without disturbing in-flight work it moves to the start of wave 2. Built since: Artin's bound for a finite group of automorphisms that comes with a listing (`automorphism/finite-group.b4m`), the formal derivative with its sum, scalar and Leibniz rules, and that a polynomial divisible by the square of a linear factor vanishes with its derivative (`std/field/polynomial/derivative{,/repeated-root}.b4m`). In flight: the listing for a bare finite group (two approved axioms: a sequence-of-automorphisms builder and a smallness injection for automorphism functions, see PINNED 26), the derivative's power rule, the converse and the separability criterion.
 
-## Then: engine: reject a macro that only forwards another symbol (between waves 1 and 2)
-
-Between wave 1 and wave 2 (user, 2026-12-30). A `macro` whose body is a bare application of another symbol to its own parameters in order, `macro xxx(a, b) = <anything>(a, b)` with ANY target name (not only the same name, as in `macro subset(A, B) = set.subset(A, B)`), or a nullary `macro xxx = <anything>` whose target is a `const`, is an alias in disguise. Make it a parse-time error that names the form to write (`pred xxx = target`, `oper xxx = target`, `const xxx = target`). A macro with its own expansion, a reordered or partial argument list (`macro xxx(a, b) = yyy(b, a)` is allowed), or a body that is more than the one application stays legal. The target may be bare or theory-qualified (`yyy` or `theory.yyy`); the rule, and the exemption for a reordered or partial argument list, apply either way.
-
-Build it after the entry for the nine leftover forwarding macros, because the rule cannot land while a forwarding macro remains: the nine leftover lines, the differently-named forwards the sweep did not match (it matched same-name forwards only), the one in `examples/sqrt2.b4m` and any in `aata/` and `examples/` must be converted first, and the two lines a model key blocks (`std/set/counted.b4m`) need the model re-keyed on the declaring theory. Needs `zig build test`, a red and a green fixture under `tests/cases/`, `check std --library`, `check aata` and the examples clean, and the style guide sentence "A forwarded predicate or macro is an ALIAS" updated to say the checker enforces it.
-
-
 ## Then: review PINNED #26, the smallness axioms (between waves 1 and 2)
 
 Between wave 1 and wave 2 (user, 2026-12-29). A quick review of PINNED #26: by the end of wave 1 there are six smallness axioms of one shape (`codeIsInjective`, `embedGroupInjective`, `embedClassInjective`, `embedAutomorphismInjective`, `embedRingInjective`, `embedFn`, each an injection of a sort into the counting theory's `Element`, each in its own small file). Decide whether one place should state the pattern and give a uniform way to reach it, or whether the right answer is to do nothing for now. #26 stays in PINNED either way, so a "do nothing" verdict leaves it there for later; a "do it" verdict turns it into its own entry here and the item is removed from PINNED when built.
 
-
-## Then: std: the nine forwarding macros the sweep left (between waves 1 and 2)
-
-Between wave 1 and wave 2 (user, 2026-12-29). The sweep turned 726 forwarding macros into `pred` aliases. Nine lines remain macros: `lessOrEqual` in `std/counted.b4m`, `std/group/counting.b4m`, `std/group/index.b4m` and `std/mat/block.b4m`, `divides` in `std/group/listing.b4m` and `hasSize` in `std/ring/ideal/index.b4m`, all reported MUST-SUFFIX by `agents/suffix-check.pl` as bare aliases (the Nat family collides on the name); and `subset` and `hasSize` in `std/set/counted.b4m`, where the `SetIsCounted` model maps through the names and a model cannot map through an alias of a macro. Settle the suffix rule for these (or rewrite the uses to a suffixed alias) and the model key, then convert them; `examples/sqrt2.b4m` has one more (`divides`).
 
 ## Then: std: the quotient sort K[x]/(g), and splitting-field existence
 

@@ -2102,6 +2102,24 @@ pub const Parser = struct {
         explicit: bool = true,
     };
 
+    /// The symbol a macro body merely FORWARDS, if it does: `target(a, b)` for the params `(a, b)`
+    /// exactly and in order, or a lone `target` for a macro with none. A reordered, repeated or
+    /// partial argument list is an expansion of its own, and so is a param in the callee slot.
+    fn forwardedSymbol(params: []const Token, value: *const ast.Expr) ?Token {
+        switch (value.*) {
+            .name => |t| return if (params.len == 0) t else null,
+            .call => |c| {
+                if (params.len == 0 or c.args.len != params.len) return null;
+                for (params, c.args) |p, arg| {
+                    if (c.callee.qualifier == InternPool.Index.none and c.callee.name == p.name) return null;
+                    if (arg.* != .name or arg.name.qualifier != InternPool.Index.none or arg.name.name != p.name) return null;
+                }
+                return c.callee;
+            },
+            else => return null,
+        }
+    }
+
     fn fail(self: *Parser, comptime fmt: []const u8, args: anytype) ParseError {
         self.sink.add(self.file, self.tok.start, fmt, args) catch return error.OutOfMemory;
         return error.Recover;
@@ -2625,7 +2643,16 @@ pub const Parser = struct {
                 // or predicate; no parens = a nullary term/prop abbreviation.
                 const params = try self.parseMacroParams();
                 _ = try self.expect(.equal);
-                return .{ .macro = .{ .name = name, .params = params, .value = try self.parseExpr() } };
+                const value = try self.parseExpr();
+                // A macro whose whole body is another symbol at the macro's own parameters, in order
+                // (or, with no parameters, another symbol alone) expands to nothing of its own: it
+                // is an alias, and an alias is citable and model-mappable where a macro is not.
+                if (forwardedSymbol(params, value)) |target| {
+                    self.sink.add(self.file, name.start, "macro '{s}' only forwards '{s}'; write the alias `{s} {s} = {s}` (the keyword is that of what '{s}' is: `pred`, `oper` or `const`)", .{
+                        self.text(name), self.text(target), if (params.len == 0) "const" else "pred", self.text(name), self.text(target), self.text(target),
+                    }) catch return error.OutOfMemory;
+                }
+                return .{ .macro = .{ .name = name, .params = params, .value = value } };
             },
             .keyword_oper => {
                 _ = self.advance();

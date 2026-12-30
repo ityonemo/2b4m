@@ -364,12 +364,14 @@ model mapping's target (`model M { src.UNIT: DOUBLED }`) — and can be re-expor
 alias (`pred does_divide = int_divides.divides`). It has no identity of its own, so it
 cannot be *named* where a symbol is required (a model mapping's SOURCE, a citation).
 
-A macro that merely FORWARDS an opaque symbol in the same argument order —
-`macro lt(a, b) = ordering.lessThan(a, b)` — is an ALIAS written as a macro, and
-is rejected (`--draft` allows it). Write the alias form `pred lt = ordering.lessThan`
-instead: an alias binds the name to the target's identity, so it keeps its KIND and
-downstream files can alias it in turn. A PERMUTED forward (`macro gt(a, b) =
-ordering.lessThan(b, a)`) is a genuine macro and is fine.
+A macro that merely FORWARDS another symbol is an ALIAS written as a macro, and is a parse
+error: `macro lt(a, b) = ordering.lessThan(a, b)` (the macro's own parameters, in order) or
+`macro NOUGHT = ZERO` (another symbol alone), whatever the target is: local or imported, a
+declared symbol or a macro. Write the alias form `pred lt = ordering.lessThan`
+(`oper`, `const`) instead: an alias binds the name to the target, a model mapping and a
+downstream alias reach through it, and it re-exports a macro as well as a declared symbol. A
+reordered, partial or repeated argument list (`macro gt(a, b) = ordering.lessThan(b, a)`), or a
+body that is more than the one application, is a genuine macro and is fine.
 
 ### KEYWORD: oper
 

@@ -640,7 +640,7 @@ const Expander = struct {
                     try self.fail(env.loc orelse tok.start, "'{s}' is a macro with {d} parameter(s); apply it: {s}(…)", .{ self.text(tok.name), def.params.len, self.text(tok.name) });
                     return e;
                 }
-                const inner = try self.instantiate(env, d.site, d.fid, def, tok, &.{}, &.{}, d.exact);
+                const inner = try self.instantiate(env, d.site, d.fid, tok, &.{}, &.{}, d.exact);
                 if (inner) |ienv| {
                     // the body expands in the macro's env; its result lands in this leaf's place.
                     try work.append(a, .{ .expand = .{ .e = def.value, .env = ienv } });
@@ -678,27 +678,11 @@ const Expander = struct {
             .pending => return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } })),
             .macro => |d| {
                 const def = d.decl.macro;
-                if (def.params.len == 0 and args.len != 0 and def.value.* == .name) {
-                    // A parameterless macro whose body names another symbol is an ALIAS written
-                    // without its parameters; say how to write one rather than count arguments.
-                    const target = def.value.name;
-                    const spelled = if (target.qualifier == Index.none)
-                        self.text(target.name)
-                    else
-                        try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ self.text(target.qualifier), self.text(target.name) });
-                    var params: std.ArrayList(u8) = .empty;
-                    for (0..args.len) |i| {
-                        if (i != 0) try params.appendSlice(self.arena, ", ");
-                        if (args.len == 1) try params.append(self.arena, 'x') else try params.print(self.arena, "x{d}", .{i + 1});
-                    }
-                    try self.fail(env.loc orelse tok.start, "'{s}' takes no parameters, so it cannot be applied; a macro alias names its parameters: `macro {s}({s}) = {s}({s})`", .{ self.text(tok.name), self.text(tok.name), params.items, spelled, params.items });
-                    return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));
-                }
                 if (def.params.len != args.len) {
                     try self.fail(env.loc orelse tok.start, "'{s}' expects {d} argument(s), got {d}", .{ self.text(tok.name), def.params.len, args.len });
                     return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));
                 }
-                const inner = try self.instantiate(env, d.site, d.fid, def, tok, def.params, args, d.exact);
+                const inner = try self.instantiate(env, d.site, d.fid, tok, def.params, args, d.exact);
                 if (inner) |ienv| {
                     // the body frame produces this call's result in its place.
                     try work.append(a, .{ .expand = .{ .e = def.value, .env = ienv } });
@@ -716,7 +700,7 @@ const Expander = struct {
     /// map is consulted per name, args are never re-scanned), home file, symbolizing, tokens
     /// stamped at the use site. Null after a diagnosed misuse (cycle) or a pending demand
     /// the alias-shape lint needs.
-    fn instantiate(self: *Expander, env: *const Env, site: MacroSite, fid: Context.FileId, def: anytype, use: Token, params: []const Token, args: []const *const ast.Expr, exact: bool) Allocator.Error!?*const Env {
+    fn instantiate(self: *Expander, env: *const Env, site: MacroSite, fid: Context.FileId, use: Token, params: []const Token, args: []const *const ast.Expr, exact: bool) Allocator.Error!?*const Env {
         const use_loc = env.loc orelse use.start;
         // cycle guard: the macro is already being instantiated up the chain.
         var cur: ?*const Env = env;
@@ -731,49 +715,7 @@ const Expander = struct {
         const ienv = try self.arena.create(Env);
         // a model target's body is parent-space (exact); a body reached FROM an exact body is too.
         ienv.* = .{ .file = site.file, .fid = fid, .params = bound, .def = site, .parent = env, .symbolize = true, .loc = use_loc, .exact = exact or env.exact };
-        try self.lintAliasShaped(ienv, site, def, use_loc);
         return ienv;
-    }
-
-    /// A macro that merely FORWARDS an opaque symbol — `macro f(p1, …, pn) = ns.g(p1, …, pn)`
-    /// (each arg the same-position param, nothing else) or `macro X = ns.C` — is an ALIAS
-    /// written as a macro: an alias binds the local name to the origin's identity (`pred f =
-    /// ns.g`, keeping its KIND for downstream aliases); a macro is a substitution with no
-    /// identity of its own. Hard error unless --draft; diagnosed once per macro, at its first
-    /// use. Forwarding another MACRO is left alone (there is no alias form for a macro).
-    fn lintAliasShaped(self: *Expander, ienv: *const Env, site: MacroSite, def: anytype, use_loc: u32) Allocator.Error!void {
-        if (self.ctx.verify.draft) return;
-        const callee: Token = switch (def.value.*) {
-            .name => |tok| if (def.params.len == 0) tok else return,
-            .call => |c| blk: {
-                if (c.args.len != def.params.len) return;
-                for (c.args, def.params) |arg, param| {
-                    if (arg.* != .name) return;
-                    if (arg.name.qualifier != Index.none or arg.name.name != param.name) return;
-                }
-                break :blk c.callee;
-            },
-            else => return,
-        };
-        for (def.params) |param| if (callee.qualifier == Index.none and callee.name == param.name) return;
-        if (self.ctx.expandAlreadyLinted(.{ .file = site.file, .name = site.name })) return;
-        switch (try self.resolveMacro(ienv, callee)) {
-            .macro, .pending => return, // forwards a macro / not resolvable yet — no verdict
-            .other => {},
-        }
-        const target = (try self.demandGlobal(ienv, callee)) orelse return;
-        const keyword: []const u8 = switch (self.ctx.interner.keyOf(target)) {
-            .constant => "const",
-            .oper => "oper",
-            .pred => "pred",
-            else => return,
-        };
-        try self.ctx.recordExpandLinted(.{ .file = site.file, .name = site.name });
-        const cname = if (callee.qualifier != Index.none)
-            try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ self.text(callee.qualifier), self.text(callee.name) })
-        else
-            self.text(callee.name);
-        try self.fail(use_loc, "macro '{s}' only forwards '{s}' — it is an alias, not a macro; write `{s} {s} = {s}` (--draft allows)", .{ self.text(site.name), cname, keyword, self.text(site.name), cname });
     }
 
     // -- the steps machine -----------------------------------------------------------
