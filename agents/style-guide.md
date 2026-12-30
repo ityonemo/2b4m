@@ -270,6 +270,14 @@ A file writes its own subject's symbols bare.
   `lessThanInt` even where no bare `ONE` or `lessThan` is claimed. A sort none of whose names collide
   stays bare.
 
+A domain root that forwards a family from a lower file of its domain keeps the lower file's
+spelling (`pred hasSeriesSumExtendedNonnegativeReal = basic.hasSeriesSumExtendedNonnegativeReal` in
+`std/measure.b4m`): the forwarded name is neither suffixed nor made bare again, and claims no bare
+name; only the names the root declares itself, and its bare aliases, do. The extended nonnegative
+reals are a sort of their own, not part of `Real`: in one file `real.mul` and
+`extended_nonnegative.mul` collide, so the `Real` one takes the suffix (`mulReal`).
+`perl agents/suffix-check.pl` decides all of this.
+
 Check that something does compete before suffixing a sort: `lessThanNat` in a permutation file guards
 against a `lessThan` that does not exist, and no `Nat` name there collides. A file whose aliases disagree about their
 own subject (a bare `ZERO` from one theory beside a bare `lessThan` from another, or `mulInt` beside a bare

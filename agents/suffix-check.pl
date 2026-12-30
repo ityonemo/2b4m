@@ -13,6 +13,14 @@
 # suffixed name in a family nothing competes for. Aliases are the only names it can attribute to
 # a sort, so a name F declares itself is out of scope.
 #
+# A domain root that forwards a family from a lower file of its domain (`oper addInt = basic.addInt`,
+# the alias keeping the lower file's spelling) is not judged on those lines and claims no name by
+# them: only the names a file declares itself, and its bare-named aliases, claim bare names.
+# The extended nonnegative reals (`std/real/extended-nonnegative`) are a family of their own, not
+# part of Real: `real.mul` and `extended_nonnegative.mul` in one file collide, so Real takes
+# `mulReal`. Their own names are not judged, and they claim target names against the other families
+# only in a file that spells them with the `ExtendedNonnegativeReal` suffix.
+#
 #   --as PATH    FILE holds the content of PATH (a staged blob); PATH decides the file's domain.
 #   --lines SPEC report only these lines of the file, e.g. 12,40-52 (the lines a commit adds).
 #   no FILE      every std/**/*.b4m.
@@ -21,6 +29,13 @@
 use strict; use warnings;
 
 my %SORT = (peano => 'Nat', integer => 'Int', rational => 'Rat', real => 'Real', complex => 'Complex');
+our $DOMAIN = q();
+sub subsort_root {
+    my ($root, $path) = @_;
+    return $root unless $DOMAIN ne q(real) && $root eq q(real) && $path =~ m{^std/real/extended-nonnegative};
+    return q(extended_nonnegative);
+}
+
 
 sub suffixed {
     my ($name, $sfx) = @_;
@@ -38,6 +53,14 @@ sub declared_names {
         $n{$2} = 1 if /^(const|oper|pred|macro|sort)\s+(\w+)/;
     }
     return %n;
+}
+
+# whether a family claims the bare names of its targets against the other families: every sort does,
+# except the extended nonnegative reals in a file that spells them by hand (`_EXTENDED`, `Extended`)
+sub claims {
+    my ($root, $aliases) = @_;
+    return 1 unless $root eq q(extended_nonnegative);
+    return scalar grep { suffixed($_->{name}, q(ExtendedNonnegativeReal)) } @$aliases;
 }
 
 my %root_cache;
@@ -71,7 +94,7 @@ sub resolve_sort {
     my $h = header_aliases($path);
     my $a = $h->{alias}{$name} or return;
     my $root = $h->{ns}{ $a->{ns} } or return;
-    return ($root, $a->{target}) if $SORT{$root};
+    return (subsort_root($root, $h->{nspath}{ $a->{ns} }), $a->{target}) if $SORT{$root};
     return resolve_sort($h->{nspath}{ $a->{ns} }, $a->{target}, $depth + 1);
 }
 
@@ -106,6 +129,7 @@ for my $file (@files) {
     close $fh;
     my $logical = defined $as ? $as : $file;
     (my $domain = $logical) =~ s{^std/([\w-]+)(?:/.*|\.b4m)$}{$1};
+    $DOMAIN = $domain;
     my %base = (%own, root_names($domain));
 
     my %family;                                  # root theory => [aliases]
@@ -114,17 +138,22 @@ for my $file (@files) {
         # the residue-class theories carry their own `Zn` suffix by hand
         next if $nspath{$a->{ns}} =~ m{^std/integer/mod-n};
         (my $root = $ns{$a->{ns}}) =~ s{/.*}{};
-        if ($SORT{$root} && $root ne $domain) { $a->{sort_root} = $root }
+        if ($SORT{$root} && $root ne $domain) { $a->{sort_root} = subsort_root($root, $nspath{$a->{ns}}) }
         elsif ($root eq $domain) {
             # an alias of a sub-theory of this domain: follow it to the sort it comes from
             my ($r, $t) = resolve_sort($nspath{$a->{ns}}, $a->{target}, 0);
-            if ($r && $r ne $domain) { $a->{sort_root} = $r; $a->{target} = $t }
+            if ($r && $r ne $domain) { $a->{sort_root} = $r; $a->{forward} = ($a->{name} eq $a->{target} && $a->{name} ne $t); $a->{target} = $t }
         }
         next unless $a->{sort_root};
+        # a root forwarding a family from a lower file keeps the lower file's spelling: it claims no name
+        next if $a->{forward} && $logical eq "std/$domain.b4m";
         push @{ $family{ $a->{sort_root} } }, $a;
     }
     for my $root (sort keys %family) {
-        my $sfx = $SORT{$root};
+        # the extended nonnegative reals are a family of their own, not lumped into Real: they claim
+        # the bare names of their targets against the other families, and are not judged here
+        my $sfx = $SORT{$root} // q();
+        my $judged = $root ne q(extended_nonnegative);
         my @names = @{ $family{$root} };
         # the constants `pi`, `e` and `i` are the style guide's exceptions and keep their names
         @names = grep { !($_->{kind} eq 'const' && $_->{name} =~ /^(?:pi|e|i)$/) } @names;
@@ -132,10 +161,11 @@ for my $file (@files) {
         # a bare alias of ANOTHER theory in this file also claims its name
         # another sort family claims the names it would take bare (its targets), not the names it
         # happens to carry now, so the verdict does not change once a family is suffixed
-        my %other_root = map { my $r = $_; map { ($_ => $r) } @{ $family{$r} } } grep { $_ ne $root } keys %family;
+        my %other_root = map { my $r = $_; map { ($_ => $r) } @{ $family{$r} } } grep { $_ ne $root && claims($_, $family{$_}) } keys %family;
         my %owned = (%base, map { ($other_root{$_} ? $_->{target} : $_->{name}) => 1 } grep { !$in_family{$_} } @alias);
         my ($collides) = grep { $owned{ $_->{target} } } @names;
-        if ($collides) {
+        if (!$judged) { }
+        elsif ($collides) {
             for my $a (grep { !suffixed($_->{name}, $sfx) && (!%only || $only{$_->{line}}) } @names) {
                 printf "%s:%d\tMUST-SUFFIX\t%s %s = %s.%s\t%s family collides on '%s'\t%s\t%s\n",
                     $logical, $a->{line}, $a->{kind}, $a->{name}, $a->{ns}, $a->{target}, $sfx, $collides->{target},
