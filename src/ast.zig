@@ -1082,6 +1082,10 @@ pub const Fact = struct {
     /// clause. Null for every other fact. `name` is then the mangled clause name
     /// `definition{f}{0}`, and `formula` the clause closed over the head's variables.
     defines: ?Defines = null,
+    /// A clause the engine wrote from a recursive definition (its grounded predicate): a transcription
+    /// of the recursive arm's call sites, which states nothing at the arguments those calls exclude,
+    /// so it owes none of their guards.
+    generated: bool = false,
 
     pub const Defines = struct {
         symbol: Token,

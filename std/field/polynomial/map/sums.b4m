@@ -1,0 +1,175 @@
+// std/field/polynomial/map/sums.b4m — SUMS OF ELEMENTS OF THE SOURCE FIELD A OVER A FINITE SET.
+//
+// `std/set/monoid.b4m` at the carrier A of `std/field/polynomial/map.b4m`, under addition. An
+// `AMap` is a family of elements of A: an `A` at each `Element`, read by `valueAtAMap`, and
+// `aMapFromSpec` realizes a map from a specification. The additive fold `listingSumAMap` and sum
+// `setSumAMap` are models of the finite-sum theory of `std/set/monoid.b4m`.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m" // the models key on its names
+theory monoid <<< "std/monoid.b4m" // the models key on its names
+theory commutative <<< "std/monoid/commutative.b4m" // the models key on its names
+theory map <<< "std/field/polynomial/map.b4m"
+theory ring <<< "std/ring.b4m" // the model keys on its names
+
+sort Nat = peano.Nat
+sort A = map.A
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort AMap
+
+const ZERO_A = map.ZERO_A
+const ONE_A = map.ONE_A
+const ZERO_NAT = peano.ZERO
+
+oper addA = map.addA
+oper mulA = map.mulA
+oper negA = map.negA
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+
+pred isFinite = set.isFinite
+pred isListing = set_monoid.isListing
+pred nonzeroA = map.nonzeroA
+
+fact addAIsAssociative = map.addAIsAssociative
+fact addAZeroLeft = map.addAZeroLeft
+fact addANegLeft = map.addANegLeft
+fact addAIsCommutative = map.addAIsCommutative
+fact mulAIsAssociative = map.mulAIsAssociative
+fact mulAOneLeft = map.mulAOneLeft
+fact mulAOneRight = map.mulAOneRight
+fact mulADistributesOverAddLeft = map.mulADistributesOverAddLeft
+fact mulADistributesOverAddRight = map.mulADistributesOverAddRight
+fact mulAIsCommutative = map.mulAIsCommutative
+fact inductionNat = peano.induction
+
+oper valueAtAMap(f: AMap, x: Element) => A
+
+// `listingSumAMap(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSumAMap(n: Nat, f: AMap, h: Fn) => A:
+  listingSumAMap(ZERO_NAT, f, h) = ZERO_A;
+  listingSumAMap(n, f, h) =
+      addA(listingSumAMap(peano.prev(n), f, h), valueAtAMap(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumAMapIsGrounded, listingSumAMapGrounded}
+
+macro hasSetSum(X, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, X) and listingSumAMap(length, f, listing) = sum_value
+
+// `setSumAMap(X, f)` is the sum of `f` over the finite set `X`.
+
+oper setSumAMap(X: Set, f: AMap) => A requires isFinite(X):
+  hasSetSum(X, f, setSumAMap(X, f)) when isFinite(X).
+  existence: anASumExistsWhereTheSetIsFinite,
+  uniqueness: anASetHasAtMostOneSum
+
+// A spec picking exactly one element of A at each element is realized by a map.
+// Two maps of elements of A that agree at every element are equal.
+axiom aMapExtensionality:
+  forall f, g: AMap; (forall x: Element; valueAtAMap(f, x) = valueAtAMap(g, x)) -> f = g
+
+axiom aMapFromSpec(spec(Element, A)):
+  (forall x: Element; exists value: A;
+     spec(x, value) and (forall value2: A; spec(x, value2) -> value = value2)) ->
+  (exists f: AMap; forall x: Element; spec(x, valueAtAMap(f, x)))
+
+// What this file proves:
+
+// The right identity of addition, read off the field laws of A.
+lemma addAZeroRight: forall a: A; addA(a, ZERO_A) = a
+proof
+  @conclusion |
+    forall a: A; addA(a, ZERO_A) = a
+    [using model(map.AIsACommutativeField) ring.addZeroRight]
+qed
+
+lemma listingSumAMapIsGrounded:
+  forall n: Nat; forall f: AMap; forall h: Fn; n != ZERO_NAT -> listingSumAMapGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumAMapGrounded(n) iff
+      (listingSumAMapGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingSumAMapGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumAMapGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumAMapGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: AMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumAMapGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumAMapGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: AMap; forall h: Fn; n != ZERO_NAT -> listingSumAMapGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: AMap; forall h: Fn; n != ZERO_NAT -> listingSumAMapGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model AMapHasListingSums {
+  monoid.Monoid: A
+  monoid.E: ZERO_A
+  monoid.op: addA
+  monoid.opIsAssociative <- addAIsAssociative
+  monoid.opIdentityLeft <- addAZeroLeft
+  monoid.opIdentityRight <- addAZeroRight
+  commutative.opIsCommutative <- addAIsCommutative
+  set_monoid.Family: AMap
+  set_monoid.valueAt: valueAtAMap
+  set_monoid.listingSum <- listingSumAMap
+  set_monoid.familyFromSpec <- aMapFromSpec
+}
+
+lemma anASumExistsWhereTheSetIsFinite:
+  forall X: Set; forall f: AMap;
+    isFinite(X) -> isFinite(X) -> exists sum_value: A; hasSetSum(X, f, sum_value)
+proof
+  @conclusion |
+    forall X: Set; forall f: AMap;
+      isFinite(X) -> isFinite(X) -> exists sum_value: A; hasSetSum(X, f, sum_value)
+    [using model(AMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma anASetHasAtMostOneSum:
+  forall X: Set; forall f: AMap; forall first_value: A; forall second_value: A;
+    hasSetSum(X, f, first_value) -> hasSetSum(X, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall X: Set; forall f: AMap; forall first_value: A; forall second_value: A;
+      hasSetSum(X, f, first_value) -> hasSetSum(X, f, second_value) -> first_value = second_value
+    [using model(AMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model AMapHasSetSums {
+  monoid.Monoid: A
+  monoid.E: ZERO_A
+  monoid.op: addA
+  monoid.opIsAssociative <- addAIsAssociative
+  monoid.opIdentityLeft <- addAZeroLeft
+  monoid.opIdentityRight <- addAZeroRight
+  commutative.opIsCommutative <- addAIsCommutative
+  set_monoid.Family: AMap
+  set_monoid.valueAt: valueAtAMap
+  set_monoid.listingSum <- listingSumAMap
+  set_monoid.setSum <- setSumAMap
+  set_monoid.familyFromSpec <- aMapFromSpec
+}

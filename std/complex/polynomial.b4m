@@ -30,9 +30,12 @@ theory ring <<< "std/ring.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory peano <<< "std/peano.b4m"
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory monoid_complex <<< "std/set/monoid/complex.b4m" // the model keys on its names
 
 sort Complex = complex.Complex
 sort Nat = peano.Nat
+sort ComplexMap = monoid_complex.ComplexMap
 
 oper monusNat = peano.monus
 
@@ -42,6 +45,12 @@ oper addComplex = complex.add
 oper negComplex = complex.neg
 
 const ZERO_NAT = peano.ZERO
+
+oper valueAtComplexMap = monoid_complex.valueAt
+oper listingSumComplexMap = monoid_complex.listingSum
+oper listingProductComplexMap = monoid_complex.listingProduct
+oper setSumComplexMap = monoid_complex.setSum
+oper setProductComplexMap = monoid_complex.setProduct
 
 // -- ℂ[x] ----------------------------------------------------------------------------------
 
@@ -155,44 +164,6 @@ pred isZeroOf(z: Complex, p: ComplexPoly) iff ((not (p = ZERO)) -> evaluate(p, z
 // reversal behind commutativity, the triple sums behind associativity). A model must map
 // every symbol a transferred proof names, so ℂ[x] declares them too. The index
 // arithmetic the triple sums need is `monus`, which is total.
-// The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
-// left, which the l-value rule requires of a recursive definition — every l-value argument
-// must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
-// `peano.prev` is guarded (`requires n != ZERO_COMPLEX`) and the arm's own `j != ZERO_NAT` discharges it.
-//
-// Mirror of `convolution`: there the second index descends and the first ascends, here the
-// first descends and the second ascends. Termination asks only about the DESCENDING index.
-
-oper tailConvolution(p: ComplexPoly, q: ComplexPoly, j: Nat, m: Nat) => Complex:
-  tailConvolution(p, q, ZERO_NAT, m) = complex.mul(coeff(p, ZERO_NAT), coeff(q, m));
-  tailConvolution(p, q, j, m) =
-      complex.add(complex.mul(coeff(p, j), coeff(q, m)),
-        tailConvolution(p, q, peano.prev(j), peano.succ(m)))
-    when j != ZERO_NAT.
-  termination(peano): _, {tailConvolutionIsGrounded, ctailConvolutionGrounded}
-
-// `n` IS THE LENGTH and the only descent; `j` and `k` are exponents that RIDE in the
-// payload. See the ring layer for the full reasoning.
-
-oper segmentOf(p: ComplexPoly, q: ComplexPoly, j: Nat, k: Nat, n: Nat) => Complex:
-  segmentOf(p, q, j, k, ZERO_NAT) = complex.mul(coeff(p, j), coeff(q, k));
-  segmentOf(p, q, j, k, n) =
-      complex.add(complex.mul(coeff(p, j), coeff(q, k)),
-        segmentOf(p, q, peano.prev(j), peano.succ(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {segmentOfIsGrounded, csegmentOfGrounded}
-
-// the mirror: the FIRST exponent rides up and the SECOND rides down, while `n` is the
-// LENGTH and the only descent. See the ring layer for the full reasoning.
-
-oper rsegmentOf(p: ComplexPoly, q: ComplexPoly, j: Nat, k: Nat, n: Nat) => Complex:
-  rsegmentOf(p, q, j, k, ZERO_NAT) = complex.mul(coeff(p, j), coeff(q, k));
-  rsegmentOf(p, q, j, k, n) =
-      complex.add(complex.mul(coeff(p, j), coeff(q, k)),
-        rsegmentOf(p, q, peano.succ(j), peano.prev(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {rsegmentOfIsGrounded, crsegmentOfGrounded}
-
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
 // Every index the arm reads is `peano.prev(n)`, the predecessor of the parameter `n`: the
@@ -416,15 +387,19 @@ model ComplexPolyIsAFieldPoly {
   field_power.powerAtNatural: power
   field_poly.evalUpTo <- evalUpTo
   field_poly.isZeroOf <- isZeroOf
-  field_poly.tailConvolution <- tailConvolution
-  field_poly.segment <- segmentOf
-  field_poly.rsegment <- rsegmentOf
   field_poly.cappedRun <- cappedRun
   field_poly.tripleTerm <- tripleTerm
   field_poly.tripleRow <- tripleRow
   field_poly.tripleDiag <- tripleDiag
   field_poly.tripleTri <- tripleTri
   field_poly.tripleRows <- tripleRows
+  monoid_ring.RingMap: ComplexMap
+  monoid_ring.valueAt: valueAtComplexMap
+  monoid_ring.listingSum <- listingSumComplexMap
+  monoid_ring.listingProduct <- listingProductComplexMap
+  monoid_ring.setSum <- setSumComplexMap
+  monoid_ring.setProduct <- setProductComplexMap
+  monoid_ring.ringMapFromSpec <- monoid_complex.complexMapFromSpec
 }
 
 // -- the transferred ring structure, named locally -----------------------------------------
@@ -500,9 +475,13 @@ model ComplexPolyIsARingPoly {
   ring_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
   ring_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
   ring_poly.convolution <- convolution
-  ring_poly.tailConvolution <- tailConvolution
-  ring_poly.segment <- segmentOf
-  ring_poly.rsegment <- rsegmentOf
+  monoid_ring.RingMap: ComplexMap
+  monoid_ring.valueAt: valueAtComplexMap
+  monoid_ring.listingSum <- listingSumComplexMap
+  monoid_ring.listingProduct <- listingProductComplexMap
+  monoid_ring.setSum <- setSumComplexMap
+  monoid_ring.setProduct <- setProductComplexMap
+  monoid_ring.ringMapFromSpec <- monoid_complex.complexMapFromSpec
   ring_poly.mul <- mul
 }
 
@@ -640,88 +619,6 @@ proof
 qed
 
 // `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma segmentOfIsGrounded:
-  forall q, r: ComplexPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      csegmentOfGrounded(n) iff (csegmentOfGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition csegmentOfGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => csegmentOfGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: ComplexPoly {
-      @generalize-r |
-        fix r: ComplexPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: ComplexPoly; forall j, k, n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: ComplexPoly; forall j, k, n: Nat; n != ZERO_NAT -> csegmentOfGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma rsegmentOfIsGrounded:
-  forall q, r: ComplexPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      crsegmentOfGrounded(n) iff (crsegmentOfGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition crsegmentOfGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => crsegmentOfGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: ComplexPoly {
-      @generalize-r |
-        fix r: ComplexPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: ComplexPoly; forall j, k, n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: ComplexPoly; forall j, k, n: Nat; n != ZERO_NAT -> crsegmentOfGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma cappedRunIsGrounded:
   forall q, r: ComplexPoly; forall gap, n: Nat; n != ZERO_NAT -> ccappedRunGrounded(n)
 proof
@@ -790,49 +687,6 @@ proof
     }
   @conclusion |
     forall p, q: ComplexPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionComplexPolyGrounded(m)
-    [by generalize generalize-p]
-qed
-
-// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
-lemma tailConvolutionIsGrounded:
-  forall p: ComplexPoly; forall q: ComplexPoly; forall j: Nat; forall m: Nat;
-    j != ZERO_NAT -> ctailConvolutionGrounded(j)
-proof
-  @the-generated-clause |
-    forall j: Nat;
-      ctailConvolutionGrounded(j) iff
-      (ctailConvolutionGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
-    [by definition ctailConvolutionGrounded]
-  @grounded |
-    forall j: Nat; j != ZERO_NAT -> ctailConvolutionGrounded(j)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => ctailConvolutionGrounded(index))) the-generated-clause]
-  @generalize-p |
-    fix p: ComplexPoly {
-      @generalize-q |
-        fix q: ComplexPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @grounded-at-j |
-                    j != ZERO_NAT -> ctailConvolutionGrounded(j)
-                    [using specialize grounded(j)]
-                }
-              @discharge-m |
-                forall m: Nat; j != ZERO_NAT -> ctailConvolutionGrounded(j)
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat; j != ZERO_NAT -> ctailConvolutionGrounded(j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: ComplexPoly; forall j, m: Nat; j != ZERO_NAT -> ctailConvolutionGrounded(j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: ComplexPoly; forall j, m: Nat; j != ZERO_NAT -> ctailConvolutionGrounded(j)
     [by generalize generalize-p]
 qed
 

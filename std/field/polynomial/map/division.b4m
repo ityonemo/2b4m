@@ -21,6 +21,8 @@ theory ring <<< "std/ring.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory peano <<< "std/peano.b4m"
+theory sums <<< "std/field/polynomial/map/sums.b4m" // the models key on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
 
 sort A = map.A
 sort APoly = map.APoly
@@ -81,44 +83,11 @@ fact degreeBPolyBoundsTheCoefficients = field_poly.degreeBoundsTheCoefficients
 // The degree of a polynomial of A[x], as in the polynomial theory.
 
 oper degreeAPoly(p: APoly) => Nat requires p != ZERO_A_POLY:
-  degreeAPoly(p) = degreeBPoly(mapPoly(p)).
+  degreeAPoly(p) = degreeBPoly(mapPoly(p)) when mapPoly(p) != ZERO_B_POLY.
 
 // The unit polynomial: one at index zero.
 
 const ONE_A_POLY: APoly = monomialAPoly(ONE_A, ZERO_NAT)
-
-// The mirror of the convolution: there the second index descends and the first ascends, here the
-// first descends and the second ascends. Termination asks only about the DESCENDING index.
-
-oper tailConvolutionAPoly(p: APoly, q: APoly, j: Nat, m: Nat) => A:
-  tailConvolutionAPoly(p, q, ZERO_NAT, m) = mulA(coeffAPoly(p, ZERO_NAT), coeffAPoly(q, m));
-  tailConvolutionAPoly(p, q, j, m) =
-      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, m)),
-        tailConvolutionAPoly(p, q, peano.prev(j), peano.succ(m)))
-    when j != ZERO_NAT.
-  termination(peano): _, {tailConvolutionAPolyIsGrounded, tailConvolutionAPolyGrounded}
-
-// `n` IS THE LENGTH and the only descent; `j` and `k` are exponents that RIDE in the
-// payload.
-
-oper segmentAPoly(p: APoly, q: APoly, j: Nat, k: Nat, n: Nat) => A:
-  segmentAPoly(p, q, j, k, ZERO_NAT) = mulA(coeffAPoly(p, j), coeffAPoly(q, k));
-  segmentAPoly(p, q, j, k, n) =
-      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, k)),
-        segmentAPoly(p, q, peano.prev(j), peano.succ(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {segmentAPolyIsGrounded, segmentAPolyGrounded}
-
-// the mirror: the FIRST exponent rides up and the SECOND rides down, while `n` is the
-// LENGTH and the only descent.
-
-oper rsegmentAPoly(p: APoly, q: APoly, j: Nat, k: Nat, n: Nat) => A:
-  rsegmentAPoly(p, q, j, k, ZERO_NAT) = mulA(coeffAPoly(p, j), coeffAPoly(q, k));
-  rsegmentAPoly(p, q, j, k, n) =
-      addA(mulA(coeffAPoly(p, j), coeffAPoly(q, k)),
-        rsegmentAPoly(p, q, peano.succ(j), peano.prev(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {rsegmentAPolyIsGrounded, rsegmentAPolyGrounded}
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
@@ -222,89 +191,6 @@ intheory aNonzeroPolynomialHasANonzeroImage
 intheory aPolynomialWithADegreeIsNonzero
 
 // `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma segmentAPolyIsGrounded:
-  forall q, r: APoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      segmentAPolyGrounded(n) iff (segmentAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition segmentAPolyGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => segmentAPolyGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: APoly {
-      @generalize-r |
-        fix r: APoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @conclusion-grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> segmentAPolyGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma rsegmentAPolyIsGrounded:
-  forall q, r: APoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      rsegmentAPolyGrounded(n) iff
-      (rsegmentAPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition rsegmentAPolyGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => rsegmentAPolyGrounded(index))) the-generated-clause]
-  @generalize-q |
-    fix q: APoly {
-      @generalize-r |
-        fix r: APoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @conclusion-grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: APoly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentAPolyGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma cappedRunAPolyIsGrounded:
   forall q, r: APoly; forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
 proof
@@ -338,49 +224,6 @@ proof
   @conclusion |
     forall q, r: APoly; forall total, n: Nat; n != ZERO_NAT -> cappedRunAPolyGrounded(n)
     [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
-lemma tailConvolutionAPolyIsGrounded:
-  forall p: APoly; forall q: APoly; forall j: Nat; forall m: Nat;
-    j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-proof
-  @the-generated-clause |
-    forall j: Nat;
-      tailConvolutionAPolyGrounded(j) iff
-      (tailConvolutionAPolyGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
-    [by definition tailConvolutionAPolyGrounded]
-  @grounded |
-    forall j: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => tailConvolutionAPolyGrounded(index))) the-generated-clause]
-  @generalize-p |
-    fix p: APoly {
-      @generalize-q |
-        fix q: APoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @conclusion-grounded-at-j |
-                    j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-                    [using specialize grounded(j)]
-                }
-              @discharge-m |
-                forall m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: APoly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: APoly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionAPolyGrounded(j)
-    [by generalize generalize-p]
 qed
 
 // `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
@@ -1108,6 +951,11 @@ model APolyIsARingPoly {
   ring.mulOneRight <- mulAOneRight
   commutative.mulIsCommutative <- mulAIsCommutative
   peano.Nat: Nat
+  monoid_ring.RingMap: sums.AMap
+  monoid_ring.valueAt: sums.valueAtAMap
+  monoid_ring.listingSum <- sums.listingSumAMap
+  monoid_ring.setSum <- sums.setSumAMap
+  monoid_ring.ringMapFromSpec <- sums.aMapFromSpec
   peano.ZERO: ZERO_NAT
   peano.succ: peano.succ
   peano.add: peano.add
@@ -1128,9 +976,6 @@ model APolyIsARingPoly {
   ring_poly.degreeIsALeadingIndex <- degreeAPolyIsALeadingIndex
   ring_poly.degreeBoundsTheCoefficients <- degreeAPolyBoundsTheCoefficients
   ring_poly.convolution <- convolutionAPoly
-  ring_poly.tailConvolution <- tailConvolutionAPoly
-  ring_poly.segment <- segmentAPoly
-  ring_poly.rsegment <- rsegmentAPoly
   ring_poly.cappedRun <- cappedRunAPoly
   ring_poly.tripleTerm <- tripleTermAPoly
   ring_poly.tripleRow <- tripleRowAPoly
@@ -1212,6 +1057,11 @@ model APolyIsAFieldPoly {
   ring.mulOneRight <- mulAOneRight
   ring.mulDistributesOverAddLeft <- mulADistributesOverAddLeft
   ring.mulDistributesOverAddRight <- mulADistributesOverAddRight
+  monoid_ring.RingMap: sums.AMap
+  monoid_ring.valueAt: sums.valueAtAMap
+  monoid_ring.listingSum <- sums.listingSumAMap
+  monoid_ring.setSum <- sums.setSumAMap
+  monoid_ring.ringMapFromSpec <- sums.aMapFromSpec
   commutative.mulIsCommutative <- mulAIsCommutative
   field.recipMulLeft <- recipAMulLeft
   field.oneNotZero <- oneNotZeroA
@@ -1231,9 +1081,6 @@ model APolyIsAFieldPoly {
   field_poly.degreeBoundsTheCoefficients <- degreeAPolyBoundsTheCoefficients
   field_poly.convolution <- convolutionAPoly
   field_poly.mul <- mulAPoly
-  field_poly.tailConvolution <- tailConvolutionAPoly
-  field_poly.segment <- segmentAPoly
-  field_poly.rsegment <- rsegmentAPoly
   field_poly.cappedRun <- cappedRunAPoly
   field_poly.tripleTerm <- tripleTermAPoly
   field_poly.tripleRow <- tripleRowAPoly

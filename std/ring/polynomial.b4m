@@ -42,6 +42,9 @@ theory homogeneous <<< "std/function/homogeneous.b4m"
 theory set_monoid <<< "std/set/monoid.b4m" // the models of the families key on its names
 theory monoid <<< "std/monoid.b4m" // the models of the families key on its names
 theory monoid_commutative <<< "std/monoid/commutative.b4m" // the models of the families key on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m"
+theory ring_segment <<< "std/set/monoid/ring/segment.b4m"
+theory partial <<< "std/set/monoid/ring/partial.b4m"
 
 // -- the coefficient ring R ---------------------------------------------------------------
 
@@ -274,6 +277,14 @@ oper setSum(A: Set, f: PolyFamily) => Poly requires isFinite(A):
   hasSetSum(A, f, setSum(A, f)) when isFinite(A).
   existence: aPolyFamilySumExistsWhereTheSetIsFinite,
   uniqueness: aPolyFamilySetHasAtMostOneSum
+
+// Families of ring elements over the segments, and their sums.
+
+sort RingMap = monoid_ring.RingMap
+
+oper valueAtRingMap = monoid_ring.valueAt
+oper setSumRingMap = monoid_ring.setSum
+oper segment = set.segment
 
 // What this file proves:
 
@@ -1338,1159 +1349,1092 @@ proof
     [by generalize generalize-p]
 qed
 
-// == THE REINDEXING LEMMA, and multiplicative commutativity ================================
+// == THE CONVOLUTION AS A SUM OVER A SEGMENT, and multiplicative commutativity ==============
 //
-// R[x]'s commutativity is the one ring axiom for R[x] that is not a coefficientwise lift:
-// the two products' coefficients are the SAME multiset of
-// ring products, but summed from opposite ends —
-//
-//     coeff(pq, i) = a_0 b_i + a_1 b_{i-1} + ... + a_i b_0
-//     coeff(qp, i) = b_0 a_i + b_1 a_{i-1} + ... + b_i a_0
-//
-// so relating them is a REINDEXING of the sum by j |-> i - j, not a rewrite of its terms.
-//
-// Induction on i does not work here: every term's b-index is i - j, so the whole index set
-// SHIFTS and the hypothesis at i says nothing about i + 1. Induction on k of
-// "conv(p,q,i,k) = conv(q,p,i,k)" does not work either, because that equation is FALSE for
-// k < i — the two partial sums genuinely differ until the range closes.
-//
-// Instead, with i FIXED and the induction on k: conv(q,p,i,k) equals the TOP k+1 terms
-// of conv(p,q,i,i). `tailConvolution(p, q, i, k)` names that top segment, recursing by
-// PREPENDING at its base, which is the growth direction conv itself cannot do. At k = i the
-// segment is the whole sum, and that is commutativity.
+// The i-th coefficient of a product is a finite sum over the segment `{0, …, i}` of the family
+// that reads a_t b_s at the numeral of t, for the s with t + s = i. Everything below is
+// subtraction-free: the index s is named by the relation `addNat(t, s) = i`, which determines
+// it. The sum of the same terms read from the other end is the same sum
+// (`theRingSumIsUnchangedByReadingTheFamilyFromTheOtherEnd`), and that, with the commutativity
+// of R, is the commutativity of R[x].
 
-// tailConvolution(p, q, i, k) = a_{i-k} b_k + ... + a_{i-1} b_1 + a_i b_0: the last k+1
-// terms of coeff(pq, i), grown at the BASE rather than the top.
-// REINDEXED alongside `convolution`: the FIRST exponent counts down, the second up, so
-//   tailConvolution(p, q, j, m) = a_j b_m + a_{j-1} b_{m+1} + ... (grown at the base)
-// Mirror image of `convolution`, and likewise free of `sub`.
-// Base at j = ZERO (the first exponent has run down); step peels the top term off a
-// positive first exponent. Mirror of `convolution`, which bases at m = ZERO.
-// The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
-// left, which the l-value rule requires of a recursive definition — every l-value argument
-// must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
-// `prev` is guarded (`requires n != ZERO_NAT`) and the arm's own `j != ZERO_NAT` discharges it.
-//
-// Mirror of `convolution`: there `m` descends and `j` ascends, here `j` descends and `m`
-// ascends. Termination asks only about the DESCENDING index; the ascending one rides along.
-
-oper tailConvolution(p: Poly, q: Poly, j: Nat, m: Nat) => Ring:
-  tailConvolution(p, q, ZERO_NAT, m) = mulRing(coeff(p, ZERO_NAT), coeff(q, m));
-  tailConvolution(p, q, j, m) =
-      addRing(mulRing(coeff(p, j), coeff(q, m)), tailConvolution(p, q, prevNat(j), succNat(m)))
-    when j != ZERO_NAT.
-  termination(peano): _, {tailConvolutionIsGrounded, tailConvolutionGrounded}
-
-// HALF ONE: the reversed product's partial sum IS that top segment. Each step pairs one
-// term of conv(q,p) with one term of the segment, so the whole proof is R's own
-// commutativity applied twice — once to the product, once to the sum.
-// The base case: a single term, and R's multiplication commutes.
-lemma theFactorSwapBase:
-  forall p, q: Poly; forall j: Nat;
-    convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
+// Two index pairs with the same total and numerals that agree carry the same product term.
+lemma aProductTermIsDeterminedByItsPosition:
+  forall p, q: Poly; forall first_index, second_index, other_first_index, other_second_index: Nat;
+    addNat(first_index, second_index) = addNat(other_first_index, other_second_index) ->
+    numeralNat(first_index) = numeralNat(other_first_index) ->
+    mulRing(coeff(p, first_index), coeff(q, second_index)) =
+      mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
 proof
   @generalize-p |
     fix p: Poly {
       @generalize-q |
         fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @the-reversed-term |
-                convolution(q, p, j, ZERO_NAT) = mulRing(coeff(q, j), coeff(p, ZERO_NAT))
-                [using specialize convolutionZero(q, p, j)]
-              @the-tail-term |
-                tailConvolution(p, q, ZERO_NAT, j) = mulRing(coeff(p, ZERO_NAT), coeff(q, j))
-                [using specialize tailConvolutionZero(p, q, j)]
-              @the-products-commute |
-                mulRing(coeff(q, j), coeff(p, ZERO_NAT)) = mulRing(coeff(p, ZERO_NAT), coeff(q, j))
-                [using specialize mulRingIsCommutative(coeff(q, j), coeff(p, ZERO_NAT))]
-              @conclusion-the-base-reverses |
-                convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
-                [using simplify the-reversed-term the-tail-term the-products-commute]
-            }
-          @discharge-j |
-            forall j: Nat; convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j: Nat;
-          convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j: Nat;
-      convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
-    [by generalize generalize-p]
-qed
-
-// The step. conv(q,p,j,succ(m)) peels its FIRST term (at exponents j, succ(m)) and recurses
-// at succ(j); tail(p,q,succ(m),j) peels its own first term (at succ(m), j) and recurses at m
-// with the complement raised. The two peeled terms are the same product commuted, and the
-// hypothesis matches the two tails — fired at succ(j), which is why it is quantified over the
-// base index.
-lemma theFactorSwapStep:
-  forall p, q: Poly; forall m: Nat;
-    (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-    (forall j: Nat; convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-m |
-            fix m: Nat {
-              @given-the-hypothesis |
-                assume forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j) {
-                  @the-hypothesis |
-                    forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)
-                    [by hypothesis given-the-hypothesis]
-                  @generalize-j |
-                    fix j: Nat {
-                      @the-reversed-step |
-                        convolution(q, p, j, succNat(m)) =
-                          addRing(mulRing(coeff(q, j), coeff(p, succNat(m))),
-                            convolution(q, p, succNat(j), m))
-                        [using specialize convolutionSucc(q, p, j, m)]
-                      @the-tail-step |
-                        tailConvolution(p, q, succNat(m), j) =
-                          addRing(mulRing(coeff(p, succNat(m)), coeff(q, j)),
-                            tailConvolution(p, q, m, succNat(j)))
-                        [using specialize tailConvolutionSucc(p, q, m, j)]
-                      @the-peeled-terms-commute |
-                        mulRing(coeff(q, j), coeff(p, succNat(m))) =
-                          mulRing(coeff(p, succNat(m)), coeff(q, j))
-                        [using specialize mulRingIsCommutative(coeff(q, j), coeff(p, succNat(m)))]
-                      @the-tails-agree |
-                        convolution(q, p, succNat(j), m) = tailConvolution(p, q, m, succNat(j))
-                        [by apply_at(succNat(j)) the-hypothesis]
-                      @conclusion-the-step-reverses |
-                        convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j)
-                        [using simplify the-reversed-step the-tail-step the-peeled-terms-commute
-                          the-tails-agree]
-                    }
-                  @all-base-indices |
-                    forall j: Nat;
-                      convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j)
-                    [by generalize generalize-j]
-                }
-              @the-hypothesis-gives-it |
-                (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-                (forall j: Nat;
-                   convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-                [by discharge given-the-hypothesis]
-            }
-          @discharge-m |
-            forall m: Nat;
-              (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-              (forall j: Nat;
-                 convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-            [by generalize generalize-m]
-        }
-      @discharge-q |
-        forall q: Poly; forall m: Nat;
-          (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-          (forall j: Nat; convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall m: Nat;
-      (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-      (forall j: Nat; convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-    [by generalize generalize-p]
-qed
-
-// Reading the convolution with its factors swapped is the tail convolution with its indices
-// swapped: both enumerate the same pairs of exponents, one walking up and the other down.
-// Under the reindex this is an index permutation rather than a subtraction identity.
-lemma reversedConvolutionIsTheTailSegment:
-  forall p, q: Poly; forall m, j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @base-case |
-            forall j: Nat; convolution(q, p, j, ZERO_NAT) = tailConvolution(p, q, ZERO_NAT, j)
-            [using specialize theFactorSwapBase(p, q)]
-          @induction-step-for-all-m |
-            forall m: Nat;
-              (forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)) ->
-              (forall j: Nat;
-                 convolution(q, p, j, succNat(m)) = tailConvolution(p, q, succNat(m), j))
-            [using specialize theFactorSwapStep(p, q)]
-          @all-complements |
-            forall m: Nat; forall j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)
-            [using instantiation peano.induction(
-              (fun k: Nat => forall j: Nat; convolution(q, p, j, k) = tailConvolution(p, q, k, j)))
-              base-case induction-step-for-all-m]
-        }
-      @discharge-q |
-        forall q: Poly; forall m, j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall m, j: Nat; convolution(q, p, j, m) = tailConvolution(p, q, m, j)
-    [by generalize generalize-p]
-qed
-
-// -- HALF TWO: the full tail segment IS the full convolution -------------------------------
-//
-// `tailConvolution(p,q,i,i)` and `convolution(p,q,i,i)` are the same terms in the same
-// ORDER, differing only in how the sum is bracketed — one grown at its base, one at its top.
-// They coincide only at k = i (for every k < i the two partial sums differ), so
-// this is not an induction on k either. The generalization that IS inductive carries a
-// SECOND bound: `segment(p, q, i, m, n)` sums the n+1 terms starting at index m.
-
-// segment(p, q, i, m, n) = a_m b_{i-m} + ... + a_{m+n} b_{i-m-n}, grown at the TOP.
-// REINDEXED: `segment(p, q, j, k, n)` is the n+1 terms starting at exponents (j, k) and
-// walking j up / k down:
-//   a_j b_k + a_{j+1} b_{k-1} + ... + a_{j+n} b_{k-n}
-// Based at (ZERO, i) it is the convolution; `sub` appears nowhere.
-// Grows at the TOP, walking the first exponent down and the second up — the same walk
-// `tailConvolution` makes, but capped at n+1 terms. That shape is what the sum-reversal proof
-// needs.
-//
-// `n` IS THE LENGTH, and the only descent. `j` and `k` RIDE: they are exponents that move
-// alongside it, in the payload, and termination does not depend on either. So the l-value
-// names bare parameters and the descent is readable on the RIGHT, as the l-value rule requires
-// of a recursive definition. The generated predicate mentions only `n` (the slot the arm's
-// guard names), which is why a guarded `prev(j)` in the payload costs nothing.
-
-oper segment(p: Poly, q: Poly, j: Nat, k: Nat, n: Nat) => Ring:
-  segment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k));
-  segment(p, q, j, k, n) =
-      addRing(mulRing(coeff(p, j), coeff(q, k)), segment(p, q, prevNat(j), succNat(k), prevNat(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {segmentIsGrounded, segmentGrounded}
-
-// -- THE BOTTOM-UP CAPPED RUN ---------------------------------------------------------------
-// `rsegment(p, q, j, k, n)` is the mirror of `segment`: n+1 terms starting at exponents
-// (j, k) and walking the FIRST exponent up while the second comes down:
-//
-//   rsegment(p, q, j, k, n) = a_j b_k + a_{j+1} b_{k-1} + ... + a_{j+n} b_{k-n}
-//
-// It is the convolution's own recursion with a LENGTH CAP, and `convolution(p, q, j, m)` is
-// the uncapped case `rsegment(p, q, j, m, m)`. The cap is what makes it a genuinely new
-// function: a run of n+1 terms whose exponent sums exceed n cannot be written as a
-// convolution, and the sum-reversal argument needs exactly that.
-//
-// The MIRROR of `segment`'s descent: here the FIRST exponent rides up and the SECOND rides
-// down, while `n` is again the LENGTH and the only descent. Same reasoning as there — the
-// riding exponents live in the payload, the generated predicate mentions only `n`, and `prev`
-// keeps `sub` out.
-
-oper rsegment(p: Poly, q: Poly, j: Nat, k: Nat, n: Nat) => Ring:
-  rsegment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k));
-  rsegment(p, q, j, k, n) =
-      addRing(mulRing(coeff(p, j), coeff(q, k)), rsegment(p, q, succNat(j), prevNat(k), prevNat(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {rsegmentIsGrounded, rsegmentGrounded}
-
-// A tail convolution IS a segment of its own full length: both peel the top term with the
-// first exponent decremented structurally and the second incremented. Same recursion, so the
-// induction is a term-by-term match on `j`.
-lemma aTailIsAFullSegment:
-  forall p, q: Poly; forall j, m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @base-case |
-            forall m: Nat; tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-            [using specialize theTailSegmentBase(p, q)]
-          @induction-step-for-all-j |
-            forall j: Nat;
-              (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-              (forall m: Nat;
-                 tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-            [using specialize theTailSegmentStep(p, q)]
-          @all-first-exponents |
-            forall j: Nat; forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)
-            [using instantiation peano.induction(
-              (fun k: Nat => forall m: Nat; tailConvolution(p, q, k, m) = segment(p, q, k, m, k)))
-              base-case induction-step-for-all-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)
-    [by generalize generalize-p]
-qed
-
-// The base: a single term on each side.
-lemma theTailSegmentBase:
-  forall p, q: Poly; forall m: Nat;
-    tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-m |
-            fix m: Nat {
-              @the-tail-term |
-                tailConvolution(p, q, ZERO_NAT, m) = mulRing(coeff(p, ZERO_NAT), coeff(q, m))
-                [using specialize tailConvolutionZero(p, q, m)]
-              @the-segment-term |
-                segment(p, q, ZERO_NAT, m, ZERO_NAT) = mulRing(coeff(p, ZERO_NAT), coeff(q, m))
-                [using specialize segmentZero(p, q, ZERO_NAT, m)]
-              @conclusion-they-agree |
-                tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-                [using simplify the-tail-term the-segment-term]
-            }
-          @discharge-m |
-            forall m: Nat; tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-            [by generalize generalize-m]
-        }
-      @discharge-q |
-        forall q: Poly; forall m: Nat;
-          tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall m: Nat;
-      tailConvolution(p, q, ZERO_NAT, m) = segment(p, q, ZERO_NAT, m, ZERO_NAT)
-    [by generalize generalize-p]
-qed
-
-// The step: both peel a_{succ j} b_m and recurse at (j, succ m). Term-by-term.
-lemma theTailSegmentStep:
-  forall p, q: Poly; forall j: Nat;
-    (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-    (forall m: Nat; tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @given-the-hypothesis |
-                assume forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j) {
-                  @the-hypothesis |
-                    forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)
-                    [by hypothesis given-the-hypothesis]
-                  @generalize-m |
-                    fix m: Nat {
-                      @the-tail-step |
-                        tailConvolution(p, q, succNat(j), m) =
-                          addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                            tailConvolution(p, q, j, succNat(m)))
-                        [using specialize tailConvolutionSucc(p, q, j, m)]
-                      @the-segment-step |
-                        segment(p, q, succNat(j), m, succNat(j)) =
-                          addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                            segment(p, q, j, succNat(m), j))
-                        [using specialize segmentSucc(p, q, j, m, j)]
-                      @the-tails-agree |
-                        tailConvolution(p, q, j, succNat(m)) = segment(p, q, j, succNat(m), j)
-                        [by apply_at(succNat(m)) the-hypothesis]
-                      @conclusion-the-step-agrees |
-                        tailConvolution(p, q, succNat(j), m) =
-                          segment(p, q, succNat(j), m, succNat(j))
-                        [using simplify the-tail-step the-tails-agree the-segment-step]
-                    }
-                  @all-complements |
-                    forall m: Nat;
-                      tailConvolution(p, q, succNat(j), m) =
-                        segment(p, q, succNat(j), m, succNat(j))
-                    [by generalize generalize-m]
-                }
-              @the-hypothesis-gives-it |
-                (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-                (forall m: Nat;
-                   tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-                [by discharge given-the-hypothesis]
-            }
-          @discharge-j |
-            forall j: Nat;
-              (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-              (forall m: Nat;
-                 tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j: Nat;
-          (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-          (forall m: Nat;
-             tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j: Nat;
-      (forall m: Nat; tailConvolution(p, q, j, m) = segment(p, q, j, m, j)) ->
-      (forall m: Nat;
-         tailConvolution(p, q, succNat(j), m) = segment(p, q, succNat(j), m, succNat(j)))
-    [by generalize generalize-p]
-qed
-
-// The base of `rsegmentPeelsAtTheTop`: a two-term run, read from either end.
-lemma theTopPeelBase:
-  forall p, q: Poly; forall j, k: Nat;
-    rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-      addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-        mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @the-complement-raises |
-                    addNat(k, succNat(ZERO_NAT)) = succNat(addNat(k, ZERO_NAT))
-                    [using specialize peano.addSuccRight(k, ZERO_NAT)]
-                  @the-complement-collapses |
-                    addNat(k, ZERO_NAT) = k
-                    [using specialize peano.addZeroRight(k)]
-                  @the-complement-is-a-successor |
-                    addNat(k, succNat(ZERO_NAT)) = succNat(k)
-                    [using simplify the-complement-raises the-complement-collapses]
-                  @the-run-peels-at-the-bottom |
-                    rsegment(p, q, j, succNat(k), succNat(ZERO_NAT)) =
-                      addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                        rsegment(p, q, succNat(j), k, ZERO_NAT))
-                    [using specialize rsegmentSucc(p, q, j, k, ZERO_NAT)]
-                  @the-inner-term |
-                    rsegment(p, q, succNat(j), k, ZERO_NAT) =
-                      mulRing(coeff(p, succNat(j)), coeff(q, k))
-                    [using specialize rsegmentZero(p, q, succNat(j), k)]
-                  @the-single-term |
-                    rsegment(p, q, j, succNat(k), ZERO_NAT) =
-                      mulRing(coeff(p, j), coeff(q, succNat(k)))
-                    [using specialize rsegmentZero(p, q, j, succNat(k))]
-                  @the-top-index-raises |
-                    addNat(j, succNat(ZERO_NAT)) = succNat(addNat(j, ZERO_NAT))
-                    [using specialize peano.addSuccRight(j, ZERO_NAT)]
-                  @the-top-index-collapses |
-                    addNat(j, ZERO_NAT) = j
-                    [using specialize peano.addZeroRight(j)]
-                  @the-top-index |
-                    addNat(j, succNat(ZERO_NAT)) = succNat(j)
-                    [using simplify the-top-index-raises the-top-index-collapses]
-                  @the-peeled-pair |
-                    rsegment(p, q, j, succNat(k), succNat(ZERO_NAT)) =
-                      addRing(rsegment(p, q, j, succNat(k), ZERO_NAT),
-                        mulRing(coeff(p, succNat(j)), coeff(q, k)))
-                    [using simplify the-run-peels-at-the-bottom the-inner-term the-single-term]
-                  @conclusion-the-base-peels |
-                    rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-                      addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-                        mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-                    [using simplify the-complement-is-a-successor the-top-index the-peeled-pair]
-                }
-              @discharge-k |
-                forall k: Nat;
-                  rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-                    addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-                      mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k: Nat;
-              rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-                addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-                  mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, k: Nat;
-          rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-            addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-              mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, k: Nat;
-      rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-        addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-          mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-    [by generalize generalize-p]
-qed
-
-// The step of `rsegmentPeelsAtTheTop`: peel the bottom term off both sides, then the
-// hypothesis matches the two shortened runs — fired at `succ(j)`, so it is quantified over
-// the base index.
-lemma theTopPeelStep:
-  forall p, q: Poly; forall n: Nat;
-    (forall j, k: Nat;
-       rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-         addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-           mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-    (forall j, k: Nat;
-       rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-         addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-           mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-n |
-            fix n: Nat {
-              @given-the-hypothesis |
-                assume forall j, k: Nat;
-                    rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                      addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                        mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k))) {
-                  @the-hypothesis |
-                    forall j, k: Nat;
-                      rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                        addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                          mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))
-                    [by hypothesis given-the-hypothesis]
-                  @generalize-j |
-                    fix j: Nat {
-                      @generalize-k |
-                        fix k: Nat {
-                          @the-complement-raises |
-                            addNat(k, succNat(succNat(n))) = succNat(addNat(k, succNat(n)))
-                            [using specialize peano.addSuccRight(k, succNat(n))]
-                          // both sides peel their bottom term a_j b_{complement}
-                          @the-long-run-peels |
-                            rsegment(p, q, j, succNat(addNat(k, succNat(n))), succNat(succNat(n))) =
-                              addRing(
-                                mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                rsegment(p, q, succNat(j), addNat(k, succNat(n)), succNat(n)))
-                            [using specialize rsegmentSucc(p, q, j, addNat(k, succNat(n)),
-                              succNat(n))]
-                          @the-short-run-peels |
-                            rsegment(p, q, j, succNat(addNat(k, succNat(n))), succNat(n)) =
-                              addRing(
-                                mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                rsegment(p, q, succNat(j), addNat(k, succNat(n)), n))
-                            [using specialize rsegmentSucc(p, q, j, addNat(k, succNat(n)), n)]
-                          // the hypothesis at succ(j) relates the two shortened runs
-                          @the-tails-relate |
-                            rsegment(p, q, succNat(j), addNat(k, succNat(n)), succNat(n)) =
-                              addRing(rsegment(p, q, succNat(j), addNat(k, succNat(n)), n),
-                                mulRing(coeff(p, addNat(succNat(j), succNat(n))), coeff(q, k)))
-                            [by apply_at(succNat(j), k) the-hypothesis]
-                          @the-top-index-on-the-left |
-                            addNat(succNat(j), succNat(n)) = succNat(addNat(j, succNat(n)))
-                            [using specialize peano.addSuccLeft(j, succNat(n))]
-                          @the-top-index-on-the-right |
-                            addNat(j, succNat(succNat(n))) = succNat(addNat(j, succNat(n)))
-                            [using specialize peano.addSuccRight(j, succNat(n))]
-                          @the-top-indices-agree |
-                            addNat(succNat(j), succNat(n)) = addNat(j, succNat(succNat(n)))
-                            [using chain the-top-index-on-the-left
-                              the-top-index-on-the-right-flipped]
-                          @the-top-index-on-the-right-flipped |
-                            succNat(addNat(j, succNat(n))) = addNat(j, succNat(succNat(n)))
-                            [by symmetry the-top-index-on-the-right]
-                          // assemble: peel, substitute the tail, regroup
-                          @the-long-run-expanded |
-                            rsegment(p, q, j, succNat(addNat(k, succNat(n))), succNat(succNat(n))) =
-                              addRing(
-                                mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                addRing(rsegment(p, q, succNat(j), addNat(k, succNat(n)), n),
-                                  mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-                            [using simplify the-long-run-peels the-tails-relate
-                              the-top-indices-agree]
-                          @the-regrouping |
-                            addRing(mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                              addRing(rsegment(p, q, succNat(j), addNat(k, succNat(n)), n),
-                                mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))) =
-                              addRing(
-                                addRing(
-                                  mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                  rsegment(p, q, succNat(j), addNat(k, succNat(n)), n)),
-                                mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))
-                            [by symmetry the-association]
-                          @the-association |
-                            addRing(
-                              addRing(
-                                mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                rsegment(p, q, succNat(j), addNat(k, succNat(n)), n)),
-                              mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))) =
-                              addRing(
-                                mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                                addRing(rsegment(p, q, succNat(j), addNat(k, succNat(n)), n),
-                                  mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-                            [using specialize addRingIsAssociative(
-                              mulRing(coeff(p, j), coeff(q, succNat(addNat(k, succNat(n))))),
-                              rsegment(p, q, succNat(j), addNat(k, succNat(n)), n),
-                              mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))]
-                          @the-long-run-regrouped |
-                            rsegment(p, q, j, succNat(addNat(k, succNat(n))), succNat(succNat(n))) =
-                              addRing(rsegment(p, q, j, succNat(addNat(k, succNat(n))), succNat(n)),
-                                mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))
-                            [using simplify the-long-run-expanded the-regrouping
-                              the-short-run-peels]
-                          @conclusion-the-step-peels |
-                            rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                              addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                                mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))
-                            [using simplify the-complement-raises the-long-run-regrouped]
+          @generalize-first-index |
+            fix first_index: Nat {
+              @generalize-second-index |
+                fix second_index: Nat {
+                  @generalize-other-first-index |
+                    fix other_first_index: Nat {
+                      @generalize-other-second-index |
+                        fix other_second_index: Nat {
+                          @given-the-totals-agree |
+                            assume addNat(first_index, second_index) =
+                                addNat(other_first_index, other_second_index) {
+                              @the-totals-agree |
+                                addNat(first_index, second_index) =
+                                  addNat(other_first_index, other_second_index)
+                                [by hypothesis given-the-totals-agree]
+                              @given-the-numerals-agree |
+                                assume numeralNat(first_index) = numeralNat(other_first_index) {
+                                  @the-numerals-agree |
+                                    numeralNat(first_index) = numeralNat(other_first_index)
+                                    [by hypothesis given-the-numerals-agree]
+                                  @the-positions-agree |
+                                    first_index = other_first_index
+                                    [using specialize set.numeralInjective(first_index,
+                                      other_first_index) the-numerals-agree]
+                                  @the-totals-agree-at-first-index |
+                                    addNat(first_index, second_index) =
+                                      addNat(first_index, other_second_index)
+                                    [by rewrite the-positions-agree the-totals-agree]
+                                  @the-complements-agree |
+                                    second_index = other_second_index
+                                    [using specialize peano.addCancelLeft(first_index, second_index,
+                                      other_second_index) the-totals-agree-at-first-index]
+                                  @conclusion-the-terms-agree |
+                                    mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                                      mulRing(coeff(p, other_first_index),
+                                        coeff(q, other_second_index))
+                                    [using simplify the-positions-agree the-complements-agree]
+                                }
+                              @numerals-agree-implies-the-terms-agree |
+                                numeralNat(first_index) = numeralNat(other_first_index) ->
+                                mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                                  mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+                                [by discharge given-the-numerals-agree]
+                            }
+                          @totals-agree-implies-the-terms-agree |
+                            addNat(first_index, second_index) =
+                              addNat(other_first_index, other_second_index) ->
+                            numeralNat(first_index) = numeralNat(other_first_index) ->
+                            mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                              mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+                            [by discharge given-the-totals-agree]
                         }
-                      @discharge-k |
-                        forall k: Nat;
-                          rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                            addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                              mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))
-                        [by generalize generalize-k]
+                      @discharge-other-second-index |
+                        forall other_second_index: Nat;
+                          addNat(first_index, second_index) =
+                            addNat(other_first_index, other_second_index) ->
+                          numeralNat(first_index) = numeralNat(other_first_index) ->
+                          mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                            mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+                        [by generalize generalize-other-second-index]
                     }
-                  @all-indices |
-                    forall j, k: Nat;
-                      rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                        addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                          mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k)))
-                    [by generalize generalize-j]
+                  @discharge-other-first-index |
+                    forall other_first_index, other_second_index: Nat;
+                      addNat(first_index, second_index) =
+                        addNat(other_first_index, other_second_index) ->
+                      numeralNat(first_index) = numeralNat(other_first_index) ->
+                      mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                        mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+                    [by generalize generalize-other-first-index]
                 }
-              @the-hypothesis-gives-it |
-                (forall j, k: Nat;
-                   rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                     addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                       mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-                (forall j, k: Nat;
-                   rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                     addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                       mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-                [by discharge given-the-hypothesis]
+              @discharge-second-index |
+                forall second_index, other_first_index, other_second_index: Nat;
+                  addNat(first_index, second_index) =
+                    addNat(other_first_index, other_second_index) ->
+                  numeralNat(first_index) = numeralNat(other_first_index) ->
+                  mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                    mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+                [by generalize generalize-second-index]
             }
-          @discharge-n |
-            forall n: Nat;
-              (forall j, k: Nat;
-                 rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                   addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                     mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-              (forall j, k: Nat;
-                 rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                   addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                     mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-            [by generalize generalize-n]
+          @discharge-first-index |
+            forall first_index, second_index, other_first_index, other_second_index: Nat;
+              addNat(first_index, second_index) = addNat(other_first_index, other_second_index) ->
+              numeralNat(first_index) = numeralNat(other_first_index) ->
+              mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
+            [by generalize generalize-first-index]
         }
       @discharge-q |
-        forall q: Poly; forall n: Nat;
-          (forall j, k: Nat;
-             rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-               addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                 mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-          (forall j, k: Nat;
-             rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-               addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                 mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
+        forall q: Poly;
+        forall first_index, second_index, other_first_index, other_second_index: Nat;
+          addNat(first_index, second_index) = addNat(other_first_index, other_second_index) ->
+          numeralNat(first_index) = numeralNat(other_first_index) ->
+          mulRing(coeff(p, first_index), coeff(q, second_index)) =
+            mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p, q: Poly; forall n: Nat;
-      (forall j, k: Nat;
-         rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-           addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-             mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-      (forall j, k: Nat;
-         rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-           addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-             mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
+    forall p, q: Poly; forall first_index, second_index, other_first_index, other_second_index: Nat;
+      addNat(first_index, second_index) = addNat(other_first_index, other_second_index) ->
+      numeralNat(first_index) = numeralNat(other_first_index) ->
+      mulRing(coeff(p, first_index), coeff(q, second_index)) =
+        mulRing(coeff(p, other_first_index), coeff(q, other_second_index))
     [by generalize generalize-p]
 qed
 
-// `rsegment` can also be peeled at its TOP — the far end of the run. The axiom peels the
-// bottom, so this is the snoc direction, and it is what makes the sum reversal a term-by-term
-// induction instead of an n-way reassociation.
-//
-// Stated with the complement SPLIT as `addNat(k, succ(n))` so the top term's second exponent is
-// `k` rather than a computed difference.
-lemma rsegmentPeelsAtTheTop:
-  forall p, q: Poly; forall n, j, k: Nat;
-    rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-      addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-        mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))
+// A product term family on the positions summing to a total exists: its value at the numeral of
+// t is the product of the t-th coefficient of p and the s-th of q, for the s completing t to the
+// total.
+lemma aProductFamilyExists:
+  forall p, q: Poly; forall total: Nat; exists family: RingMap;
+  forall first_index, second_index: Nat;
+    addNat(first_index, second_index) = total ->
+    valueAtRingMap(family, numeralNat(first_index)) =
+      mulRing(coeff(p, first_index), coeff(q, second_index))
 proof
   @generalize-p |
     fix p: Poly {
       @generalize-q |
         fix q: Poly {
-          @base-case |
-            forall j, k: Nat;
-              rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), succNat(ZERO_NAT)) =
-                addRing(rsegment(p, q, j, addNat(k, succNat(ZERO_NAT)), ZERO_NAT),
-                  mulRing(coeff(p, addNat(j, succNat(ZERO_NAT))), coeff(q, k)))
-            [using specialize theTopPeelBase(p, q)]
-          @induction-step-for-all-n |
-            forall n: Nat;
-              (forall j, k: Nat;
-                 rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                   addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                     mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))) ->
-              (forall j, k: Nat;
-                 rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(succNat(n))) =
-                   addRing(rsegment(p, q, j, addNat(k, succNat(succNat(n))), succNat(n)),
-                     mulRing(coeff(p, addNat(j, succNat(succNat(n)))), coeff(q, k))))
-            [using specialize theTopPeelStep(p, q)]
-          @all-lengths |
-            forall n: Nat; forall j, k: Nat;
-              rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-                addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-                  mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))
-            [using instantiation peano.induction(
-              (fun index: Nat => forall j, k: Nat;
-                 rsegment(p, q, j, addNat(k, succNat(index)), succNat(index)) =
-                   addRing(rsegment(p, q, j, addNat(k, succNat(index)), index),
-                     mulRing(coeff(p, addNat(j, succNat(index))), coeff(q, k))))) base-case
-              induction-step-for-all-n]
+          @generalize-total |
+            fix total: Nat {
+              @generalize-a |
+                fix a: Element {
+                  @given-a-is-a-position |
+                    assume exists first_index: Nat; exists second_index: Nat;
+                        a = numeralNat(first_index) and addNat(first_index, second_index) = total {
+                      @a-position-exists |
+                        exists first_index: Nat; exists second_index: Nat;
+                          a = numeralNat(first_index) and addNat(first_index, second_index) = total
+                        [by hypothesis given-a-is-a-position]
+                      @with-position-known-position |
+                        unpack known_position: Nat from a-position-exists {
+                          @a-complement-exists |
+                            exists second_index: Nat;
+                              a = numeralNat(known_position) and
+                              addNat(known_position, second_index) = total
+                            [by hypothesis with-position-known-position]
+                          @with-complement-known-complement |
+                            unpack known_complement: Nat from a-complement-exists {
+                              @the-position-facts |
+                                a = numeralNat(known_position) and
+                                addNat(known_position, known_complement) = total
+                                [by hypothesis with-complement-known-complement]
+                              @the-term-is-itself |
+                                mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement))
+                                [by reflexivity]
+                              @the-prescription-at-second-index |
+                                (a = numeralNat(known_position) and
+                                 addNat(known_position, known_complement) = total) and
+                                mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement))
+                                [by both the-position-facts the-term-is-itself]
+                              @the-prescription-at-first-index |
+                                exists complement: Nat;
+                                  (a = numeralNat(known_position) and
+                                   addNat(known_position, complement) = total) and
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                    mulRing(coeff(p, known_position), coeff(q, complement))
+                                [by witness(known_complement) the-prescription-at-second-index]
+                              @the-term-is-prescribed |
+                                exists position: Nat; exists complement: Nat;
+                                  (a = numeralNat(position) and
+                                   addNat(position, complement) = total) and
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                    mulRing(coeff(p, position), coeff(q, complement))
+                                [by witness(known_position) the-prescription-at-first-index]
+                              @generalize-other-value |
+                                fix other_value: Ring {
+                                  @given-other-value-is-prescribed |
+                                    assume exists other_first_index: Nat;
+                                      exists other_second_index: Nat;
+                                        (a = numeralNat(other_first_index) and
+                                         addNat(other_first_index, other_second_index) = total) and
+                                        other_value =
+                                          mulRing(coeff(p, other_first_index),
+                                            coeff(q, other_second_index)) {
+                                      @other-prescription-exists |
+                                        exists other_first_index: Nat;
+                                        exists other_second_index: Nat;
+                                          (a = numeralNat(other_first_index) and
+                                           addNat(other_first_index, other_second_index) = total) and
+                                          other_value =
+                                            mulRing(coeff(p, other_first_index),
+                                              coeff(q, other_second_index))
+                                        [by hypothesis given-other-value-is-prescribed]
+                                      @with-second-position-second-position |
+                                        unpack second_position: Nat from other-prescription-exists {
+                                          @other-second-position-exists |
+                                            exists other_second_index: Nat;
+                                              (a = numeralNat(second_position) and
+                                               addNat(second_position, other_second_index) = total) and
+                                              other_value =
+                                                mulRing(coeff(p, second_position),
+                                                  coeff(q, other_second_index))
+                                            [by hypothesis with-second-position-second-position]
+                                          @with-second-complement-second-complement |
+                                            unpack second_complement: Nat from other-second-position-exists {
+                                              @the-other-facts |
+                                                (a = numeralNat(second_position) and
+                                                 addNat(second_position, second_complement) = total) and
+                                                other_value =
+                                                  mulRing(coeff(p, second_position),
+                                                    coeff(q, second_complement))
+                                                [by hypothesis with-second-complement-second-complement]
+                                              @the-other-position-facts |
+                                                a = numeralNat(second_position) and
+                                                addNat(second_position, second_complement) = total
+                                                [by and_lhs the-other-facts]
+                                              @the-other-value-is-its-term |
+                                                other_value =
+                                                  mulRing(coeff(p, second_position),
+                                                    coeff(q, second_complement))
+                                                [by and_rhs the-other-facts]
+                                              @a-is-the-other-numeral |
+                                                a = numeralNat(second_position)
+                                                [by and_lhs the-other-position-facts]
+                                              @the-other-total |
+                                                addNat(second_position, second_complement) = total
+                                                [by and_rhs the-other-position-facts]
+                                              @a-is-the-numeral |
+                                                a = numeralNat(known_position)
+                                                [by and_lhs the-position-facts]
+                                              @the-total |
+                                                addNat(known_position, known_complement) = total
+                                                [by and_rhs the-position-facts]
+                                              @the-numerals-agree |
+                                                numeralNat(known_position) = numeralNat(second_position)
+                                                [by rewrite a-is-the-numeral a-is-the-other-numeral]
+                                              @the-totals-agree |
+                                                addNat(known_position, known_complement) =
+                                                  addNat(second_position, second_complement)
+                                                [using simplify the-total the-other-total]
+                                              @the-terms-agree |
+                                                mulRing(coeff(p, known_position),
+                                                  coeff(q, known_complement)) =
+                                                  mulRing(coeff(p, second_position),
+                                                    coeff(q, second_complement))
+                                                [using specialize aProductTermIsDeterminedByItsPosition(p,
+                                                  q, known_position, known_complement, second_position,
+                                                  second_complement) the-totals-agree the-numerals-agree]
+                                              @conclusion-the-terms-are-the-other-value |
+                                                mulRing(coeff(p, known_position),
+                                                  coeff(q, known_complement)) =
+                                                  other_value
+                                                [using simplify the-terms-agree the-other-value-is-its-term]
+                                            }
+                                          @conclusion-the-terms-are-the-other-value-from-second-index |
+                                            mulRing(coeff(p, known_position),
+                                              coeff(q, known_complement)) =
+                                              other_value
+                                            [by unpacked with-second-complement-second-complement]
+                                        }
+                                      @conclusion-the-terms-are-the-other-value-from-first-index |
+                                        mulRing(coeff(p, known_position),
+                                          coeff(q, known_complement)) =
+                                          other_value
+                                        [by unpacked with-second-position-second-position]
+                                    }
+                                  @prescribed-implies-the-term-is-the-value |
+                                    (exists other_first_index: Nat; exists other_second_index: Nat;
+                                       (a = numeralNat(other_first_index) and
+                                        addNat(other_first_index, other_second_index) = total) and
+                                       other_value =
+                                         mulRing(coeff(p, other_first_index),
+                                           coeff(q, other_second_index))) ->
+                                    mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                      other_value
+                                    [by discharge given-other-value-is-prescribed]
+                                }
+                              @discharge-other-value |
+                                forall other_value: Ring;
+                                  (exists other_first_index: Nat; exists other_second_index: Nat;
+                                     (a = numeralNat(other_first_index) and
+                                      addNat(other_first_index, other_second_index) = total) and
+                                     other_value =
+                                       mulRing(coeff(p, other_first_index),
+                                         coeff(q, other_second_index))) ->
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                    other_value
+                                [by generalize generalize-other-value]
+                              @the-prescription-is-unique |
+                                (exists position: Nat; exists complement: Nat;
+                                   (a = numeralNat(position) and
+                                    addNat(position, complement) = total) and
+                                   mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                     mulRing(coeff(p, position), coeff(q, complement))) and
+                                (forall other_value: Ring;
+                                   (exists other_first_index: Nat; exists other_second_index: Nat;
+                                      (a = numeralNat(other_first_index) and
+                                       addNat(other_first_index, other_second_index) = total) and
+                                      other_value =
+                                        mulRing(coeff(p, other_first_index),
+                                          coeff(q, other_second_index))) ->
+                                   mulRing(coeff(p, known_position), coeff(q, known_complement)) =
+                                     other_value)
+                                [by both the-term-is-prescribed discharge-other-value]
+                              @conclusion-a-value-is-prescribed |
+                                exists value: Ring;
+                                  (exists position: Nat; exists complement: Nat;
+                                     (a = numeralNat(position) and
+                                      addNat(position, complement) = total) and
+                                     value = mulRing(coeff(p, position), coeff(q, complement))) and
+                                  (forall other_value: Ring;
+                                     (exists other_first_index: Nat; exists other_second_index: Nat;
+                                        (a = numeralNat(other_first_index) and
+                                         addNat(other_first_index, other_second_index) = total) and
+                                        other_value =
+                                          mulRing(coeff(p, other_first_index),
+                                            coeff(q, other_second_index))) ->
+                                     value = other_value)
+                                [by witness(
+                                  mulRing(coeff(p, known_position), coeff(q, known_complement)))
+                                  the-prescription-is-unique]
+                            }
+                          @conclusion-a-value-is-prescribed-from-second-index |
+                            exists value: Ring;
+                              (exists position: Nat; exists complement: Nat;
+                                 (a = numeralNat(position) and
+                                  addNat(position, complement) = total) and
+                                 value = mulRing(coeff(p, position), coeff(q, complement))) and
+                              (forall other_value: Ring;
+                                 (exists other_first_index: Nat; exists other_second_index: Nat;
+                                    (a = numeralNat(other_first_index) and
+                                     addNat(other_first_index, other_second_index) = total) and
+                                    other_value =
+                                      mulRing(coeff(p, other_first_index),
+                                        coeff(q, other_second_index))) ->
+                                 value = other_value)
+                            [by unpacked with-complement-known-complement]
+                        }
+                      @conclusion-a-value-is-prescribed-from-first-index |
+                        exists value: Ring;
+                          (exists position: Nat; exists complement: Nat;
+                             (a = numeralNat(position) and addNat(position, complement) = total) and
+                             value = mulRing(coeff(p, position), coeff(q, complement))) and
+                          (forall other_value: Ring;
+                             (exists other_first_index: Nat; exists other_second_index: Nat;
+                                (a = numeralNat(other_first_index) and
+                                 addNat(other_first_index, other_second_index) = total) and
+                                other_value =
+                                  mulRing(coeff(p, other_first_index),
+                                    coeff(q, other_second_index))) ->
+                             value = other_value)
+                        [by unpacked with-position-known-position]
+                    }
+                  @a-is-a-position-implies-a-value-is-prescribed |
+                    (exists first_index: Nat; exists second_index: Nat;
+                       a = numeralNat(first_index) and addNat(first_index, second_index) = total) ->
+                    exists value: Ring;
+                      (exists position: Nat; exists complement: Nat;
+                         (a = numeralNat(position) and addNat(position, complement) = total) and
+                         value = mulRing(coeff(p, position), coeff(q, complement))) and
+                      (forall other_value: Ring;
+                         (exists other_first_index: Nat; exists other_second_index: Nat;
+                            (a = numeralNat(other_first_index) and
+                             addNat(other_first_index, other_second_index) = total) and
+                            other_value =
+                              mulRing(coeff(p, other_first_index), coeff(q, other_second_index))) ->
+                         value = other_value)
+                    [by discharge given-a-is-a-position]
+                }
+              @discharge-a |
+                forall a: Element;
+                  (exists first_index: Nat; exists second_index: Nat;
+                     a = numeralNat(first_index) and addNat(first_index, second_index) = total) ->
+                  exists value: Ring;
+                    (exists position: Nat; exists complement: Nat;
+                       (a = numeralNat(position) and addNat(position, complement) = total) and
+                       value = mulRing(coeff(p, position), coeff(q, complement))) and
+                    (forall other_value: Ring;
+                       (exists other_first_index: Nat; exists other_second_index: Nat;
+                          (a = numeralNat(other_first_index) and
+                           addNat(other_first_index, other_second_index) = total) and
+                          other_value =
+                            mulRing(coeff(p, other_first_index), coeff(q, other_second_index))) ->
+                       value = other_value)
+                [by generalize generalize-a]
+              @the-chosen-family-exists |
+                exists family: RingMap; forall a: Element;
+                  (exists first_index: Nat; exists second_index: Nat;
+                     a = numeralNat(first_index) and addNat(first_index, second_index) = total) ->
+                  (exists position: Nat; exists complement: Nat;
+                     (a = numeralNat(position) and addNat(position, complement) = total) and
+                     valueAtRingMap(family, a) = mulRing(coeff(p, position), coeff(q, complement)))
+                [using instantiation partial.aRingMapOnADomainExists(
+                  (fun a: Element => exists first_index: Nat; exists second_index: Nat;
+                     a = numeralNat(first_index) and addNat(first_index, second_index) = total),
+                  (fun a: Element, value: Ring => exists position: Nat; exists complement: Nat;
+                     (a = numeralNat(position) and addNat(position, complement) = total) and
+                     value = mulRing(coeff(p, position), coeff(q, complement)))) discharge-a]
+              @with-chosen-family-chosen-family |
+                unpack chosen_family: RingMap from the-chosen-family-exists {
+                  @the-family-reads-the-prescription |
+                    forall a: Element;
+                      (exists first_index: Nat; exists second_index: Nat;
+                         a = numeralNat(first_index) and
+                         addNat(first_index, second_index) = total) ->
+                      (exists position: Nat; exists complement: Nat;
+                         (a = numeralNat(position) and addNat(position, complement) = total) and
+                         valueAtRingMap(chosen_family, a) =
+                           mulRing(coeff(p, position), coeff(q, complement)))
+                    [by hypothesis with-chosen-family-chosen-family]
+                  @generalize-first-index |
+                    fix first_index: Nat {
+                      @generalize-second-index |
+                        fix second_index: Nat {
+                          @given-the-indices-total |
+                            assume addNat(first_index, second_index) = total {
+                              @the-indices-total |
+                                addNat(first_index, second_index) = total
+                                [by hypothesis given-the-indices-total]
+                              @the-numeral-is-itself |
+                                numeralNat(first_index) = numeralNat(first_index)
+                                [by reflexivity]
+                              @the-numeral-is-at-first-index-and-second-index |
+                                numeralNat(first_index) = numeralNat(first_index) and
+                                addNat(first_index, second_index) = total
+                                [by both the-numeral-is-itself the-indices-total]
+                              @the-numeral-is-at-first-index |
+                                exists complement: Nat;
+                                  numeralNat(first_index) = numeralNat(first_index) and
+                                  addNat(first_index, complement) = total
+                                [by witness(second_index)
+                                  the-numeral-is-at-first-index-and-second-index]
+                              @the-numeral-is-a-position |
+                                exists position: Nat; exists complement: Nat;
+                                  numeralNat(first_index) = numeralNat(position) and
+                                  addNat(position, complement) = total
+                                [by witness(first_index) the-numeral-is-at-first-index]
+                              @the-numeral-position-exists |
+                                exists position: Nat; exists complement: Nat;
+                                  (numeralNat(first_index) = numeralNat(position) and
+                                   addNat(position, complement) = total) and
+                                  valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                    mulRing(coeff(p, position), coeff(q, complement))
+                                [using specialize the-family-reads-the-prescription(
+                                  numeralNat(first_index)) the-numeral-is-a-position]
+                              @with-read-position-read-position |
+                                unpack read_position: Nat from the-numeral-position-exists {
+                                  @the-numeral-complement-exists |
+                                    exists complement: Nat;
+                                      (numeralNat(first_index) = numeralNat(read_position) and
+                                       addNat(read_position, complement) = total) and
+                                      valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                        mulRing(coeff(p, read_position), coeff(q, complement))
+                                    [by hypothesis with-read-position-read-position]
+                                  @with-read-complement-read-complement |
+                                    unpack read_complement: Nat from the-numeral-complement-exists {
+                                      @the-read-facts |
+                                        (numeralNat(first_index) = numeralNat(read_position) and
+                                         addNat(read_position, read_complement) = total) and
+                                        valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                          mulRing(coeff(p, read_position), coeff(q, read_complement))
+                                        [by hypothesis with-read-complement-read-complement]
+                                      @the-read-position-facts |
+                                        numeralNat(first_index) = numeralNat(read_position) and
+                                        addNat(read_position, read_complement) = total
+                                        [by and_lhs the-read-facts]
+                                      @the-read-value |
+                                        valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                          mulRing(coeff(p, read_position), coeff(q, read_complement))
+                                        [by and_rhs the-read-facts]
+                                      @the-read-numerals-agree |
+                                        numeralNat(first_index) = numeralNat(read_position)
+                                        [by and_lhs the-read-position-facts]
+                                      @the-read-total |
+                                        addNat(read_position, read_complement) = total
+                                        [by and_rhs the-read-position-facts]
+                                      @the-read-totals-agree |
+                                        addNat(first_index, second_index) =
+                                          addNat(read_position, read_complement)
+                                        [using simplify the-indices-total the-read-total]
+                                      @the-read-terms-agree |
+                                        mulRing(coeff(p, first_index), coeff(q, second_index)) =
+                                          mulRing(coeff(p, read_position), coeff(q, read_complement))
+                                        [using specialize aProductTermIsDeterminedByItsPosition(p,
+                                          q, first_index, second_index, read_position,
+                                          read_complement) the-read-totals-agree
+                                          the-read-numerals-agree]
+                                      @conclusion-the-family-reads-the-term |
+                                        valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                          mulRing(coeff(p, first_index), coeff(q, second_index))
+                                        [using simplify the-read-value the-read-terms-agree]
+                                    }
+                                  @conclusion-the-family-reads-the-term-from-second-index |
+                                    valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                      mulRing(coeff(p, first_index), coeff(q, second_index))
+                                    [by unpacked with-read-complement-read-complement]
+                                }
+                              @conclusion-the-family-reads-the-term-from-first-index |
+                                valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                                  mulRing(coeff(p, first_index), coeff(q, second_index))
+                                [by unpacked with-read-position-read-position]
+                            }
+                          @total-implies-the-family-reads-the-term |
+                            addNat(first_index, second_index) = total ->
+                            valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                              mulRing(coeff(p, first_index), coeff(q, second_index))
+                            [by discharge given-the-indices-total]
+                        }
+                      @discharge-second-index |
+                        forall second_index: Nat;
+                          addNat(first_index, second_index) = total ->
+                          valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                            mulRing(coeff(p, first_index), coeff(q, second_index))
+                        [by generalize generalize-second-index]
+                    }
+                  @discharge-first-index |
+                    forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = total ->
+                      valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                        mulRing(coeff(p, first_index), coeff(q, second_index))
+                    [by generalize generalize-first-index]
+                  @conclusion-a-family-exists |
+                    exists family2: RingMap; forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = total ->
+                      valueAtRingMap(family2, numeralNat(first_index)) =
+                        mulRing(coeff(p, first_index), coeff(q, second_index))
+                    [by witness(chosen_family) discharge-first-index]
+                }
+              @conclusion-the-family-exists |
+                exists family: RingMap; forall first_index, second_index: Nat;
+                  addNat(first_index, second_index) = total ->
+                  valueAtRingMap(family, numeralNat(first_index)) =
+                    mulRing(coeff(p, first_index), coeff(q, second_index))
+                [by unpacked with-chosen-family-chosen-family]
+            }
+          @discharge-total |
+            forall total: Nat; exists family: RingMap; forall first_index, second_index: Nat;
+              addNat(first_index, second_index) = total ->
+              valueAtRingMap(family, numeralNat(first_index)) =
+                mulRing(coeff(p, first_index), coeff(q, second_index))
+            [by generalize generalize-total]
         }
       @discharge-q |
-        forall q: Poly; forall n, j, k: Nat;
-          rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-            addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-              mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))
+        forall q: Poly; forall total: Nat; exists family: RingMap;
+        forall first_index, second_index: Nat;
+          addNat(first_index, second_index) = total ->
+          valueAtRingMap(family, numeralNat(first_index)) =
+            mulRing(coeff(p, first_index), coeff(q, second_index))
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p, q: Poly; forall n, j, k: Nat;
-      rsegment(p, q, j, addNat(k, succNat(n)), succNat(n)) =
-        addRing(rsegment(p, q, j, addNat(k, succNat(n)), n),
-          mulRing(coeff(p, addNat(j, succNat(n))), coeff(q, k)))
+    forall p, q: Poly; forall total: Nat; exists family: RingMap;
+    forall first_index, second_index: Nat;
+      addNat(first_index, second_index) = total ->
+      valueAtRingMap(family, numeralNat(first_index)) =
+        mulRing(coeff(p, first_index), coeff(q, second_index))
     [by generalize generalize-p]
 qed
 
-// An uncapped bottom-up run IS the convolution: identical recursions, term by term.
-lemma anUncappedRunIsTheConvolution:
-  forall p, q: Poly; forall m, j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)
+// The convolution from the exponents (j, m) is the sum over the first m + 1 positions of any
+// family reading the terms a_{j+t} b_s for t + s = m.
+lemma theConvolutionIsASegmentSum:
+  forall p, q: Poly; forall m: Nat; forall j: Nat; forall family: RingMap;
+    (forall first_index, second_index: Nat;
+       addNat(first_index, second_index) = m ->
+       valueAtRingMap(family, numeralNat(first_index)) =
+         mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+    convolution(p, q, j, m) = setSumRingMap(segment(succNat(m)), family)
 proof
   @generalize-p |
     fix p: Poly {
       @generalize-q |
         fix q: Poly {
-          @base-case |
-            forall j: Nat; rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-            [using specialize theUncappedBase(p, q)]
-          @induction-step-for-all-m |
-            forall m: Nat;
-              (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-              (forall j: Nat;
-                 rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-            [using specialize theUncappedStep(p, q)]
-          @all-complements |
-            forall m: Nat; forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)
-            [using instantiation peano.induction(
-              (fun k: Nat => forall j: Nat; rsegment(p, q, j, k, k) = convolution(p, q, j, k)))
-              base-case induction-step-for-all-m]
-        }
-      @discharge-q |
-        forall q: Poly; forall m, j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall m, j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)
-    [by generalize generalize-p]
-qed
-
-lemma theUncappedBase:
-  forall p, q: Poly; forall j: Nat;
-    rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
+          @the-empty-segment-is-finite |
+            isFinite(segment(ZERO_NAT))
+            [using specialize set_monoid.aSegmentIsFinite(ZERO_NAT)]
+          @the-first-segment-is-finite |
+            isFinite(segment(succNat(ZERO_NAT)))
+            [using specialize set_monoid.aSegmentIsFinite(succNat(ZERO_NAT))]
+          @base-case-proof |
             fix j: Nat {
-              @the-run-term |
-                rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, ZERO_NAT))
-                [using specialize rsegmentZero(p, q, j, ZERO_NAT)]
-              @the-convolution-term |
-                convolution(p, q, j, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, ZERO_NAT))
-                [using specialize convolutionZero(p, q, j)]
-              @conclusion-they-agree |
-                rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-                [using simplify the-run-term the-convolution-term]
+              @generalize-base-family |
+                fix base_family: RingMap {
+                  @given-the-base-terms |
+                    assume forall first_index, second_index: Nat;
+                        addNat(first_index, second_index) = ZERO_NAT ->
+                        valueAtRingMap(base_family, numeralNat(first_index)) =
+                          mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index)) {
+                      @the-base-terms |
+                        forall first_index, second_index: Nat;
+                          addNat(first_index, second_index) = ZERO_NAT ->
+                          valueAtRingMap(base_family, numeralNat(first_index)) =
+                            mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))
+                        [by hypothesis given-the-base-terms]
+                      @zero-plus-zero |
+                        addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                        [using specialize peano.addZeroLeft(ZERO_NAT)]
+                      @the-term-at-zero |
+                        valueAtRingMap(base_family, numeralNat(ZERO_NAT)) =
+                          mulRing(coeff(p, addNat(j, ZERO_NAT)), coeff(q, ZERO_NAT))
+                        [using specialize the-base-terms(ZERO_NAT, ZERO_NAT) zero-plus-zero]
+                      @j-plus-zero |
+                        addNat(j, ZERO_NAT) = j
+                        [using specialize peano.addZeroRight(j)]
+                      @the-segment-above-the-empty-one |
+                        setSumRingMap(segment(succNat(ZERO_NAT)), base_family) =
+                          addRing(setSumRingMap(segment(ZERO_NAT), base_family),
+                            valueAtRingMap(base_family, numeralNat(ZERO_NAT)))
+                        [using specialize ring_segment.theRingSumOverTheNextSegmentAddsTheTopTerm(
+                          base_family, ZERO_NAT)]
+                      @the-empty-sum |
+                        setSumRingMap(segment(ZERO_NAT), base_family) = ZERO_RING
+                        [using specialize ring_segment.theRingSumOverTheEmptySegmentIsZero(
+                          base_family)]
+                      @zero-plus-the-term |
+                        addRing(ZERO_RING, valueAtRingMap(base_family, numeralNat(ZERO_NAT))) =
+                          valueAtRingMap(base_family, numeralNat(ZERO_NAT))
+                        [using specialize addRingZeroLeft(
+                          valueAtRingMap(base_family, numeralNat(ZERO_NAT)))]
+                      @the-convolution-at-zero |
+                        convolution(p, q, j, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, ZERO_NAT))
+                        [using specialize convolutionZero(p, q, j)]
+                      @the-first-segment-sum-is-the-term |
+                        setSumRingMap(segment(succNat(ZERO_NAT)), base_family) =
+                          valueAtRingMap(base_family, numeralNat(ZERO_NAT))
+                        [using simplify the-segment-above-the-empty-one the-empty-sum
+                          zero-plus-the-term]
+                      @conclusion-the-base-convolution |
+                        convolution(p, q, j, ZERO_NAT) =
+                          setSumRingMap(segment(succNat(ZERO_NAT)), base_family)
+                        [using simplify the-first-segment-sum-is-the-term the-term-at-zero
+                          j-plus-zero the-convolution-at-zero]
+                    }
+                  @base-terms-implies-the-base-convolution |
+                    (forall first_index, second_index: Nat;
+                       addNat(first_index, second_index) = ZERO_NAT ->
+                       valueAtRingMap(base_family, numeralNat(first_index)) =
+                         mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                    convolution(p, q, j, ZERO_NAT) =
+                      setSumRingMap(segment(succNat(ZERO_NAT)), base_family)
+                    [by discharge given-the-base-terms]
+                }
+              @discharge-base-family |
+                forall base_family: RingMap;
+                  (forall first_index, second_index: Nat;
+                     addNat(first_index, second_index) = ZERO_NAT ->
+                     valueAtRingMap(base_family, numeralNat(first_index)) =
+                       mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                  convolution(p, q, j, ZERO_NAT) =
+                    setSumRingMap(segment(succNat(ZERO_NAT)), base_family)
+                [by generalize generalize-base-family]
             }
-          @discharge-j |
-            forall j: Nat; rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j: Nat;
-          rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j: Nat;
-      rsegment(p, q, j, ZERO_NAT, ZERO_NAT) = convolution(p, q, j, ZERO_NAT)
-    [by generalize generalize-p]
-qed
-
-lemma theUncappedStep:
-  forall p, q: Poly; forall m: Nat;
-    (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-    (forall j: Nat; rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-m |
-            fix m: Nat {
-              @given-the-hypothesis |
-                assume forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m) {
-                  @the-hypothesis |
-                    forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)
-                    [by hypothesis given-the-hypothesis]
+          @base-case |
+            forall j: Nat; forall family: RingMap;
+              (forall first_index, second_index: Nat;
+                 addNat(first_index, second_index) = ZERO_NAT ->
+                 valueAtRingMap(family, numeralNat(first_index)) =
+                   mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+              convolution(p, q, j, ZERO_NAT) = setSumRingMap(segment(succNat(ZERO_NAT)), family)
+            [by generalize base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @the-segment-is-finite |
+                isFinite(segment(succNat(k)))
+                [using specialize set_monoid.aSegmentIsFinite(succNat(k))]
+              @the-next-segment-is-finite |
+                isFinite(segment(succNat(succNat(k))))
+                [using specialize set_monoid.aSegmentIsFinite(succNat(succNat(k)))]
+              @given-inductive-hypothesis |
+                assume forall j: Nat; forall family: RingMap;
+                    (forall first_index, second_index: Nat;
+                       addNat(first_index, second_index) = k ->
+                       valueAtRingMap(family, numeralNat(first_index)) =
+                         mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                    convolution(p, q, j, k) = setSumRingMap(segment(succNat(k)), family) {
+                  @inductive-hypothesis |
+                    forall j: Nat; forall family: RingMap;
+                      (forall first_index, second_index: Nat;
+                         addNat(first_index, second_index) = k ->
+                         valueAtRingMap(family, numeralNat(first_index)) =
+                           mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                      convolution(p, q, j, k) = setSumRingMap(segment(succNat(k)), family)
+                    [by hypothesis given-inductive-hypothesis]
                   @generalize-j |
                     fix j: Nat {
-                      @the-run-step |
-                        rsegment(p, q, j, succNat(m), succNat(m)) =
-                          addRing(mulRing(coeff(p, j), coeff(q, succNat(m))),
-                            rsegment(p, q, succNat(j), m, m))
-                        [using specialize rsegmentSucc(p, q, j, m, m)]
-                      @the-convolution-step |
-                        convolution(p, q, j, succNat(m)) =
-                          addRing(mulRing(coeff(p, j), coeff(q, succNat(m))),
-                            convolution(p, q, succNat(j), m))
-                        [using specialize convolutionSucc(p, q, j, m)]
-                      @the-tails-agree |
-                        rsegment(p, q, succNat(j), m, m) = convolution(p, q, succNat(j), m)
-                        [by apply_at(succNat(j)) the-hypothesis]
-                      @conclusion-the-step-agrees |
-                        rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m))
-                        [using simplify the-run-step the-tails-agree the-convolution-step]
+                      @generalize-family |
+                        fix family: RingMap {
+                          @given-the-step-terms |
+                            assume forall first_index, second_index: Nat;
+                                addNat(first_index, second_index) = succNat(k) ->
+                                valueAtRingMap(family, numeralNat(first_index)) =
+                                  mulRing(coeff(p, addNat(j, first_index)),
+                                    coeff(q, second_index)) {
+                              @the-step-terms |
+                                forall first_index, second_index: Nat;
+                                  addNat(first_index, second_index) = succNat(k) ->
+                                  valueAtRingMap(family, numeralNat(first_index)) =
+                                    mulRing(coeff(p, addNat(j, first_index)),
+                                      coeff(q, second_index))
+                                [by hypothesis given-the-step-terms]
+                              @the-shifted-family-exists |
+                                exists shifted: RingMap; forall index: Nat;
+                                  valueAtRingMap(shifted, numeralNat(index)) =
+                                    valueAtRingMap(family, numeralNat(succNat(index)))
+                                [using specialize ring_segment.aRingMapShiftedDownByOneExists(
+                                  family)]
+                              @with-lowered-family-lowered-family |
+                                unpack lowered_family: RingMap from the-shifted-family-exists {
+                                  @the-shifted-family-reads-family-above |
+                                    forall index: Nat;
+                                      valueAtRingMap(lowered_family, numeralNat(index)) =
+                                        valueAtRingMap(family, numeralNat(succNat(index)))
+                                    [by hypothesis with-lowered-family-lowered-family]
+                                  @generalize-first-index |
+                                    fix first_index: Nat {
+                                      @generalize-second-index |
+                                        fix second_index: Nat {
+                                          @given-the-indices-total |
+                                            assume addNat(first_index, second_index) = k {
+                                              @the-indices-total |
+                                                addNat(first_index, second_index) = k
+                                                [by hypothesis given-the-indices-total]
+                                              @the-successor-moves-out-of-the-total |
+                                                addNat(succNat(first_index), second_index) =
+                                                  succNat(addNat(first_index, second_index))
+                                                [using specialize peano.addSuccLeft(first_index,
+                                                  second_index)]
+                                              @the-shifted-indices-total |
+                                                addNat(succNat(first_index), second_index) = succNat(k)
+                                                [using simplify the-successor-moves-out-of-the-total
+                                                  the-indices-total]
+                                              @the-term-at-the-next-index |
+                                                valueAtRingMap(family, numeralNat(succNat(first_index))) =
+                                                  mulRing(coeff(p, addNat(j, succNat(first_index))),
+                                                    coeff(q, second_index))
+                                                [using specialize the-step-terms(succNat(first_index),
+                                                  second_index) the-shifted-indices-total]
+                                              @the-shifted-term |
+                                                valueAtRingMap(lowered_family, numeralNat(first_index)) =
+                                                  valueAtRingMap(family, numeralNat(succNat(first_index)))
+                                                [using specialize the-shifted-family-reads-family-above(
+                                                  first_index)]
+                                              @j-plus-the-next-index |
+                                                addNat(j, succNat(first_index)) =
+                                                  succNat(addNat(j, first_index))
+                                                [using specialize peano.addSuccRight(j, first_index)]
+                                              @the-next-j-plus-the-index |
+                                                addNat(succNat(j), first_index) =
+                                                  succNat(addNat(j, first_index))
+                                                [using specialize peano.addSuccLeft(j, first_index)]
+                                              @the-sums-of-the-exponents-agree |
+                                                addNat(j, succNat(first_index)) =
+                                                  addNat(succNat(j), first_index)
+                                                [using simplify j-plus-the-next-index
+                                                  the-next-j-plus-the-index]
+                                              @conclusion-the-shifted-family-reads-the-term |
+                                                valueAtRingMap(lowered_family, numeralNat(first_index)) =
+                                                  mulRing(coeff(p, addNat(succNat(j), first_index)),
+                                                    coeff(q, second_index))
+                                                [using simplify the-shifted-term the-term-at-the-next-index
+                                                  the-sums-of-the-exponents-agree]
+                                            }
+                                          @total-implies-the-shifted-family-reads-the-term |
+                                            addNat(first_index, second_index) = k ->
+                                            valueAtRingMap(lowered_family, numeralNat(first_index)) =
+                                              mulRing(coeff(p, addNat(succNat(j), first_index)),
+                                                coeff(q, second_index))
+                                            [by discharge given-the-indices-total]
+                                        }
+                                      @discharge-second-index |
+                                        forall second_index: Nat;
+                                          addNat(first_index, second_index) = k ->
+                                          valueAtRingMap(lowered_family, numeralNat(first_index)) =
+                                            mulRing(coeff(p, addNat(succNat(j), first_index)),
+                                              coeff(q, second_index))
+                                        [by generalize generalize-second-index]
+                                    }
+                                  @discharge-first-index |
+                                    forall first_index, second_index: Nat;
+                                      addNat(first_index, second_index) = k ->
+                                      valueAtRingMap(lowered_family, numeralNat(first_index)) =
+                                        mulRing(coeff(p, addNat(succNat(j), first_index)),
+                                          coeff(q, second_index))
+                                    [by generalize generalize-first-index]
+                                  @the-convolution-below |
+                                    convolution(p, q, succNat(j), k) =
+                                      setSumRingMap(segment(succNat(k)), lowered_family)
+                                    [using specialize inductive-hypothesis(succNat(j),
+                                      lowered_family) discharge-first-index]
+                                  @generalize-index |
+                                    fix index: Nat {
+                                      @given-index-is-below-the-length |
+                                        assume lessThanNat(index, succNat(k)) {
+                                          @conclusion-the-shifted-term-at-index |
+                                            valueAtRingMap(lowered_family, numeralNat(index)) =
+                                              valueAtRingMap(family, numeralNat(succNat(index)))
+                                            [using specialize the-shifted-family-reads-family-above(
+                                              index)]
+                                        }
+                                      @below-the-length-implies-the-shifted-term |
+                                        lessThanNat(index, succNat(k)) ->
+                                        valueAtRingMap(lowered_family, numeralNat(index)) =
+                                          valueAtRingMap(family, numeralNat(succNat(index)))
+                                        [by discharge given-index-is-below-the-length]
+                                    }
+                                  @discharge-index |
+                                    forall index: Nat;
+                                      lessThanNat(index, succNat(k)) ->
+                                      valueAtRingMap(lowered_family, numeralNat(index)) =
+                                        valueAtRingMap(family, numeralNat(succNat(index)))
+                                    [by generalize generalize-index]
+                                  @the-bottom-peel |
+                                    setSumRingMap(segment(succNat(succNat(k))), family) =
+                                      addRing(valueAtRingMap(family, numeralNat(ZERO_NAT)),
+                                        setSumRingMap(segment(succNat(k)), lowered_family))
+                                    [using specialize ring_segment.theRingSumOverASegmentPeelsItsBottomTerm(
+                                      family, lowered_family, succNat(k)) discharge-index]
+                                  @the-bottom-indices-total |
+                                    addNat(ZERO_NAT, succNat(k)) = succNat(k)
+                                    [using specialize peano.addZeroLeft(succNat(k))]
+                                  @the-bottom-term |
+                                    valueAtRingMap(family, numeralNat(ZERO_NAT)) =
+                                      mulRing(coeff(p, addNat(j, ZERO_NAT)), coeff(q, succNat(k)))
+                                    [using specialize the-step-terms(ZERO_NAT, succNat(k))
+                                      the-bottom-indices-total]
+                                  @j-plus-zero |
+                                    addNat(j, ZERO_NAT) = j
+                                    [using specialize peano.addZeroRight(j)]
+                                  @the-convolution-above |
+                                    convolution(p, q, j, succNat(k)) =
+                                      addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
+                                        convolution(p, q, succNat(j), k))
+                                    [using specialize convolutionSucc(p, q, j, k)]
+                                  @conclusion-the-step-convolution |
+                                    convolution(p, q, j, succNat(k)) =
+                                      setSumRingMap(segment(succNat(succNat(k))), family)
+                                    [using simplify the-convolution-above the-convolution-below
+                                      the-bottom-peel the-bottom-term j-plus-zero]
+                                }
+                              @conclusion-the-step-convolution-from-shifted-family |
+                                convolution(p, q, j, succNat(k)) =
+                                  setSumRingMap(segment(succNat(succNat(k))), family)
+                                [by unpacked with-lowered-family-lowered-family]
+                            }
+                          @step-terms-implies-the-step-convolution |
+                            (forall first_index, second_index: Nat;
+                               addNat(first_index, second_index) = succNat(k) ->
+                               valueAtRingMap(family, numeralNat(first_index)) =
+                                 mulRing(coeff(p, addNat(j, first_index)),
+                                   coeff(q, second_index))) ->
+                            convolution(p, q, j, succNat(k)) =
+                              setSumRingMap(segment(succNat(succNat(k))), family)
+                            [by discharge given-the-step-terms]
+                        }
+                      @discharge-family |
+                        forall family: RingMap;
+                          (forall first_index, second_index: Nat;
+                             addNat(first_index, second_index) = succNat(k) ->
+                             valueAtRingMap(family, numeralNat(first_index)) =
+                               mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                          convolution(p, q, j, succNat(k)) =
+                            setSumRingMap(segment(succNat(succNat(k))), family)
+                        [by generalize generalize-family]
                     }
-                  @all-base-indices |
-                    forall j: Nat;
-                      rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m))
+                  @discharge-j |
+                    forall j: Nat; forall family: RingMap;
+                      (forall first_index, second_index: Nat;
+                         addNat(first_index, second_index) = succNat(k) ->
+                         valueAtRingMap(family, numeralNat(first_index)) =
+                           mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                      convolution(p, q, j, succNat(k)) =
+                        setSumRingMap(segment(succNat(succNat(k))), family)
                     [by generalize generalize-j]
                 }
-              @the-hypothesis-gives-it |
-                (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-                (forall j: Nat;
-                   rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-                [by discharge given-the-hypothesis]
+              @induction-step-at-k |
+                (forall j: Nat; forall family: RingMap;
+                   (forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = k ->
+                      valueAtRingMap(family, numeralNat(first_index)) =
+                        mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                   convolution(p, q, j, k) = setSumRingMap(segment(succNat(k)), family)) ->
+                (forall j: Nat; forall family: RingMap;
+                   (forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = succNat(k) ->
+                      valueAtRingMap(family, numeralNat(first_index)) =
+                        mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                   convolution(p, q, j, succNat(k)) =
+                     setSumRingMap(segment(succNat(succNat(k))), family))
+                [by discharge given-inductive-hypothesis]
             }
-          @discharge-m |
-            forall m: Nat;
-              (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-              (forall j: Nat;
-                 rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-            [by generalize generalize-m]
-        }
-      @discharge-q |
-        forall q: Poly; forall m: Nat;
-          (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-          (forall j: Nat;
-             rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall m: Nat;
-      (forall j: Nat; rsegment(p, q, j, m, m) = convolution(p, q, j, m)) ->
-      (forall j: Nat; rsegment(p, q, j, succNat(m), succNat(m)) = convolution(p, q, j, succNat(m)))
-    [by generalize generalize-p]
-qed
-
-// The reversal's base: a single term on each side.
-lemma theReversalBase:
-  forall p, q: Poly; forall i, k: Nat;
-    segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-      rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-i |
-            fix i: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @the-left-index |
-                    addNat(i, ZERO_NAT) = i
-                    [using specialize peano.addZeroRight(i)]
-                  @the-right-index |
-                    addNat(ZERO_NAT, k) = k
-                    [using specialize peano.addZeroLeft(k)]
-                  @the-segment-term |
-                    segment(p, q, i, k, ZERO_NAT) = mulRing(coeff(p, i), coeff(q, k))
-                    [using specialize segmentZero(p, q, i, k)]
-                  @the-run-term |
-                    rsegment(p, q, i, k, ZERO_NAT) = mulRing(coeff(p, i), coeff(q, k))
-                    [using specialize rsegmentZero(p, q, i, k)]
-                  @conclusion-the-base-reverses |
-                    segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-                      rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-                    [using simplify the-left-index the-right-index the-segment-term the-run-term]
-                }
-              @discharge-k |
-                forall k: Nat;
-                  segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-                    rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-                [by generalize generalize-k]
-            }
-          @discharge-i |
-            forall i, k: Nat;
-              segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-                rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-            [by generalize generalize-i]
-        }
-      @discharge-q |
-        forall q: Poly; forall i, k: Nat;
-          segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-            rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall i, k: Nat;
-      segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-        rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-    [by generalize generalize-p]
-qed
-
-// The reversal's step. The segment peels its TOP term (exponents i+succ(n), k) off the
-// bottom of its sum; `rsegmentPeelsAtTheTop` peels the SAME term off the top of the run's
-// sum. One commutation joins them, and the hypothesis at (i, succ k) matches the tails.
-lemma theReversalStep:
-  forall p, q: Poly; forall n: Nat;
-    (forall i, k: Nat; segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-    (forall i, k: Nat;
-       segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-         rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-n |
-            fix n: Nat {
-              @given-the-hypothesis |
-                assume forall i, k: Nat;
-                    segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n) {
-                  @the-hypothesis |
-                    forall i, k: Nat;
-                      segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)
-                    [by hypothesis given-the-hypothesis]
-                  @generalize-i |
-                    fix i: Nat {
-                      @generalize-k |
-                        fix k: Nat {
-                          // the segment's first index is a successor
-                          @the-first-index-raises |
-                            addNat(i, succNat(n)) = succNat(addNat(i, n))
-                            [using specialize peano.addSuccRight(i, n)]
-                          @the-segment-peels |
-                            segment(p, q, succNat(addNat(i, n)), k, succNat(n)) =
-                              addRing(mulRing(coeff(p, succNat(addNat(i, n))), coeff(q, k)),
-                                segment(p, q, addNat(i, n), succNat(k), n))
-                            [using specialize segmentSucc(p, q, addNat(i, n), k, n)]
-                          // the hypothesis at (i, succ k) handles the tail
-                          @the-tail-reverses |
-                            segment(p, q, addNat(i, n), succNat(k), n) =
-                              rsegment(p, q, i, addNat(n, succNat(k)), n)
-                            [by apply_at(i, succNat(k)) the-hypothesis]
-                          // the two complements agree: n + succ k = succ n + k
-                          @the-complement-on-the-left |
-                            addNat(n, succNat(k)) = succNat(addNat(n, k))
-                            [using specialize peano.addSuccRight(n, k)]
-                          @the-complement-on-the-right |
-                            addNat(succNat(n), k) = succNat(addNat(n, k))
-                            [using specialize peano.addSuccLeft(n, k)]
-                          @the-complements-agree |
-                            addNat(n, succNat(k)) = addNat(succNat(n), k)
-                            [using chain the-complement-on-the-left
-                              the-complement-on-the-right-flipped]
-                          @the-complement-on-the-right-flipped |
-                            succNat(addNat(n, k)) = addNat(succNat(n), k)
-                            [by symmetry the-complement-on-the-right]
-                          // the run peels its TOP, which is the same term
-                          @the-run-peels-at-the-top |
-                            rsegment(p, q, i, addNat(k, succNat(n)), succNat(n)) =
-                              addRing(rsegment(p, q, i, addNat(k, succNat(n)), n),
-                                mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)))
-                            [using specialize rsegmentPeelsAtTheTop(p, q, n, i, k)]
-                          // and its complement is the same one, commuted
-                          @the-run-complement-commutes |
-                            addNat(k, succNat(n)) = addNat(succNat(n), k)
-                            [using specialize peano.addIsCommutative(k, succNat(n))]
-                          @the-segment-in-run-terms |
-                            segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                              addRing(mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)),
-                                rsegment(p, q, i, addNat(succNat(n), k), n))
-                            [using simplify the-first-index-raises the-segment-peels
-                              the-tail-reverses the-complements-agree]
-                          @the-run-in-segment-terms |
-                            rsegment(p, q, i, addNat(succNat(n), k), succNat(n)) =
-                              addRing(rsegment(p, q, i, addNat(succNat(n), k), n),
-                                mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)))
-                            [by rewrite the-run-complement-commutes the-run-peels-at-the-top]
-                          @the-summands-commute |
-                            addRing(mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)),
-                              rsegment(p, q, i, addNat(succNat(n), k), n)) =
-                              addRing(rsegment(p, q, i, addNat(succNat(n), k), n),
-                                mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)))
-                            [using specialize addRingIsCommutative(
-                              mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k)),
-                              rsegment(p, q, i, addNat(succNat(n), k), n))]
-                          @conclusion-the-step-reverses |
-                            segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                              rsegment(p, q, i, addNat(succNat(n), k), succNat(n))
-                            [using chain the-segment-in-run-terms the-summands-commute
-                              the-run-in-segment-terms-flipped]
-                          @the-run-in-segment-terms-flipped |
-                            addRing(rsegment(p, q, i, addNat(succNat(n), k), n),
-                              mulRing(coeff(p, addNat(i, succNat(n))), coeff(q, k))) =
-                              rsegment(p, q, i, addNat(succNat(n), k), succNat(n))
-                            [by symmetry the-run-in-segment-terms]
-                        }
-                      @discharge-k |
-                        forall k: Nat;
-                          segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                            rsegment(p, q, i, addNat(succNat(n), k), succNat(n))
-                        [by generalize generalize-k]
-                    }
-                  @all-indices |
-                    forall i, k: Nat;
-                      segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                        rsegment(p, q, i, addNat(succNat(n), k), succNat(n))
-                    [by generalize generalize-i]
-                }
-              @the-hypothesis-gives-it |
-                (forall i, k: Nat;
-                   segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-                (forall i, k: Nat;
-                   segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                     rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-                [by discharge given-the-hypothesis]
-            }
-          @discharge-n |
-            forall n: Nat;
-              (forall i, k: Nat;
-                 segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-              (forall i, k: Nat;
-                 segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                   rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-            [by generalize generalize-n]
-        }
-      @discharge-q |
-        forall q: Poly; forall n: Nat;
-          (forall i, k: Nat;
-             segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-          (forall i, k: Nat;
-             segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-               rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall n: Nat;
-      (forall i, k: Nat; segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-      (forall i, k: Nat;
-         segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-           rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-    [by generalize generalize-p]
-qed
-
-// THE SUM REVERSAL. A top-down run and a bottom-up run over the same index range are equal:
-//
-//   segment(p, q, add(i,n), k, n)  = a_{i+n} b_k + ... + a_i b_{k+n}      (top down)
-//   rsegment(p, q, i, add(n,k), n) = a_i b_{n+k} + ... + a_{i+n} b_k      (bottom up)
-//
-// Same terms, opposite order. This is the irreducible content behind commutativity — no
-// reindexing removes it — and `rsegmentPeelsAtTheTop` is what makes it term-by-term rather
-// than an n-way reassociation: both sides can then peel their TOP term.
-lemma aRunReadsTheSameBothWays:
-  forall p, q: Poly; forall n, i, k: Nat;
-    segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @base-case |
-            forall i, k: Nat;
-              segment(p, q, addNat(i, ZERO_NAT), k, ZERO_NAT) =
-                rsegment(p, q, i, addNat(ZERO_NAT, k), ZERO_NAT)
-            [using specialize theReversalBase(p, q)]
-          @induction-step-for-all-n |
-            forall n: Nat;
-              (forall i, k: Nat;
-                 segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)) ->
-              (forall i, k: Nat;
-                 segment(p, q, addNat(i, succNat(n)), k, succNat(n)) =
-                   rsegment(p, q, i, addNat(succNat(n), k), succNat(n)))
-            [using specialize theReversalStep(p, q)]
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall j: Nat; forall family: RingMap;
+                 (forall first_index, second_index: Nat;
+                    addNat(first_index, second_index) = k ->
+                    valueAtRingMap(family, numeralNat(first_index)) =
+                      mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                 convolution(p, q, j, k) = setSumRingMap(segment(succNat(k)), family)) ->
+              (forall j: Nat; forall family: RingMap;
+                 (forall first_index, second_index: Nat;
+                    addNat(first_index, second_index) = succNat(k) ->
+                    valueAtRingMap(family, numeralNat(first_index)) =
+                      mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                 convolution(p, q, j, succNat(k)) =
+                   setSumRingMap(segment(succNat(succNat(k))), family))
+            [by generalize induction-step]
           @all-lengths |
-            forall n: Nat; forall i, k: Nat;
-              segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)
+            forall m: Nat; forall j: Nat; forall family: RingMap;
+              (forall first_index, second_index: Nat;
+                 addNat(first_index, second_index) = m ->
+                 valueAtRingMap(family, numeralNat(first_index)) =
+                   mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+              convolution(p, q, j, m) = setSumRingMap(segment(succNat(m)), family)
             [using instantiation peano.induction(
-              (fun index: Nat => forall i, k: Nat;
-                 segment(p, q, addNat(i, index), k, index) =
-                   rsegment(p, q, i, addNat(index, k), index))) base-case induction-step-for-all-n]
+              (fun k: Nat => forall j: Nat; forall family: RingMap;
+                 (forall first_index, second_index: Nat;
+                    addNat(first_index, second_index) = k ->
+                    valueAtRingMap(family, numeralNat(first_index)) =
+                      mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+                 convolution(p, q, j, k) = setSumRingMap(segment(succNat(k)), family))) base-case
+              induction-step-for-all-k]
         }
       @discharge-q |
-        forall q: Poly; forall n, i, k: Nat;
-          segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)
+        forall q: Poly; forall m: Nat; forall j: Nat; forall family: RingMap;
+          (forall first_index, second_index: Nat;
+             addNat(first_index, second_index) = m ->
+             valueAtRingMap(family, numeralNat(first_index)) =
+               mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+          convolution(p, q, j, m) = setSumRingMap(segment(succNat(m)), family)
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p, q: Poly; forall n, i, k: Nat;
-      segment(p, q, addNat(i, n), k, n) = rsegment(p, q, i, addNat(n, k), n)
+    forall p, q: Poly; forall m: Nat; forall j: Nat; forall family: RingMap;
+      (forall first_index, second_index: Nat;
+         addNat(first_index, second_index) = m ->
+         valueAtRingMap(family, numeralNat(first_index)) =
+           mulRing(coeff(p, addNat(j, first_index)), coeff(q, second_index))) ->
+      convolution(p, q, j, m) = setSumRingMap(segment(succNat(m)), family)
     [by generalize generalize-p]
 qed
 
-// Hence a full segment read forwards is the convolution: at i = ZERO, k = ZERO the reversal
-// says segment(p,q,i,ZERO,i) = rsegment(p,q,ZERO,i,i), and an uncapped rsegment IS the
-// convolution.
-lemma aFullSegmentReadsForwards:
-  forall p, q: Poly; forall i: Nat; segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
+// A product coefficient is the sum over the first total + 1 positions of any family reading the
+// terms a_t b_s for t + s = total.
+lemma aProductCoefficientIsASegmentSum:
+  forall p, q: Poly; forall total: Nat; forall family: RingMap;
+    (forall first_index, second_index: Nat;
+       addNat(first_index, second_index) = total ->
+       valueAtRingMap(family, numeralNat(first_index)) =
+         mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+    convolution(p, q, ZERO_NAT, total) = setSumRingMap(segment(succNat(total)), family)
 proof
   @generalize-p |
     fix p: Poly {
       @generalize-q |
         fix q: Poly {
-          @generalize-i |
-            fix i: Nat {
-              @the-reversal-at-zero |
-                segment(p, q, addNat(ZERO_NAT, i), ZERO_NAT, i) =
-                  rsegment(p, q, ZERO_NAT, addNat(i, ZERO_NAT), i)
-                [using specialize aRunReadsTheSameBothWays(p, q, i, ZERO_NAT, ZERO_NAT)]
-              @the-left-index |
-                addNat(ZERO_NAT, i) = i
-                [using specialize peano.addZeroLeft(i)]
-              @the-right-index |
-                addNat(i, ZERO_NAT) = i
-                [using specialize peano.addZeroRight(i)]
-              @the-reversal-with-the-left-index |
-                segment(p, q, i, ZERO_NAT, i) = rsegment(p, q, ZERO_NAT, addNat(i, ZERO_NAT), i)
-                [by rewrite the-left-index the-reversal-at-zero]
-              @the-reversal-simplified |
-                segment(p, q, i, ZERO_NAT, i) = rsegment(p, q, ZERO_NAT, i, i)
-                [by rewrite the-right-index the-reversal-with-the-left-index]
-              @the-uncapped-run-is-the-convolution |
-                rsegment(p, q, ZERO_NAT, i, i) = convolution(p, q, ZERO_NAT, i)
-                [using specialize anUncappedRunIsTheConvolution(p, q, i, ZERO_NAT)]
-              @conclusion-the-segment-reads-forwards |
-                segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
-                [using chain the-reversal-simplified the-uncapped-run-is-the-convolution]
+          @generalize-total |
+            fix total: Nat {
+              @generalize-family |
+                fix family: RingMap {
+                  @given-the-family-reads-the-terms |
+                    assume forall first_index, second_index: Nat;
+                        addNat(first_index, second_index) = total ->
+                        valueAtRingMap(family, numeralNat(first_index)) =
+                          mulRing(coeff(p, first_index), coeff(q, second_index)) {
+                      @the-family-reads-the-terms |
+                        forall first_index, second_index: Nat;
+                          addNat(first_index, second_index) = total ->
+                          valueAtRingMap(family, numeralNat(first_index)) =
+                            mulRing(coeff(p, first_index), coeff(q, second_index))
+                        [by hypothesis given-the-family-reads-the-terms]
+                      @generalize-first-index |
+                        fix first_index: Nat {
+                          @generalize-second-index |
+                            fix second_index: Nat {
+                              @given-the-indices-total |
+                                assume addNat(first_index, second_index) = total {
+                                  @the-indices-total |
+                                    addNat(first_index, second_index) = total
+                                    [by hypothesis given-the-indices-total]
+                                  @the-term |
+                                    valueAtRingMap(family, numeralNat(first_index)) =
+                                      mulRing(coeff(p, first_index), coeff(q, second_index))
+                                    [using specialize the-family-reads-the-terms(first_index,
+                                      second_index) the-indices-total]
+                                  @zero-plus-first-index |
+                                    addNat(ZERO_NAT, first_index) = first_index
+                                    [using specialize peano.addZeroLeft(first_index)]
+                                  @conclusion-the-term-at-zero-plus-first-index |
+                                    valueAtRingMap(family, numeralNat(first_index)) =
+                                      mulRing(coeff(p, addNat(ZERO_NAT, first_index)),
+                                        coeff(q, second_index))
+                                    [using simplify the-term zero-plus-first-index]
+                                }
+                              @total-implies-the-term-at-zero-plus-first-index |
+                                addNat(first_index, second_index) = total ->
+                                valueAtRingMap(family, numeralNat(first_index)) =
+                                  mulRing(coeff(p, addNat(ZERO_NAT, first_index)),
+                                    coeff(q, second_index))
+                                [by discharge given-the-indices-total]
+                            }
+                          @discharge-second-index |
+                            forall second_index: Nat;
+                              addNat(first_index, second_index) = total ->
+                              valueAtRingMap(family, numeralNat(first_index)) =
+                                mulRing(coeff(p, addNat(ZERO_NAT, first_index)),
+                                  coeff(q, second_index))
+                            [by generalize generalize-second-index]
+                        }
+                      @discharge-first-index |
+                        forall first_index, second_index: Nat;
+                          addNat(first_index, second_index) = total ->
+                          valueAtRingMap(family, numeralNat(first_index)) =
+                            mulRing(coeff(p, addNat(ZERO_NAT, first_index)), coeff(q, second_index))
+                        [by generalize generalize-first-index]
+                      @the-segment-is-finite |
+                        isFinite(segment(succNat(total)))
+                        [using specialize set_monoid.aSegmentIsFinite(succNat(total))]
+                      @conclusion-the-product-coefficient-is-the-sum |
+                        convolution(p, q, ZERO_NAT, total) =
+                          setSumRingMap(segment(succNat(total)), family)
+                        [using specialize theConvolutionIsASegmentSum(p, q, total, ZERO_NAT, family)
+                          discharge-first-index]
+                    }
+                  @reading-the-terms-implies-the-product-coefficient-is-the-sum |
+                    (forall first_index, second_index: Nat;
+                       addNat(first_index, second_index) = total ->
+                       valueAtRingMap(family, numeralNat(first_index)) =
+                         mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+                    convolution(p, q, ZERO_NAT, total) =
+                      setSumRingMap(segment(succNat(total)), family)
+                    [by discharge given-the-family-reads-the-terms]
+                }
+              @discharge-family |
+                forall family: RingMap;
+                  (forall first_index, second_index: Nat;
+                     addNat(first_index, second_index) = total ->
+                     valueAtRingMap(family, numeralNat(first_index)) =
+                       mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+                  convolution(p, q, ZERO_NAT, total) =
+                    setSumRingMap(segment(succNat(total)), family)
+                [by generalize generalize-family]
             }
-          @discharge-i |
-            forall i: Nat; segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
-            [by generalize generalize-i]
+          @discharge-total |
+            forall total: Nat; forall family: RingMap;
+              (forall first_index, second_index: Nat;
+                 addNat(first_index, second_index) = total ->
+                 valueAtRingMap(family, numeralNat(first_index)) =
+                   mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+              convolution(p, q, ZERO_NAT, total) = setSumRingMap(segment(succNat(total)), family)
+            [by generalize generalize-total]
         }
       @discharge-q |
-        forall q: Poly; forall i: Nat;
-          segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
+        forall q: Poly; forall total: Nat; forall family: RingMap;
+          (forall first_index, second_index: Nat;
+             addNat(first_index, second_index) = total ->
+             valueAtRingMap(family, numeralNat(first_index)) =
+               mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+          convolution(p, q, ZERO_NAT, total) = setSumRingMap(segment(succNat(total)), family)
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p, q: Poly; forall i: Nat; segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
+    forall p, q: Poly; forall total: Nat; forall family: RingMap;
+      (forall first_index, second_index: Nat;
+         addNat(first_index, second_index) = total ->
+         valueAtRingMap(family, numeralNat(first_index)) =
+           mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+      convolution(p, q, ZERO_NAT, total) = setSumRingMap(segment(succNat(total)), family)
     [by generalize generalize-p]
 qed
 
-// == THE REINDEXING LEMMA ==================================================================
-//
-// Assembling the four pieces at k = i, where the segment spans the whole range:
-//
-//   conv(q,p,i,i) = tail(p,q,i,i)                 [reversedConvolutionIsTheTailSegment]
-//                 = segment(p,q,i, i-i, i)        [theTailIsASegmentBasedBelow, i < succ i]
-//                 = segment(p,q,i, 0,   i)        [i - i = 0]
-//                 = conv(p,q,i,i)                 [segmentAtZeroIsTheConvolution]
-//
-// This is the reindexing: the i-th coefficient of a product is unchanged when the sum is
-// read from the other end.
+// The convolution is unchanged when read from the other end: the two products' term families
+// pair the term at t with the term at its reflection.
 lemma convolutionIsReversible:
   forall p, q: Poly; forall i: Nat; convolution(q, p, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
 proof
@@ -2500,19 +2444,129 @@ proof
         fix q: Poly {
           @generalize-i |
             fix i: Nat {
-              @the-reversed-sum-is-the-tail |
-                convolution(q, p, ZERO_NAT, i) = tailConvolution(p, q, i, ZERO_NAT)
-                [using specialize reversedConvolutionIsTheTailSegment(p, q, i, ZERO_NAT)]
-              @the-tail-is-a-segment |
-                tailConvolution(p, q, i, ZERO_NAT) = segment(p, q, i, ZERO_NAT, i)
-                [using specialize aTailIsAFullSegment(p, q, i, ZERO_NAT)]
-              @the-segment-is-the-convolution |
-                segment(p, q, i, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
-                [using specialize aFullSegmentReadsForwards(p, q, i)]
-              @conclusion-the-sum-reverses |
+              @the-segment-is-finite |
+                isFinite(segment(succNat(i)))
+                [using specialize set_monoid.aSegmentIsFinite(succNat(i))]
+              @the-forward-family-exists |
+                exists forward: RingMap; forall first_index, second_index: Nat;
+                  addNat(first_index, second_index) = i ->
+                  valueAtRingMap(forward, numeralNat(first_index)) =
+                    mulRing(coeff(p, first_index), coeff(q, second_index))
+                [using specialize aProductFamilyExists(p, q, i)]
+              @the-reversed-family-exists |
+                exists reversed: RingMap; forall first_index, second_index: Nat;
+                  addNat(first_index, second_index) = i ->
+                  valueAtRingMap(reversed, numeralNat(first_index)) =
+                    mulRing(coeff(q, first_index), coeff(p, second_index))
+                [using specialize aProductFamilyExists(q, p, i)]
+              @with-forward-family-forward-family |
+                unpack forward_family: RingMap from the-forward-family-exists {
+                  @the-forward-family-reads-the-terms |
+                    forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = i ->
+                      valueAtRingMap(forward_family, numeralNat(first_index)) =
+                        mulRing(coeff(p, first_index), coeff(q, second_index))
+                    [by hypothesis with-forward-family-forward-family]
+                  @with-reversed-family-reversed-family |
+                    unpack reversed_family: RingMap from the-reversed-family-exists {
+                      @the-reversed-family-reads-the-terms |
+                        forall first_index, second_index: Nat;
+                          addNat(first_index, second_index) = i ->
+                          valueAtRingMap(reversed_family, numeralNat(first_index)) =
+                            mulRing(coeff(q, first_index), coeff(p, second_index))
+                        [by hypothesis with-reversed-family-reversed-family]
+                      @generalize-first |
+                        fix first: Nat {
+                          @generalize-second |
+                            fix second: Nat {
+                              @given-the-positions-reflect |
+                                assume addNat(first, succNat(second)) = succNat(i) {
+                                  @the-positions-reflect |
+                                    addNat(first, succNat(second)) = succNat(i)
+                                    [by hypothesis given-the-positions-reflect]
+                                  @the-successor-moves-out |
+                                    addNat(first, succNat(second)) = succNat(addNat(first, second))
+                                    [using specialize peano.addSuccRight(first, second)]
+                                  @the-successors-agree |
+                                    succNat(addNat(first, second)) = succNat(i)
+                                    [by rewrite the-successor-moves-out the-positions-reflect]
+                                  @the-positions-total |
+                                    addNat(first, second) = i
+                                    [using specialize peano.succInjective(addNat(first, second), i)
+                                      the-successors-agree]
+                                  @the-sum-commutes |
+                                    addNat(second, first) = addNat(first, second)
+                                    [using specialize peano.addIsCommutative(second, first)]
+                                  @the-positions-total-flipped |
+                                    addNat(second, first) = i
+                                    [by rewrite the-sum-commutes the-positions-total]
+                                  @the-reversed-term |
+                                    valueAtRingMap(reversed_family, numeralNat(first)) =
+                                      mulRing(coeff(q, first), coeff(p, second))
+                                    [using specialize the-reversed-family-reads-the-terms(first,
+                                      second) the-positions-total]
+                                  @the-forward-term |
+                                    valueAtRingMap(forward_family, numeralNat(second)) =
+                                      mulRing(coeff(p, second), coeff(q, first))
+                                    [using specialize the-forward-family-reads-the-terms(second,
+                                      first) the-positions-total-flipped]
+                                  @the-factors-commute |
+                                    mulRing(coeff(q, first), coeff(p, second)) =
+                                      mulRing(coeff(p, second), coeff(q, first))
+                                    [using specialize mulRingIsCommutative(coeff(q, first),
+                                      coeff(p, second))]
+                                  @conclusion-the-terms-agree |
+                                    valueAtRingMap(reversed_family, numeralNat(first)) =
+                                      valueAtRingMap(forward_family, numeralNat(second))
+                                    [using simplify the-reversed-term the-forward-term
+                                      the-factors-commute]
+                                }
+                              @reflected-positions-implies-the-terms-agree |
+                                addNat(first, succNat(second)) = succNat(i) ->
+                                valueAtRingMap(reversed_family, numeralNat(first)) =
+                                  valueAtRingMap(forward_family, numeralNat(second))
+                                [by discharge given-the-positions-reflect]
+                            }
+                          @discharge-second |
+                            forall second: Nat;
+                              addNat(first, succNat(second)) = succNat(i) ->
+                              valueAtRingMap(reversed_family, numeralNat(first)) =
+                                valueAtRingMap(forward_family, numeralNat(second))
+                            [by generalize generalize-second]
+                        }
+                      @discharge-first |
+                        forall first, second: Nat;
+                          addNat(first, succNat(second)) = succNat(i) ->
+                          valueAtRingMap(reversed_family, numeralNat(first)) =
+                            valueAtRingMap(forward_family, numeralNat(second))
+                        [by generalize generalize-first]
+                      @the-sums-agree |
+                        setSumRingMap(segment(succNat(i)), reversed_family) =
+                          setSumRingMap(segment(succNat(i)), forward_family)
+                        [using specialize ring_segment.theRingSumIsUnchangedByReadingTheFamilyFromTheOtherEnd(
+                          forward_family, succNat(i), reversed_family) discharge-first]
+                      @the-reversed-convolution |
+                        convolution(q, p, ZERO_NAT, i) =
+                          setSumRingMap(segment(succNat(i)), reversed_family)
+                        [using specialize aProductCoefficientIsASegmentSum(q, p, i, reversed_family)
+                          the-reversed-family-reads-the-terms]
+                      @the-forward-convolution |
+                        convolution(p, q, ZERO_NAT, i) =
+                          setSumRingMap(segment(succNat(i)), forward_family)
+                        [using specialize aProductCoefficientIsASegmentSum(p, q, i, forward_family)
+                          the-forward-family-reads-the-terms]
+                      @conclusion-the-convolutions-agree |
+                        convolution(q, p, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
+                        [using simplify the-reversed-convolution the-forward-convolution
+                          the-sums-agree]
+                    }
+                  @conclusion-the-convolutions-agree-from-reversed |
+                    convolution(q, p, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
+                    [by unpacked with-reversed-family-reversed-family]
+                }
+              @conclusion-the-convolutions-agree-from-forward |
                 convolution(q, p, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
-                [using chain the-reversed-sum-is-the-tail the-tail-is-a-segment
-                  the-segment-is-the-convolution]
+                [by unpacked with-forward-family-forward-family]
             }
           @discharge-i |
             forall i: Nat; convolution(q, p, ZERO_NAT, i) = convolution(p, q, ZERO_NAT, i)
@@ -5733,11 +5787,10 @@ qed
 // `cappedRun(q, r, gap, n)` is the first `n` terms of the run over pairs summing to `gap`, read
 // with q ASCENDING from ZERO and r taking the slack — and it grows at the BACK, on its count.
 //
-// WHY A THIRD RUN FAMILY. `segment` and `rsegment` both peel at the FRONT, moving their base;
-// a triple ROW peels at the back, on its count, because that is what makes it a prefix family
-// and the whole increment argument work. A row matches a front-peeling run only at the FULL
-// row, not at a partial one, so the row needs the run that walks the way it does. Two axioms,
-// and `monus` keeps the slack subtraction-free.
+// A triple ROW peels at the back, on its count, because that is what makes it a prefix family
+// and the whole increment argument work, so the row needs the run that walks the way it does.
+// The run over the first `n` positions is a sum over the segment of `n` terms
+// (`aCappedRunIsASegmentSum`), and `monus` keeps the slack subtraction-free.
 // The recursion descends by `prev` rather than matching `succ` on the left, which the l-value
 // rule requires of a recursive definition — the descent must be readable on the RIGHT. The
 // parameter `n` itself is what the clause reads at `prev(n)`: the recursive call, `coeff(q,
@@ -6382,69 +6435,19 @@ proof
     [by generalize generalize-p]
 qed
 
-// -- THE CAPPED RUN READS AS A SEGMENT ------------------------------------------------------
-// `cappedRun` walks its count at the back with p ASCENDING; `segment` peels at the front with
-// p DESCENDING. They read the same terms in opposite order, so relating them is a sum
-// reversal — and once related, `aFullSegmentReadsForwards` carries a full capped run to the
-// convolution, which is what both associativity bridges need.
-//
-// Stated with the count free of the gap (`segment(p, q, n, monus(gap, n), n)`), so the
-// induction can run on the count while the gap stays put; `peano.theGapDropsByOne` is what
-// lets the segment's second exponent step.
-lemma aCappedRunReadsAsASegment:
-  forall p, q: Poly; forall n, gap: Nat;
-    peano.lessOrEqual(n, gap) ->
-    cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @base-case |
-            forall gap: Nat;
-              peano.lessOrEqual(ZERO_NAT, gap) ->
-              cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-                segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
-            [using specialize theReadsAsBase(p, q)]
-          @induction-step-for-all-n |
-            forall n: Nat;
-              (forall gap: Nat;
-                 peano.lessOrEqual(n, gap) ->
-                 cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-              (forall gap: Nat;
-                 peano.lessOrEqual(succNat(n), gap) ->
-                 cappedRun(p, q, gap, succNat(succNat(n))) =
-                   segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-            [using specialize theReadsAsStep(p, q)]
-          @all-counts |
-            forall n: Nat; forall gap: Nat;
-              peano.lessOrEqual(n, gap) ->
-              cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-            [using instantiation peano.induction(
-              (fun k: Nat => forall gap: Nat;
-                 peano.lessOrEqual(k, gap) ->
-                 cappedRun(p, q, gap, succNat(k)) = segment(p, q, k, monusNat(gap, k), k)))
-              base-case induction-step-for-all-n]
-        }
-      @discharge-q |
-        forall q: Poly; forall n, gap: Nat;
-          peano.lessOrEqual(n, gap) ->
-          cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall n, gap: Nat;
-      peano.lessOrEqual(n, gap) ->
-      cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-    [by generalize generalize-p]
-qed
+// -- A CAPPED RUN IS A SEGMENT SUM ----------------------------------------------------------
 
-// The base: one term on each side, p_0 times q at the full gap.
-lemma theReadsAsBase:
-  forall p, q: Poly; forall gap: Nat;
-    peano.lessOrEqual(ZERO_NAT, gap) ->
-    cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-      segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
+// The capped run over the first n positions of a total is the sum over the first n positions
+// of any family reading the terms a_t b_s for t + s = total.
+lemma aCappedRunIsASegmentSum:
+  forall p, q: Poly; forall gap: Nat; forall family: RingMap;
+    (forall first_index, second_index: Nat;
+       addNat(first_index, second_index) = gap ->
+       valueAtRingMap(family, numeralNat(first_index)) =
+         mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+    forall n: Nat;
+      peano.lessOrEqual(n, succNat(gap)) ->
+      cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
 proof
   @generalize-p |
     fix p: Poly {
@@ -6452,221 +6455,195 @@ proof
         fix q: Poly {
           @generalize-gap |
             fix gap: Nat {
-              @the-run-at-one |
-                cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-                  addRing(cappedRun(p, q, gap, ZERO_NAT),
-                    mulRing(coeff(p, ZERO_NAT), coeff(q, monusNat(gap, ZERO_NAT))))
-                [using specialize cappedRunSucc(p, q, gap, ZERO_NAT)]
-              @the-empty-run |
-                cappedRun(p, q, gap, ZERO_NAT) = ZERO_RING
-                [using specialize cappedRunZero(p, q, gap)]
-              @adding-nothing |
-                addRing(ZERO_RING, mulRing(coeff(p, ZERO_NAT), coeff(q, monusNat(gap, ZERO_NAT)))) =
-                  mulRing(coeff(p, ZERO_NAT), coeff(q, monusNat(gap, ZERO_NAT)))
-                [using specialize addRingZeroLeft(
-                  mulRing(coeff(p, ZERO_NAT), coeff(q, monusNat(gap, ZERO_NAT))))]
-              @the-segment-at-zero |
-                segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT) =
-                  mulRing(coeff(p, ZERO_NAT), coeff(q, monusNat(gap, ZERO_NAT)))
-                [using specialize segmentZero(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT))]
-              @the-equality |
-                cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-                  segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
-                [using simplify the-run-at-one the-empty-run adding-nothing the-segment-at-zero]
-              @conclusion-the-base |
-                peano.lessOrEqual(ZERO_NAT, gap) ->
-                cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-                  segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
-                [using tautology the-equality]
+              @generalize-family |
+                fix family: RingMap {
+                  @given-the-family-reads-the-terms |
+                    assume forall first_index, second_index: Nat;
+                        addNat(first_index, second_index) = gap ->
+                        valueAtRingMap(family, numeralNat(first_index)) =
+                          mulRing(coeff(p, first_index), coeff(q, second_index)) {
+                      @the-family-reads-the-terms |
+                        forall first_index, second_index: Nat;
+                          addNat(first_index, second_index) = gap ->
+                          valueAtRingMap(family, numeralNat(first_index)) =
+                            mulRing(coeff(p, first_index), coeff(q, second_index))
+                        [by hypothesis given-the-family-reads-the-terms]
+                      @the-empty-segment-is-finite |
+                        isFinite(segment(ZERO_NAT))
+                        [using specialize set_monoid.aSegmentIsFinite(ZERO_NAT)]
+                      @base-case-proof |
+                        assume peano.lessOrEqual(ZERO_NAT, succNat(gap)) {
+                          @the-empty-run |
+                            cappedRun(p, q, gap, ZERO_NAT) = ZERO_RING
+                            [using specialize cappedRunZero(p, q, gap)]
+                          @the-empty-sum |
+                            setSumRingMap(segment(ZERO_NAT), family) = ZERO_RING
+                            [using specialize ring_segment.theRingSumOverTheEmptySegmentIsZero(
+                              family)]
+                          @conclusion-the-empty-run-is-the-empty-sum |
+                            cappedRun(p, q, gap, ZERO_NAT) =
+                              setSumRingMap(segment(ZERO_NAT), family)
+                            [using simplify the-empty-run the-empty-sum]
+                        }
+                      @base-case |
+                        peano.lessOrEqual(ZERO_NAT, succNat(gap)) ->
+                        cappedRun(p, q, gap, ZERO_NAT) = setSumRingMap(segment(ZERO_NAT), family)
+                        [by discharge base-case-proof]
+                      @induction-step |
+                        fix k: Nat {
+                          @the-segment-is-finite |
+                            isFinite(segment(k))
+                            [using specialize set_monoid.aSegmentIsFinite(k)]
+                          @the-next-segment-is-finite |
+                            isFinite(segment(succNat(k)))
+                            [using specialize set_monoid.aSegmentIsFinite(succNat(k))]
+                          @given-inductive-hypothesis |
+                            assume peano.lessOrEqual(k, succNat(gap)) ->
+                              cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family) {
+                              @inductive-hypothesis |
+                                peano.lessOrEqual(k, succNat(gap)) ->
+                                cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family)
+                                [by hypothesis given-inductive-hypothesis]
+                              @given-the-next-length-is-in-range |
+                                assume peano.lessOrEqual(succNat(k), succNat(gap)) {
+                                  @the-next-length-is-in-range |
+                                    peano.lessOrEqual(succNat(k), succNat(gap))
+                                    [by hypothesis given-the-next-length-is-in-range]
+                                  @k-is-at-most-the-gap |
+                                    peano.lessOrEqual(k, gap)
+                                    [using specialize peano.succReflectsAtMost(k, gap)
+                                      the-next-length-is-in-range]
+                                  @the-gap-is-at-most-its-successor |
+                                    peano.lessOrEqual(gap, succNat(gap))
+                                    [using specialize peano.aNatIsAtMostItsSuccessor(gap)]
+                                  @the-length-is-in-range |
+                                    peano.lessOrEqual(k, succNat(gap))
+                                    [using specialize peano.lessOrEqualTransitive(k, gap,
+                                      succNat(gap)) k-is-at-most-the-gap
+                                      the-gap-is-at-most-its-successor]
+                                  @the-run-below |
+                                    cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family)
+                                    [using tautology inductive-hypothesis the-length-is-in-range]
+                                  @the-run-grows |
+                                    cappedRun(p, q, gap, succNat(k)) =
+                                      addRing(cappedRun(p, q, gap, k),
+                                        mulRing(coeff(p, k), coeff(q, monusNat(gap, k))))
+                                    [using specialize cappedRunSucc(p, q, gap, k)]
+                                  @the-gap-recovers |
+                                    addNat(monusNat(gap, k), k) = gap
+                                    [using specialize peano.monusThenAddRecoversTheMinuend(k, gap)
+                                      k-is-at-most-the-gap]
+                                  @the-sum-commutes |
+                                    addNat(monusNat(gap, k), k) = addNat(k, monusNat(gap, k))
+                                    [using specialize peano.addIsCommutative(monusNat(gap, k), k)]
+                                  @the-indices-total |
+                                    addNat(k, monusNat(gap, k)) = gap
+                                    [by rewrite the-sum-commutes the-gap-recovers]
+                                  @the-top-term |
+                                    valueAtRingMap(family, numeralNat(k)) =
+                                      mulRing(coeff(p, k), coeff(q, monusNat(gap, k)))
+                                    [using specialize the-family-reads-the-terms(k,
+                                      monusNat(gap, k)) the-indices-total]
+                                  @the-sum-grows |
+                                    setSumRingMap(segment(succNat(k)), family) =
+                                      addRing(setSumRingMap(segment(k), family),
+                                        valueAtRingMap(family, numeralNat(k)))
+                                    [using specialize ring_segment.theRingSumOverTheNextSegmentAddsTheTopTerm(
+                                      family, k)]
+                                  @conclusion-the-next-run-is-the-next-sum |
+                                    cappedRun(p, q, gap, succNat(k)) =
+                                      setSumRingMap(segment(succNat(k)), family)
+                                    [using simplify the-run-grows the-run-below the-sum-grows
+                                      the-top-term]
+                                }
+                              @next-length-in-range-implies-the-next-run-is-the-next-sum |
+                                peano.lessOrEqual(succNat(k), succNat(gap)) ->
+                                cappedRun(p, q, gap, succNat(k)) =
+                                  setSumRingMap(segment(succNat(k)), family)
+                                [by discharge given-the-next-length-is-in-range]
+                            }
+                          @induction-step-at-k |
+                            (peano.lessOrEqual(k, succNat(gap)) ->
+                             cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family)) ->
+                            (peano.lessOrEqual(succNat(k), succNat(gap)) ->
+                             cappedRun(p, q, gap, succNat(k)) =
+                               setSumRingMap(segment(succNat(k)), family))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          (peano.lessOrEqual(k, succNat(gap)) ->
+                           cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family)) ->
+                          (peano.lessOrEqual(succNat(k), succNat(gap)) ->
+                           cappedRun(p, q, gap, succNat(k)) =
+                             setSumRingMap(segment(succNat(k)), family))
+                        [by generalize induction-step]
+                      @conclusion-the-capped-run-is-the-sum |
+                        forall n: Nat;
+                          peano.lessOrEqual(n, succNat(gap)) ->
+                          cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
+                        [using instantiation peano.induction(
+                          (fun k: Nat =>
+                             peano.lessOrEqual(k, succNat(gap)) ->
+                             cappedRun(p, q, gap, k) = setSumRingMap(segment(k), family))) base-case
+                          induction-step-for-all-k]
+                    }
+                  @reading-the-terms-implies-the-capped-run-is-the-sum |
+                    (forall first_index, second_index: Nat;
+                       addNat(first_index, second_index) = gap ->
+                       valueAtRingMap(family, numeralNat(first_index)) =
+                         mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+                    forall n: Nat;
+                      peano.lessOrEqual(n, succNat(gap)) ->
+                      cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
+                    [by discharge given-the-family-reads-the-terms]
+                }
+              @discharge-family |
+                forall family: RingMap;
+                  (forall first_index, second_index: Nat;
+                     addNat(first_index, second_index) = gap ->
+                     valueAtRingMap(family, numeralNat(first_index)) =
+                       mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+                  forall n: Nat;
+                    peano.lessOrEqual(n, succNat(gap)) ->
+                    cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
+                [by generalize generalize-family]
             }
           @discharge-gap |
-            forall gap: Nat;
-              peano.lessOrEqual(ZERO_NAT, gap) ->
-              cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-                segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
+            forall gap: Nat; forall family: RingMap;
+              (forall first_index, second_index: Nat;
+                 addNat(first_index, second_index) = gap ->
+                 valueAtRingMap(family, numeralNat(first_index)) =
+                   mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+              forall n: Nat;
+                peano.lessOrEqual(n, succNat(gap)) ->
+                cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
             [by generalize generalize-gap]
         }
       @discharge-q |
-        forall q: Poly; forall gap: Nat;
-          peano.lessOrEqual(ZERO_NAT, gap) ->
-          cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-            segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
+        forall q: Poly; forall gap: Nat; forall family: RingMap;
+          (forall first_index, second_index: Nat;
+             addNat(first_index, second_index) = gap ->
+             valueAtRingMap(family, numeralNat(first_index)) =
+               mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+          forall n: Nat;
+            peano.lessOrEqual(n, succNat(gap)) ->
+            cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p, q: Poly; forall gap: Nat;
-      peano.lessOrEqual(ZERO_NAT, gap) ->
-      cappedRun(p, q, gap, succNat(ZERO_NAT)) =
-        segment(p, q, ZERO_NAT, monusNat(gap, ZERO_NAT), ZERO_NAT)
+    forall p, q: Poly; forall gap: Nat; forall family: RingMap;
+      (forall first_index, second_index: Nat;
+         addNat(first_index, second_index) = gap ->
+         valueAtRingMap(family, numeralNat(first_index)) =
+           mulRing(coeff(p, first_index), coeff(q, second_index))) ->
+      forall n: Nat;
+        peano.lessOrEqual(n, succNat(gap)) ->
+        cappedRun(p, q, gap, n) = setSumRingMap(segment(n), family)
     [by generalize generalize-p]
 qed
 
-// The step: the run gains its term at count succ(n); the segment peels the SAME term at its
-// front and leaves the segment one shorter with its second exponent raised — which
-// `peano.theGapDropsByOne` identifies with the hypothesis's gap. The two summands then
-// swap by commutativity.
-lemma theReadsAsStep:
-  forall p, q: Poly; forall n: Nat;
-    (forall gap: Nat;
-       peano.lessOrEqual(n, gap) ->
-       cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-    (forall gap: Nat;
-       peano.lessOrEqual(succNat(n), gap) ->
-       cappedRun(p, q, gap, succNat(succNat(n))) =
-         segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-n |
-            fix n: Nat {
-              @given-the-hypothesis |
-                assume forall gap: Nat;
-                    peano.lessOrEqual(n, gap) ->
-                    cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n) {
-                  @the-hypothesis |
-                    forall gap: Nat;
-                      peano.lessOrEqual(n, gap) ->
-                      cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-                    [by hypothesis given-the-hypothesis]
-                  @generalize-gap |
-                    fix gap: Nat {
-                      @given-the-bound |
-                        assume peano.lessOrEqual(succNat(n), gap) {
-                          @the-bound |
-                            peano.lessOrEqual(succNat(n), gap)
-                            [by hypothesis given-the-bound]
-                          @n-is-below-its-successor |
-                            peano.lessOrEqual(n, succNat(n))
-                            [using specialize peano.aNatIsAtMostItsSuccessor(n)]
-                          @the-lower-bound |
-                            peano.lessOrEqual(n, gap)
-                            [using specialize peano.lessOrEqualTransitive(n, succNat(n), gap)
-                              n-is-below-its-successor the-bound]
-                          @the-hypothesis-applies |
-                            cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)
-                            [using specialize the-hypothesis(gap) the-lower-bound]
-                          @the-run-grows |
-                            cappedRun(p, q, gap, succNat(succNat(n))) =
-                              addRing(cappedRun(p, q, gap, succNat(n)),
-                                mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))))
-                            [using specialize cappedRunSucc(p, q, gap, succNat(n))]
-                          @the-segment-peels |
-                            segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)) =
-                              addRing(
-                                mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))),
-                                segment(p, q, n, succNat(monusNat(gap, succNat(n))), n))
-                            [using specialize segmentSucc(p, q, n, monusNat(gap, succNat(n)), n)]
-                          @the-gap-drops |
-                            monusNat(gap, n) = succNat(monusNat(gap, succNat(n)))
-                            [using specialize peano.theGapDropsByOne(gap, n) the-bound]
-                          @the-gap-rises |
-                            succNat(monusNat(gap, succNat(n))) = monusNat(gap, n)
-                            [using simplify the-gap-drops]
-                          @the-segment-tail-matches |
-                            segment(p, q, n, succNat(monusNat(gap, succNat(n))), n) =
-                              segment(p, q, n, monusNat(gap, n), n)
-                            [by rewrite the-gap-rises the-tail-reflexivity]
-                          @the-tail-reflexivity |
-                            segment(p, q, n, monusNat(gap, n), n) =
-                              segment(p, q, n, monusNat(gap, n), n)
-                            [by reflexivity]
-                          @the-segment-expanded |
-                            segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)) =
-                              addRing(
-                                mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))),
-                                segment(p, q, n, monusNat(gap, n), n))
-                            [using simplify the-segment-peels the-segment-tail-matches]
-                          @the-run-expanded |
-                            cappedRun(p, q, gap, succNat(succNat(n))) =
-                              addRing(segment(p, q, n, monusNat(gap, n), n),
-                                mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))))
-                            [using simplify the-run-grows the-hypothesis-applies]
-                          @the-summands-swap |
-                            addRing(segment(p, q, n, monusNat(gap, n), n),
-                              mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n))))) =
-                              addRing(
-                                mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))),
-                                segment(p, q, n, monusNat(gap, n), n))
-                            [using specialize addRingIsCommutative(
-                              segment(p, q, n, monusNat(gap, n), n),
-                              mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))))]
-                          @the-segment-flipped |
-                            addRing(
-                              mulRing(coeff(p, succNat(n)), coeff(q, monusNat(gap, succNat(n)))),
-                              segment(p, q, n, monusNat(gap, n), n)) =
-                              segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n))
-                            [by symmetry the-segment-expanded]
-                          @conclusion-the-step |
-                            cappedRun(p, q, gap, succNat(succNat(n))) =
-                              segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n))
-                            [using chain the-run-expanded the-summands-swap the-segment-flipped]
-                        }
-                      @the-bound-gives-it |
-                        peano.lessOrEqual(succNat(n), gap) ->
-                        cappedRun(p, q, gap, succNat(succNat(n))) =
-                          segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n))
-                        [by discharge given-the-bound]
-                    }
-                  @all-gaps |
-                    forall gap: Nat;
-                      peano.lessOrEqual(succNat(n), gap) ->
-                      cappedRun(p, q, gap, succNat(succNat(n))) =
-                        segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n))
-                    [by generalize generalize-gap]
-                }
-              @the-hypothesis-gives-it |
-                (forall gap: Nat;
-                   peano.lessOrEqual(n, gap) ->
-                   cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-                (forall gap: Nat;
-                   peano.lessOrEqual(succNat(n), gap) ->
-                   cappedRun(p, q, gap, succNat(succNat(n))) =
-                     segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-                [by discharge given-the-hypothesis]
-            }
-          @discharge-n |
-            forall n: Nat;
-              (forall gap: Nat;
-                 peano.lessOrEqual(n, gap) ->
-                 cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-              (forall gap: Nat;
-                 peano.lessOrEqual(succNat(n), gap) ->
-                 cappedRun(p, q, gap, succNat(succNat(n))) =
-                   segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-            [by generalize generalize-n]
-        }
-      @discharge-q |
-        forall q: Poly; forall n: Nat;
-          (forall gap: Nat;
-             peano.lessOrEqual(n, gap) ->
-             cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-          (forall gap: Nat;
-             peano.lessOrEqual(succNat(n), gap) ->
-             cappedRun(p, q, gap, succNat(succNat(n))) =
-               segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall n: Nat;
-      (forall gap: Nat;
-         peano.lessOrEqual(n, gap) ->
-         cappedRun(p, q, gap, succNat(n)) = segment(p, q, n, monusNat(gap, n), n)) ->
-      (forall gap: Nat;
-         peano.lessOrEqual(succNat(n), gap) ->
-         cappedRun(p, q, gap, succNat(succNat(n))) =
-           segment(p, q, succNat(n), monusNat(gap, succNat(n)), succNat(n)))
-    [by generalize generalize-p]
-qed
-
-// -- A FULL CAPPED RUN IS THE CONVOLUTION ---------------------------------------------------
-// At its full length the capped run reads every pair summing to `gap`, which is what
-// `convolution(p, q, ZERO_NAT, gap)` reads. Composed: the run reads as a segment
-// (`aCappedRunReadsAsASegment` at n = gap, where the gap closes to ZERO), and a full segment
-// reads forwards as the convolution (`aFullSegmentReadsForwards`, already proved for
-// commutativity). With `mulPolyCoeff` this makes a full run a product COEFFICIENT, which is
-// what both associativity bridges turn on.
+// A full capped run is the convolution: both are the sum of one product term family.
 lemma aFullCappedRunIsTheConvolution:
   forall p, q: Poly; forall gap: Nat;
     cappedRun(p, q, gap, succNat(gap)) = convolution(p, q, ZERO_NAT, gap)
@@ -6677,25 +6654,43 @@ proof
         fix q: Poly {
           @generalize-gap |
             fix gap: Nat {
-              @gap-is-at-most-itself |
-                peano.lessOrEqual(gap, gap)
-                [using specialize peano.lessOrEqualRefl(gap)]
-              @the-run-reads-as-a-segment |
-                cappedRun(p, q, gap, succNat(gap)) = segment(p, q, gap, monusNat(gap, gap), gap)
-                [using specialize aCappedRunReadsAsASegment(p, q, gap, gap) gap-is-at-most-itself]
-              @the-gap-closes |
-                monusNat(gap, gap) = ZERO_NAT
-                [using specialize peano.monusSelfVanishes(gap)]
-              @the-segment-at-zero |
-                segment(p, q, gap, monusNat(gap, gap), gap) = segment(p, q, gap, ZERO_NAT, gap)
-                [by rewrite the-gap-closes]
-              @the-segment-reads-forwards |
-                segment(p, q, gap, ZERO_NAT, gap) = convolution(p, q, ZERO_NAT, gap)
-                [using specialize aFullSegmentReadsForwards(p, q, gap)]
-              @conclusion-the-full-run |
+              @the-segment-is-finite |
+                isFinite(segment(succNat(gap)))
+                [using specialize set_monoid.aSegmentIsFinite(succNat(gap))]
+              @the-family-exists |
+                exists family: RingMap; forall first_index, second_index: Nat;
+                  addNat(first_index, second_index) = gap ->
+                  valueAtRingMap(family, numeralNat(first_index)) =
+                    mulRing(coeff(p, first_index), coeff(q, second_index))
+                [using specialize aProductFamilyExists(p, q, gap)]
+              @with-chosen-family-chosen-family |
+                unpack chosen_family: RingMap from the-family-exists {
+                  @the-family-reads-the-terms |
+                    forall first_index, second_index: Nat;
+                      addNat(first_index, second_index) = gap ->
+                      valueAtRingMap(chosen_family, numeralNat(first_index)) =
+                        mulRing(coeff(p, first_index), coeff(q, second_index))
+                    [by hypothesis with-chosen-family-chosen-family]
+                  @the-full-length-is-in-range |
+                    peano.lessOrEqual(succNat(gap), succNat(gap))
+                    [using specialize peano.lessOrEqualRefl(succNat(gap))]
+                  @the-run-is-the-sum |
+                    cappedRun(p, q, gap, succNat(gap)) =
+                      setSumRingMap(segment(succNat(gap)), chosen_family)
+                    [using specialize aCappedRunIsASegmentSum(p, q, gap, chosen_family,
+                      succNat(gap)) the-family-reads-the-terms the-full-length-is-in-range]
+                  @the-convolution-is-the-sum |
+                    convolution(p, q, ZERO_NAT, gap) =
+                      setSumRingMap(segment(succNat(gap)), chosen_family)
+                    [using specialize aProductCoefficientIsASegmentSum(p, q, gap, chosen_family)
+                      the-family-reads-the-terms]
+                  @conclusion-the-full-run-is-the-convolution |
+                    cappedRun(p, q, gap, succNat(gap)) = convolution(p, q, ZERO_NAT, gap)
+                    [using simplify the-run-is-the-sum the-convolution-is-the-sum]
+                }
+              @conclusion-the-full-run-is-the-convolution-from-family |
                 cappedRun(p, q, gap, succNat(gap)) = convolution(p, q, ZERO_NAT, gap)
-                [using chain the-run-reads-as-a-segment the-segment-at-zero
-                  the-segment-reads-forwards]
+                [by unpacked with-chosen-family-chosen-family]
             }
           @discharge-gap |
             forall gap: Nat; cappedRun(p, q, gap, succNat(gap)) = convolution(p, q, ZERO_NAT, gap)
@@ -7492,384 +7487,6 @@ proof
     [by definition mul]
 qed
 
-lemma tailConvolutionZero:
-  forall p, q: Poly; forall m: Nat;
-    tailConvolution(p, q, ZERO_NAT, m) = mulRing(coeff(p, ZERO_NAT), coeff(q, m))
-proof
-  @conclusion |
-    forall p, q: Poly; forall m: Nat;
-      tailConvolution(p, q, ZERO_NAT, m) = mulRing(coeff(p, ZERO_NAT), coeff(q, m))
-    [by definition(0) tailConvolution]
-qed
-
-// The `succ` step, DERIVED rather than a clause: the definition descends by `prev` (the
-// l-value rule keeps patterns off the left), so this restates it at a successor, where
-// `prevOfSuccIsIdentity` collapses the `prev`. Every call site cites this theorem, not the clause, so
-// the clause's `j != ZERO_NAT` guard never reaches them.
-lemma tailConvolutionSucc:
-  forall p, q: Poly; forall j, m: Nat;
-    tailConvolution(p, q, succNat(j), m) =
-      addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)), tailConvolution(p, q, j, succNat(m)))
-proof
-  @the-recursive-clause |
-    forall p2: Poly; forall q2: Poly; forall j2: Nat; forall m2: Nat;
-      j2 != ZERO_NAT ->
-      tailConvolution(p2, q2, j2, m2) =
-        addRing(mulRing(coeff(p2, j2), coeff(q2, m2)),
-          tailConvolution(p2, q2, prevNat(j2), succNat(m2)))
-    [by definition(1) tailConvolution]
-  @prev-undoes-succ |
-    forall n: Nat; prevNat(succNat(n)) = n
-    [using theory(peano) prevOfSuccIsIdentity]
-  @a-successor-is-never-zero |
-    forall n: Nat; succNat(n) != ZERO_NAT
-    [using theory(peano) succNotZero]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @succ-j-is-nonzero |
-                    succNat(j) != ZERO_NAT
-                    [using specialize a-successor-is-never-zero(j)]
-                  @clause-at-the-successor |
-                    tailConvolution(p, q, succNat(j), m) =
-                      addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                        tailConvolution(p, q, prevNat(succNat(j)), succNat(m)))
-                    [using specialize the-recursive-clause(p, q, succNat(j), m) succ-j-is-nonzero]
-                  @prev-of-succ-j |
-                    prevNat(succNat(j)) = j
-                    [using specialize prev-undoes-succ(j)]
-                  @conclusion-step-at-j |
-                    tailConvolution(p, q, succNat(j), m) =
-                      addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                        tailConvolution(p, q, j, succNat(m)))
-                    [by rewrite prev-of-succ-j clause-at-the-successor]
-                }
-              @discharge-m |
-                forall m: Nat;
-                  tailConvolution(p, q, succNat(j), m) =
-                    addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                      tailConvolution(p, q, j, succNat(m)))
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat;
-              tailConvolution(p, q, succNat(j), m) =
-                addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-                  tailConvolution(p, q, j, succNat(m)))
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, m: Nat;
-          tailConvolution(p, q, succNat(j), m) =
-            addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)),
-              tailConvolution(p, q, j, succNat(m)))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, m: Nat;
-      tailConvolution(p, q, succNat(j), m) =
-        addRing(mulRing(coeff(p, succNat(j)), coeff(q, m)), tailConvolution(p, q, j, succNat(m)))
-    [by generalize generalize-p]
-qed
-
-lemma segmentZero:
-  forall p, q: Poly; forall j, k: Nat;
-    segment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k))
-proof
-  @conclusion |
-    forall p, q: Poly; forall j, k: Nat;
-      segment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k))
-    [by definition(0) segment]
-qed
-
-// The STEP at a successor pair, DERIVED rather than a clause: the definition descends by
-// `prev` on the length, so this restates it where both the length and the riding exponent are
-// successors, and `prevOfSuccIsIdentity` collapses each. Every consumer below cites this theorem, not
-// the clause, so the clause's `n != ZERO_NAT` guard never reaches them.
-lemma segmentSucc:
-  forall p, q: Poly; forall j, k, n: Nat;
-    segment(p, q, succNat(j), k, succNat(n)) =
-      addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)), segment(p, q, j, succNat(k), n))
-proof
-  @the-recursive-clause |
-    forall p2, q2: Poly; forall j2, k2, n2: Nat;
-      n2 != ZERO_NAT ->
-      segment(p2, q2, j2, k2, n2) =
-        addRing(mulRing(coeff(p2, j2), coeff(q2, k2)),
-          segment(p2, q2, prevNat(j2), succNat(k2), prevNat(n2)))
-    [by definition(1) segment]
-  @prev-undoes-succ |
-    forall n: Nat; prevNat(succNat(n)) = n
-    [using theory(peano) prevOfSuccIsIdentity]
-  @a-successor-is-never-zero |
-    forall n: Nat; succNat(n) != ZERO_NAT
-    [using theory(peano) succNotZero]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @generalize-n |
-                    fix n: Nat {
-                      @succ-n-is-nonzero |
-                        succNat(n) != ZERO_NAT
-                        [using specialize a-successor-is-never-zero(n)]
-                      // the riding exponent's own `prev(succ(j))` owes this, and the arm's
-                      // guard supplies only the LENGTH's — so it is proved here, before any
-                      // step writes the term.
-                      @succ-j-is-nonzero |
-                        succNat(j) != ZERO_NAT
-                        [using specialize a-successor-is-never-zero(j)]
-                      @clause-at-the-successor |
-                        segment(p, q, succNat(j), k, succNat(n)) =
-                          addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)),
-                            segment(p, q, prevNat(succNat(j)), succNat(k), prevNat(succNat(n))))
-                        [using specialize the-recursive-clause(p, q, succNat(j), k, succNat(n))
-                          succ-n-is-nonzero]
-                      @prev-of-succ-j |
-                        prevNat(succNat(j)) = j
-                        [using specialize prev-undoes-succ(j)]
-                      @prev-of-succ-n |
-                        prevNat(succNat(n)) = n
-                        [using specialize prev-undoes-succ(n)]
-                      @riding-exponent-collapsed |
-                        segment(p, q, succNat(j), k, succNat(n)) =
-                          addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)),
-                            segment(p, q, j, succNat(k), prevNat(succNat(n))))
-                        [by rewrite prev-of-succ-j clause-at-the-successor]
-                      @conclusion-step-at-j-k-n |
-                        segment(p, q, succNat(j), k, succNat(n)) =
-                          addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)),
-                            segment(p, q, j, succNat(k), n))
-                        [by rewrite prev-of-succ-n riding-exponent-collapsed]
-                    }
-                  @discharge-n |
-                    forall n: Nat;
-                      segment(p, q, succNat(j), k, succNat(n)) =
-                        addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)),
-                          segment(p, q, j, succNat(k), n))
-                    [by generalize generalize-n]
-                }
-              @discharge-k |
-                forall k, n: Nat;
-                  segment(p, q, succNat(j), k, succNat(n)) =
-                    addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)),
-                      segment(p, q, j, succNat(k), n))
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat;
-              segment(p, q, succNat(j), k, succNat(n)) =
-                addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)), segment(p, q, j, succNat(k), n))
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, k, n: Nat;
-          segment(p, q, succNat(j), k, succNat(n)) =
-            addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)), segment(p, q, j, succNat(k), n))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, k, n: Nat;
-      segment(p, q, succNat(j), k, succNat(n)) =
-        addRing(mulRing(coeff(p, succNat(j)), coeff(q, k)), segment(p, q, j, succNat(k), n))
-    [by generalize generalize-p]
-qed
-
-lemma rsegmentZero:
-  forall p, q: Poly; forall j, k: Nat;
-    rsegment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k))
-proof
-  @conclusion |
-    forall p, q: Poly; forall j, k: Nat;
-      rsegment(p, q, j, k, ZERO_NAT) = mulRing(coeff(p, j), coeff(q, k))
-    [by definition(0) rsegment]
-qed
-
-// The mirror of `segmentSucc`, derived the same way: the descent is on the length, so this
-// restates the clause where the length and the riding exponent `k` are both successors and
-// collapses each `prev`.
-lemma rsegmentSucc:
-  forall p, q: Poly; forall j, k, n: Nat;
-    rsegment(p, q, j, succNat(k), succNat(n)) =
-      addRing(mulRing(coeff(p, j), coeff(q, succNat(k))), rsegment(p, q, succNat(j), k, n))
-proof
-  @the-recursive-clause |
-    forall p2, q2: Poly; forall j2, k2, n2: Nat;
-      n2 != ZERO_NAT ->
-      rsegment(p2, q2, j2, k2, n2) =
-        addRing(mulRing(coeff(p2, j2), coeff(q2, k2)),
-          rsegment(p2, q2, succNat(j2), prevNat(k2), prevNat(n2)))
-    [by definition(1) rsegment]
-  @prev-undoes-succ |
-    forall n: Nat; prevNat(succNat(n)) = n
-    [using theory(peano) prevOfSuccIsIdentity]
-  @a-successor-is-never-zero |
-    forall n: Nat; succNat(n) != ZERO_NAT
-    [using theory(peano) succNotZero]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @generalize-n |
-                    fix n: Nat {
-                      @succ-n-is-nonzero |
-                        succNat(n) != ZERO_NAT
-                        [using specialize a-successor-is-never-zero(n)]
-                      // the riding exponent's `prev(succ(k))` owes this; the arm's guard
-                      // supplies only the length's.
-                      @succ-k-is-nonzero |
-                        succNat(k) != ZERO_NAT
-                        [using specialize a-successor-is-never-zero(k)]
-                      @clause-at-the-successor |
-                        rsegment(p, q, j, succNat(k), succNat(n)) =
-                          addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                            rsegment(p, q, succNat(j), prevNat(succNat(k)), prevNat(succNat(n))))
-                        [using specialize the-recursive-clause(p, q, j, succNat(k), succNat(n))
-                          succ-n-is-nonzero]
-                      @prev-of-succ-k |
-                        prevNat(succNat(k)) = k
-                        [using specialize prev-undoes-succ(k)]
-                      @prev-of-succ-n |
-                        prevNat(succNat(n)) = n
-                        [using specialize prev-undoes-succ(n)]
-                      @riding-exponent-collapsed |
-                        rsegment(p, q, j, succNat(k), succNat(n)) =
-                          addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                            rsegment(p, q, succNat(j), k, prevNat(succNat(n))))
-                        [by rewrite prev-of-succ-k clause-at-the-successor]
-                      @conclusion-step-at-j-k-n |
-                        rsegment(p, q, j, succNat(k), succNat(n)) =
-                          addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                            rsegment(p, q, succNat(j), k, n))
-                        [by rewrite prev-of-succ-n riding-exponent-collapsed]
-                    }
-                  @discharge-n |
-                    forall n: Nat;
-                      rsegment(p, q, j, succNat(k), succNat(n)) =
-                        addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                          rsegment(p, q, succNat(j), k, n))
-                    [by generalize generalize-n]
-                }
-              @discharge-k |
-                forall k, n: Nat;
-                  rsegment(p, q, j, succNat(k), succNat(n)) =
-                    addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                      rsegment(p, q, succNat(j), k, n))
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat;
-              rsegment(p, q, j, succNat(k), succNat(n)) =
-                addRing(mulRing(coeff(p, j), coeff(q, succNat(k))),
-                  rsegment(p, q, succNat(j), k, n))
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, k, n: Nat;
-          rsegment(p, q, j, succNat(k), succNat(n)) =
-            addRing(mulRing(coeff(p, j), coeff(q, succNat(k))), rsegment(p, q, succNat(j), k, n))
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, k, n: Nat;
-      rsegment(p, q, j, succNat(k), succNat(n)) =
-        addRing(mulRing(coeff(p, j), coeff(q, succNat(k))), rsegment(p, q, succNat(j), k, n))
-    [by generalize generalize-p]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma segmentIsGrounded:
-  forall q, r: Poly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat; segmentGrounded(n) iff (segmentGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
-    [by definition segmentGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => segmentGrounded(k)))
-      the-generated-clause]
-  @generalize-q |
-    fix q: Poly {
-      @generalize-r |
-        fix r: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: Poly; forall j, k, n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: Poly; forall j, k, n: Nat; n != ZERO_NAT -> segmentGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma rsegmentIsGrounded:
-  forall q, r: Poly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat; rsegmentGrounded(n) iff (rsegmentGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
-    [by definition rsegmentGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => rsegmentGrounded(k)))
-      the-generated-clause]
-  @generalize-q |
-    fix q: Poly {
-      @generalize-r |
-        fix r: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: Poly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: Poly; forall j, k, n: Nat; n != ZERO_NAT -> rsegmentGrounded(n)
-    [by generalize generalize-q]
-qed
-
 // `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma tripleRowIsGrounded:
   forall p, q, r: Poly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowGrounded(n)
@@ -8497,48 +8114,6 @@ proof
     }
   @conclusion |
     forall p, q: Poly; forall j, m: Nat; m != ZERO_NAT -> convolutionGrounded(m)
-    [by generalize generalize-p]
-qed
-
-// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
-lemma tailConvolutionIsGrounded:
-  forall p: Poly; forall q: Poly; forall j: Nat; forall m: Nat;
-    j != ZERO_NAT -> tailConvolutionGrounded(j)
-proof
-  @the-generated-clause |
-    forall j: Nat;
-      tailConvolutionGrounded(j) iff (tailConvolutionGrounded(prevNat(j)) or prevNat(j) = ZERO_NAT)
-    [by definition tailConvolutionGrounded]
-  @grounded |
-    forall j: Nat; j != ZERO_NAT -> tailConvolutionGrounded(j)
-    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => tailConvolutionGrounded(k)))
-      the-generated-clause]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @grounded-at-j |
-                    j != ZERO_NAT -> tailConvolutionGrounded(j)
-                    [using specialize grounded(j)]
-                }
-              @discharge-m |
-                forall m: Nat; j != ZERO_NAT -> tailConvolutionGrounded(j)
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat; j != ZERO_NAT -> tailConvolutionGrounded(j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: Poly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionGrounded(j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: Poly; forall j, m: Nat; j != ZERO_NAT -> tailConvolutionGrounded(j)
     [by generalize generalize-p]
 qed
 

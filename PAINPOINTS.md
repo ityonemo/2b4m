@@ -51,13 +51,6 @@ suspending on it or falling through to `clauseOrigin`. It did not reproduce in 6
 `check std/complex.b4m`, 16 of them in parallel. Where it matters: any proof that cites a
 definition clause through an alias; a failing test that passes on rerun is the symptom.
 
-**84. A guarded oper applied inside a definition-clause body (the short form) is not checked
-for its guard.** A clause that uses `setSum` must carry `set.isFinite(...)` as its leading
-conjunct by hand, or `specialize definition(op)` later raises unproved guard obligations
-instead of the definition being rejected. Fixture:
-`/tmp/claude-1000/s/852857817044/scratchpad/wave1/matrices/guard-unchecked-in-definition-clause.b4m`.
-Inside a proof, a step that mentions a guarded term needs its guard as an earlier conjunction step.
-
 **85. A recursive oper with two guarded recursive arms generates a guard-split grounded
 predicate** that does not match the `aDescentByOneIsGrounded` hypothesis shape, so the
 termination obligation cannot be discharged; a `termination(peano)` block with two guarded

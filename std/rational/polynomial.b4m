@@ -35,6 +35,8 @@ theory gauss <<< "std/rational/polynomial/gauss.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory polynomial_monomial <<< "std/ring/polynomial/monomial.b4m"
 theory leading <<< "std/ring/polynomial/leading.b4m"
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory monoid_rational <<< "std/set/monoid/rational.b4m" // the model keys on its names
 
 sort Rat = rational.Rat
 sort Nat = peano.Nat
@@ -132,54 +134,6 @@ axiom degreeIsALeadingIndex:
 
 axiom degreeBoundsTheCoefficients:
   forall p: RatPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
-
-// The same partial sum grown at the BASE rather than the top. `ring_poly` needs it to prove
-// `polyMulIsCommutative` — the reversed product's partial sum IS this segment — and a model
-// must map every symbol the transferred proof mentions, so ℚ[x] declares it too.
-// Binders DECLARED `(j, m)` to match the clauses: the termination check reads base patterns by
-// SLOT, so the declared parameter names must agree with the clauses' own, or a mismatch makes
-// the generated predicate's base branch reflexive and lets the obligation be discharged
-// vacuously. The parser rejects such a mismatch outright.
-// The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
-// left, which the l-value rule requires of a recursive definition — every l-value argument
-// must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
-// `peano.prev` is guarded (`requires n != ZERO_RAT`) and the arm's own `j != ZERO_NAT` discharges it.
-//
-// Mirror of `convolution`: there the second index descends and the first ascends, here the
-// first descends and the second ascends. Termination asks only about the DESCENDING index.
-
-oper tailConvolution(p: RatPoly, q: RatPoly, j: Nat, m: Nat) => Rat:
-  tailConvolution(p, q, ZERO_NAT, m) = rational.mul(coeff(p, ZERO_NAT), coeff(q, m));
-  tailConvolution(p, q, j, m) =
-      rational.add(rational.mul(coeff(p, j), coeff(q, m)),
-        tailConvolution(p, q, peano.prev(j), peano.succ(m)))
-    when j != ZERO_NAT.
-  termination(peano): _, {tailConvolutionIsGrounded, qtailConvolutionGrounded}
-
-// And the two-bound generalization `ring_poly` inducts on: the n+1 terms starting at index m,
-// grown at the top. Same reason it is here — a transferred proof mentions it.
-// `n` IS THE LENGTH and the only descent; `j` and `k` are exponents that RIDE in the
-// payload. See the ring layer for the full reasoning.
-
-oper segment(p: RatPoly, q: RatPoly, j: Nat, k: Nat, n: Nat) => Rat:
-  segment(p, q, j, k, ZERO_NAT) = rational.mul(coeff(p, j), coeff(q, k));
-  segment(p, q, j, k, n) =
-      rational.add(rational.mul(coeff(p, j), coeff(q, k)),
-        segment(p, q, peano.prev(j), peano.succ(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {segmentIsGrounded, qsegmentGrounded}
-
-// the bottom-up capped run, mirror of `segment`
-// the mirror: the FIRST exponent rides up and the SECOND rides down, while `n` is the
-// LENGTH and the only descent. See the ring layer for the full reasoning.
-
-oper rsegment(p: RatPoly, q: RatPoly, j: Nat, k: Nat, n: Nat) => Rat:
-  rsegment(p, q, j, k, ZERO_NAT) = rational.mul(coeff(p, j), coeff(q, k));
-  rsegment(p, q, j, k, n) =
-      rational.add(rational.mul(coeff(p, j), coeff(q, k)),
-        rsegment(p, q, peano.succ(j), peano.prev(k), peano.prev(n)))
-    when n != ZERO_NAT.
-  termination(peano): _, {rsegmentIsGrounded, qrsegmentGrounded}
 
 // What this file proves:
 
@@ -701,6 +655,13 @@ model RatPolyIsARingPoly {
   peano.succ: peano.succ
   peano.add: peano.add
   peano_ordering.lessThan: peano.lessThan
+  monoid_ring.RingMap: monoid_rational.RatMap
+  monoid_ring.valueAt: monoid_rational.valueAt
+  monoid_ring.listingSum <- monoid_rational.listingSum
+  monoid_ring.listingProduct <- monoid_rational.listingProduct
+  monoid_ring.setSum <- monoid_rational.setSum
+  monoid_ring.setProduct <- monoid_rational.setProduct
+  monoid_ring.ringMapFromSpec <- monoid_rational.ratMapFromSpec
   ring_poly.Poly: RatPoly
   ring_poly.coeff: coeff
   ring_poly.ZERO: ZERO
@@ -724,9 +685,6 @@ model RatPolyIsARingPoly {
   ring_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
   ring_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
   ring_poly.convolution <- convolution
-  ring_poly.tailConvolution <- tailConvolution
-  ring_poly.segment <- segment
-  ring_poly.rsegment <- rsegment
   ring_poly.mul <- mul
 }
 
@@ -1852,7 +1810,7 @@ qed
 // -- THE TRIPLE-PRODUCT HELPERS, FOR THE ASSOCIATIVITY TRANSFER ----------------------------
 // `std/ring/polynomial.b4m` proves `mulIsAssociative` by a double-sum exchange over a family of
 // triple sums. A transfer RE-CHECKS the source proof, so ℚ[x] declares each helper with its defining
-// clauses, as it does for `tailConvolution` and `segment`. The index arithmetic is `monus`, which is
+// clauses. The index arithmetic is `monus`, which is
 // total, so nothing here owes a subtraction guard.
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
@@ -2230,88 +2188,6 @@ proof
     [using model(RatPolyIsARingPoly) ring_poly.convolutionSucc]
 qed
 
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma segmentIsGrounded:
-  forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      qsegmentGrounded(n) iff (qsegmentGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition qsegmentGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => qsegmentGrounded(index)))
-      the-generated-clause]
-  @generalize-q |
-    fix q: RatPoly {
-      @generalize-r |
-        fix r: RatPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-    [by generalize generalize-q]
-qed
-
-// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
-lemma rsegmentIsGrounded:
-  forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-proof
-  @the-generated-clause |
-    forall n: Nat;
-      qrsegmentGrounded(n) iff (qrsegmentGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-    [by definition qrsegmentGrounded]
-  @grounded |
-    forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => qrsegmentGrounded(index)))
-      the-generated-clause]
-  @generalize-q |
-    fix q: RatPoly {
-      @generalize-r |
-        fix r: RatPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-k |
-                fix k: Nat {
-                  @grounded-at-every-n |
-                    forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-                    [using tautology grounded]
-                }
-              @discharge-k |
-                forall k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-                [by generalize generalize-k]
-            }
-          @discharge-j |
-            forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-            [by generalize generalize-j]
-        }
-      @discharge-r |
-        forall r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-        [by generalize generalize-r]
-    }
-  @conclusion |
-    forall q, r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-    [by generalize generalize-q]
-qed
-
 // `termination(peano)`: the recursion descends by one on `k`; every other argument rides along.
 lemma evalUpToIsGrounded:
   forall p: RatPoly; forall x: Rat; forall k: peano.Nat;
@@ -2548,49 +2424,6 @@ proof
     }
   @conclusion |
     forall p, q: RatPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
-    [by generalize generalize-p]
-qed
-
-// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
-lemma tailConvolutionIsGrounded:
-  forall p: RatPoly; forall q: RatPoly; forall j: Nat; forall m: Nat;
-    j != ZERO_NAT -> qtailConvolutionGrounded(j)
-proof
-  @the-generated-clause |
-    forall j: Nat;
-      qtailConvolutionGrounded(j) iff
-      (qtailConvolutionGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
-    [by definition qtailConvolutionGrounded]
-  @grounded |
-    forall j: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
-    [using instantiation peano.aDescentByOneIsGrounded(
-      (fun index: Nat => qtailConvolutionGrounded(index))) the-generated-clause]
-  @generalize-p |
-    fix p: RatPoly {
-      @generalize-q |
-        fix q: RatPoly {
-          @generalize-j |
-            fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @grounded-at-j |
-                    j != ZERO_NAT -> qtailConvolutionGrounded(j)
-                    [using specialize grounded(j)]
-                }
-              @discharge-m |
-                forall m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
-                [by generalize generalize-m]
-            }
-          @discharge-j |
-            forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
-            [by generalize generalize-j]
-        }
-      @discharge-q |
-        forall q: RatPoly; forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
-        [by generalize generalize-q]
-    }
-  @conclusion |
-    forall p, q: RatPoly; forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
     [by generalize generalize-p]
 qed
 

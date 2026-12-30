@@ -1,0 +1,274 @@
+// std/set/monoid/rational.b4m — SUMS AND PRODUCTS OVER A FINITE SET OF RATIONALS.
+//
+// `std/set/monoid.b4m` at the carrier ℚ, under addition and under
+// multiplication. A `RatMap` is a family of rationals: a `Rat` at each `Element`, read by
+// `valueAt`, and `ratMapFromSpec` realizes a map from a specification. The additive fold
+// `listingSum` and sum `setSum` and the multiplicative fold `listingProduct` and product
+// `setProduct` are two models of the one finite-sum theory, `RatMapHasSetSums` and
+// `RatMapHasSetProducts`, so every theorem of that theory holds for both.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m" // the models key on its names
+theory monoid <<< "std/monoid.b4m" // the models key on its names
+theory commutative <<< "std/monoid/commutative.b4m" // the models key on its names
+theory rational <<< "std/rational.b4m"
+
+sort Nat = peano.Nat
+sort Rat = rational.Rat
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort RatMap
+
+const ZERO_RAT = rational.ZERO
+const ONE_RAT = rational.ONE
+const EMPTY_SET = set.EMPTY_SET
+const ZERO_NAT = peano.ZERO
+
+oper addRat = rational.add
+oper mulRat = rational.mul
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+oper segment = set.segment
+oper succNat = peano.succ
+
+pred member = set.member
+
+fact addRatIsAssociative = rational.addIsAssociative
+fact addRatZeroLeft = rational.addZeroLeft
+fact addRatZeroRight = rational.addZeroRight
+fact addRatIsCommutative = rational.addIsCommutative
+fact mulRatIsAssociative = rational.mulIsAssociative
+fact mulRatOneLeft = rational.mulOneLeft
+fact mulRatOneRight = rational.mulOneRight
+fact mulRatIsCommutative = rational.mulIsCommutative
+fact inductionNat = peano.induction
+
+pred isFinite = set.isFinite
+pred isListing = set_monoid.isListing
+
+oper valueAt(f: RatMap, x: Element) => Rat
+
+// `listingSum(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: RatMap, h: Fn) => Rat:
+  listingSum(ZERO_NAT, f, h) = ZERO_RAT;
+  listingSum(n, f, h) =
+      addRat(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+// `listingProduct(n, f, h)` multiplies the first `n` entries of the listing `h`, left to right.
+
+oper listingProduct(n: Nat, f: RatMap, h: Fn) => Rat:
+  listingProduct(ZERO_NAT, f, h) = ONE_RAT;
+  listingProduct(n, f, h) =
+      mulRat(listingProduct(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: RatMap) => Rat requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aRatSumExistsWhereTheSetIsFinite,
+  uniqueness: aRatSetHasAtMostOneSum
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: RatMap) => Rat requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: aRatProductExistsWhereTheSetIsFinite,
+  uniqueness: aRatSetHasAtMostOneProduct
+
+// Two maps whose values agree at every element are equal.
+axiom ratMapExtensionality:
+  forall first_map, second_map: RatMap;
+    (forall x: Element; valueAt(first_map, x) = valueAt(second_map, x)) -> first_map = second_map
+
+// A spec picking exactly one rational at each element is realized by a map.
+axiom ratMapFromSpec(spec(Element, Rat)):
+  (forall x: Element; exists value: Rat;
+     spec(x, value) and (forall value2: Rat; spec(x, value2) -> value = value2)) ->
+  (exists f: RatMap; forall x: Element; spec(x, valueAt(f, x)))
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RatMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff
+      (listingProductGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: RatMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: RatMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model RatMapHasListingSums {
+  monoid.Monoid: Rat
+  monoid.E: ZERO_RAT
+  monoid.op: addRat
+  monoid.opIsAssociative <- addRatIsAssociative
+  monoid.opIdentityLeft <- addRatZeroLeft
+  monoid.opIdentityRight <- addRatZeroRight
+  commutative.opIsCommutative <- addRatIsCommutative
+  set_monoid.Family: RatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- ratMapFromSpec
+}
+
+model RatMapHasListingProducts {
+  monoid.Monoid: Rat
+  monoid.E: ONE_RAT
+  monoid.op: mulRat
+  monoid.opIsAssociative <- mulRatIsAssociative
+  monoid.opIdentityLeft <- mulRatOneLeft
+  monoid.opIdentityRight <- mulRatOneRight
+  commutative.opIsCommutative <- mulRatIsCommutative
+  set_monoid.Family: RatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- ratMapFromSpec
+}
+
+lemma aRatSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RatMap;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Rat; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RatMap;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Rat; hasSetSum(A, f, sum_value)
+    [using model(RatMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRatSetHasAtMostOneSum:
+  forall A: Set; forall f: RatMap; forall first_value: Rat; forall second_value: Rat;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RatMap; forall first_value: Rat; forall second_value: Rat;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(RatMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+lemma aRatProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: RatMap;
+    isFinite(A) -> isFinite(A) -> exists product_value: Rat; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: RatMap;
+      isFinite(A) -> isFinite(A) -> exists product_value: Rat; hasSetProduct(A, f, product_value)
+    [using model(RatMapHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aRatSetHasAtMostOneProduct:
+  forall A: Set; forall f: RatMap; forall first_value: Rat; forall second_value: Rat;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: RatMap; forall first_value: Rat; forall second_value: Rat;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(RatMapHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model RatMapHasSetSums {
+  monoid.Monoid: Rat
+  monoid.E: ZERO_RAT
+  monoid.op: addRat
+  monoid.opIsAssociative <- addRatIsAssociative
+  monoid.opIdentityLeft <- addRatZeroLeft
+  monoid.opIdentityRight <- addRatZeroRight
+  commutative.opIsCommutative <- addRatIsCommutative
+  set_monoid.Family: RatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- ratMapFromSpec
+}
+
+model RatMapHasSetProducts {
+  monoid.Monoid: Rat
+  monoid.E: ONE_RAT
+  monoid.op: mulRat
+  monoid.opIsAssociative <- mulRatIsAssociative
+  monoid.opIdentityLeft <- mulRatOneLeft
+  monoid.opIdentityRight <- mulRatOneRight
+  commutative.opIsCommutative <- mulRatIsCommutative
+  set_monoid.Family: RatMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.setSum <- setProduct
+  set_monoid.familyFromSpec <- ratMapFromSpec
+}

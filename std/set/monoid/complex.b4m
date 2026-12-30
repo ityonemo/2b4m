@@ -1,0 +1,274 @@
+// std/set/monoid/complex.b4m — SUMS AND PRODUCTS OF COMPLEX NUMBERS OVER A FINITE SET.
+//
+// `std/set/monoid.b4m` at the carrier ℂ, under addition and under multiplication. A `ComplexMap` is
+// a family of complex numbers: a `Complex` at each `Element`, read by `valueAt`, and
+// `complexMapFromSpec` realizes a map from a specification. The additive fold `listingSum` and sum
+// `setSum` and the multiplicative fold `listingProduct` and product `setProduct` are two models of
+// the one finite-sum theory, `ComplexMapHasSetSums` and `ComplexMapHasSetProducts`, so every
+// theorem of that theory holds for both.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m" // the models key on its names
+theory monoid <<< "std/monoid.b4m" // the models key on its names
+theory commutative <<< "std/monoid/commutative.b4m" // the models key on its names
+theory complex <<< "std/complex.b4m"
+
+sort Nat = peano.Nat
+sort Complex = complex.Complex
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort ComplexMap
+
+const ZERO_COMPLEX = complex.ZERO
+const ONE_COMPLEX = complex.ONE
+const EMPTY_SET = set.EMPTY_SET
+const ZERO_NAT = peano.ZERO
+
+oper addComplex = complex.add
+oper mulComplex = complex.mul
+oper apply = homogeneous.apply
+oper numeral = set.numeral
+oper segment = set.segment
+oper succNat = peano.succ
+
+pred isFinite = set.isFinite
+pred isListing = set_monoid.isListing
+
+fact addComplexIsAssociative = complex.addIsAssociative
+fact addComplexZeroLeft = complex.addZeroLeft
+fact addComplexZeroRight = complex.addZeroRight
+fact addComplexIsCommutative = complex.addIsCommutative
+fact mulComplexIsAssociative = complex.mulIsAssociative
+fact mulComplexOneLeft = complex.mulOneLeft
+fact mulComplexOneRight = complex.mulOneRight
+fact mulComplexIsCommutative = complex.mulIsCommutative
+fact inductionNat = peano.induction
+
+oper valueAt(f: ComplexMap, x: Element) => Complex
+
+// `listingSum(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: ComplexMap, h: Fn) => Complex:
+  listingSum(ZERO_NAT, f, h) = ZERO_COMPLEX;
+  listingSum(n, f, h) =
+      addComplex(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+// `listingProduct(n, f, h)` multiplies the first `n` entries of the listing `h`, left to right.
+
+oper listingProduct(n: Nat, f: ComplexMap, h: Fn) => Complex:
+  listingProduct(ZERO_NAT, f, h) = ONE_COMPLEX;
+  listingProduct(n, f, h) =
+      mulComplex(listingProduct(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: ComplexMap) => Complex requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: aComplexSumExistsWhereTheSetIsFinite,
+  uniqueness: aComplexSetHasAtMostOneSum
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: ComplexMap) => Complex requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: aComplexProductExistsWhereTheSetIsFinite,
+  uniqueness: aComplexSetHasAtMostOneProduct
+
+// A spec picking exactly one complex number at each element is realized by a map.
+axiom complexMapFromSpec(spec(Element, Complex)):
+  (forall x: Element; exists value: Complex;
+     spec(x, value) and (forall value2: Complex; spec(x, value2) -> value = value2)) ->
+  (exists f: ComplexMap; forall x: Element; spec(x, valueAt(f, x)))
+
+// Two maps with the same value at every element are equal.
+axiom complexMapExtensionality:
+  forall f: ComplexMap; forall g: ComplexMap;
+    (forall x: Element; valueAt(f, x) = valueAt(g, x)) -> f = g
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: ComplexMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff
+      (listingProductGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: ComplexMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: ComplexMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model ComplexMapHasListingSums {
+  monoid.Monoid: Complex
+  monoid.E: ZERO_COMPLEX
+  monoid.op: addComplex
+  monoid.opIsAssociative <- addComplexIsAssociative
+  monoid.opIdentityLeft <- addComplexZeroLeft
+  monoid.opIdentityRight <- addComplexZeroRight
+  commutative.opIsCommutative <- addComplexIsCommutative
+  set_monoid.Family: ComplexMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- complexMapFromSpec
+}
+
+model ComplexMapHasListingProducts {
+  monoid.Monoid: Complex
+  monoid.E: ONE_COMPLEX
+  monoid.op: mulComplex
+  monoid.opIsAssociative <- mulComplexIsAssociative
+  monoid.opIdentityLeft <- mulComplexOneLeft
+  monoid.opIdentityRight <- mulComplexOneRight
+  commutative.opIsCommutative <- mulComplexIsCommutative
+  set_monoid.Family: ComplexMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- complexMapFromSpec
+}
+
+lemma aComplexSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: ComplexMap;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Complex; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: ComplexMap;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Complex; hasSetSum(A, f, sum_value)
+    [using model(ComplexMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aComplexSetHasAtMostOneSum:
+  forall A: Set; forall f: ComplexMap; forall first_value: Complex; forall second_value: Complex;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: ComplexMap; forall first_value: Complex; forall second_value: Complex;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(ComplexMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+lemma aComplexProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: ComplexMap;
+    isFinite(A) -> isFinite(A) -> exists product_value: Complex; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: ComplexMap;
+      isFinite(A) ->
+      isFinite(A) ->
+      exists product_value: Complex; hasSetProduct(A, f, product_value)
+    [using model(ComplexMapHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma aComplexSetHasAtMostOneProduct:
+  forall A: Set; forall f: ComplexMap; forall first_value: Complex; forall second_value: Complex;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: ComplexMap; forall first_value: Complex; forall second_value: Complex;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(ComplexMapHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model ComplexMapHasSetSums {
+  monoid.Monoid: Complex
+  monoid.E: ZERO_COMPLEX
+  monoid.op: addComplex
+  monoid.opIsAssociative <- addComplexIsAssociative
+  monoid.opIdentityLeft <- addComplexZeroLeft
+  monoid.opIdentityRight <- addComplexZeroRight
+  commutative.opIsCommutative <- addComplexIsCommutative
+  set_monoid.Family: ComplexMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- complexMapFromSpec
+}
+
+model ComplexMapHasSetProducts {
+  monoid.Monoid: Complex
+  monoid.E: ONE_COMPLEX
+  monoid.op: mulComplex
+  monoid.opIsAssociative <- mulComplexIsAssociative
+  monoid.opIdentityLeft <- mulComplexOneLeft
+  monoid.opIdentityRight <- mulComplexOneRight
+  commutative.opIsCommutative <- mulComplexIsCommutative
+  set_monoid.Family: ComplexMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.setSum <- setProduct
+  set_monoid.familyFromSpec <- complexMapFromSpec
+}
