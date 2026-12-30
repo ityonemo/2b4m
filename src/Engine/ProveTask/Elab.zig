@@ -823,13 +823,17 @@ pub fn conjuncts(self: *Elab, root: TermId, out: *std.ArrayList(TermId)) Allocat
     }
 }
 
-/// While elaborating a definition clause, `prop` follows from the clause fact `k` by conjunction
-/// elimination and disjunction introduction: it is a conjunct of `k`, or a disjunction one of whose
-/// sides follows that way. A clause has no proof step to cite, so it states its guard this way.
-fn coveredBy(self: *const Elab, k: TermId, prop: TermId) bool {
-    if (self.conjunctOf(k, prop)) return true;
+/// While elaborating a definition clause, `prop` follows from the facts the clause states (the
+/// `requires` of the defined symbol, a refined parameter, a `when` condition, the antecedents in
+/// front of it) by conjunction elimination and introduction and disjunction introduction: it is a
+/// conjunct of one of them, a conjunction whose sides each follow, or a disjunction one of whose
+/// sides follows. A clause has no proof step to cite, so it states its guard this way.
+fn clauseCovers(self: *const Elab, prop: TermId) bool {
+    for (self.definition_known.items) |k| if (self.conjunctOf(k, prop)) return true;
+    for (self.local_known.items) |k| if (self.conjunctOf(k, prop)) return true;
     const node = self.scratch.get(prop);
-    if (node == .bin and node.bin.op == .or_op) return self.coveredBy(k, node.bin.lhs) or self.coveredBy(k, node.bin.rhs);
+    if (node == .bin and node.bin.op == .and_op) return self.clauseCovers(node.bin.lhs) and self.clauseCovers(node.bin.rhs);
+    if (node == .bin and node.bin.op == .or_op) return self.clauseCovers(node.bin.lhs) or self.clauseCovers(node.bin.rhs);
     return false;
 }
 
@@ -865,9 +869,10 @@ fn requireKnown(self: *Elab, prop: TermId, loc: u32) Error!void {
     if (self.defining == null) {
         for (self.scope.items) |entry| if (self.scratch.occursFree(prop, entry.fvar)) return;
     }
-    for (self.definition_known.items) |k| if (self.coveredBy(k, prop)) return;
-    for (self.local_known.items) |k| {
-        if (self.conjunctOf(k, prop) or (self.defining != null and self.coveredBy(k, prop))) return;
+    if (self.defining != null) {
+        if (self.clauseCovers(prop)) return;
+    } else {
+        for (self.local_known.items) |k| if (self.conjunctOf(k, prop)) return;
     }
     if (known.guardLookup(prop, self.known_block)) |t| {
         known.met.append(self.arena, prop) catch return error.OutOfMemory;
