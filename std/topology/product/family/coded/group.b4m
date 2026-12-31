@@ -1,0 +1,481 @@
+// std/topology/product/family/coded/group.b4m — a family of groups and the pointwise product,
+// inverse and identity of the families of its product.
+//
+// The product of a family of spaces has the families of points as its points
+// (`std/topology/product/family/coded.b4m`). A family is a total function on the universe, and
+// only its values on the index set `INDICES` matter: two families that agree on `INDICES` are the
+// same point of the product as far as its topology and its factors go. So the pointwise product
+// of two families, their pointwise inverse and the identity family are not operations, since a
+// family has no canonical value off `INDICES` and fixing one would invent it. They are RELATIONS
+// stated on the indices: `isPointwiseProduct(h, f, g)` says `h` agrees on `INDICES` with the
+// entrywise product of `f` and `g`, and likewise for `isPointwiseInverse` and `isIdentityFamily`.
+// Each exists, and is determined up to agreement on `INDICES` (`agreesOnIndices`), and the group
+// laws hold up to that agreement.
+//
+// THE FAMILY OF GROUPS. At each index `index` of `INDICES` the group's elements are those `a` with
+// `inFactorAt(index, a)`. Its operation, inverse and identity are guarded by the index and by the
+// membership of their arguments, so a term outside a factor is not written. The axioms are the
+// laws of a group at each index, with the left identity and the left inverse as the primitives.
+//
+// A family has its ENTRIES IN THE FACTORS when its entry at each index lies in the factor there
+// (`hasEntriesInFactors`). The relations owe nothing off the factors, so each statement that uses
+// an operation at an entry assumes it.
+
+theory families <<< "std/topology/product/family/coded/families.b4m"
+theory partial <<< "std/function/partial.b4m"
+
+sort Element = families.Element
+sort Fn = families.Fn
+
+const INDICES = families.INDICES
+
+oper apply = families.apply
+
+pred member = families.member
+
+fact aFunctionOnADomainExists = partial.aFunctionOnADomainExists
+
+// The elements of the group at `index`.
+
+pred inFactorAt(index: Element, a: Element)
+
+// Both `a` and `b` lie in the group at `index`: the guard of the operation.
+
+pred inFactorsAt(index: Element, a: Element, b: Element) iff
+  (inFactorAt(index, a) and inFactorAt(index, b))
+
+oper opAt(index: Element, a: Element, b: Element) => Element requires inFactorsAt(index, a, b)
+oper inverseAt(index: Element, a: Element) => Element requires inFactorAt(index, a)
+oper identityAt(index: Element) => Element requires member(index, INDICES)
+
+axiom identityAtIsInTheFactor:
+  forall index: Element; member(index, INDICES) -> inFactorAt(index, identityAt(index))
+
+axiom opAtIsInTheFactor:
+  forall index: Element; forall a, b: Element;
+    member(index, INDICES) -> inFactorsAt(index, a, b) -> inFactorAt(index, opAt(index, a, b))
+
+axiom inverseAtIsInTheFactor:
+  forall index: Element; forall a: Element;
+    member(index, INDICES) -> inFactorAt(index, a) -> inFactorAt(index, inverseAt(index, a))
+
+axiom opAtIsAssociative:
+  forall index: Element; forall a, b, c: Element;
+    member(index, INDICES) ->
+    inFactorsAt(index, a, b) ->
+    inFactorsAt(index, b, c) ->
+    inFactorsAt(index, opAt(index, a, b), c) ->
+    inFactorsAt(index, a, opAt(index, b, c)) ->
+    opAt(index, opAt(index, a, b), c) = opAt(index, a, opAt(index, b, c))
+
+axiom opAtIdentityLeft:
+  forall index: Element; forall a: Element;
+    member(index, INDICES) ->
+    inFactorAt(index, a) ->
+    inFactorsAt(index, identityAt(index), a) ->
+    opAt(index, identityAt(index), a) = a
+
+axiom opAtInverseLeft:
+  forall index: Element; forall a: Element;
+    member(index, INDICES) ->
+    inFactorAt(index, a) ->
+    inFactorsAt(index, inverseAt(index, a), a) ->
+    opAt(index, inverseAt(index, a), a) = identityAt(index)
+
+pred hasEntriesInFactors(f: Fn) iff
+  (forall index: Element; member(index, INDICES) -> inFactorAt(index, apply(f, index)))
+pred agreesOnIndices(f: Fn, g: Fn) iff
+  (forall index: Element; member(index, INDICES) -> apply(f, index) = apply(g, index))
+pred isPointwiseProduct(h: Fn, f: Fn, g: Fn) iff
+  (forall index: Element;
+     member(index, INDICES) ->
+     inFactorsAt(index, apply(f, index), apply(g, index)) ->
+     apply(h, index) = opAt(index, apply(f, index), apply(g, index)))
+pred isPointwiseInverse(h: Fn, f: Fn) iff
+  (forall index: Element;
+     member(index, INDICES) ->
+     inFactorAt(index, apply(f, index)) ->
+     apply(h, index) = inverseAt(index, apply(f, index)))
+pred isIdentityFamily(f: Fn) iff
+  (forall index: Element; member(index, INDICES) -> apply(f, index) = identityAt(index))
+
+// Two entries in the factors form a pair of the guard.
+lemma twoEntriesInTheFactorsFormAPair:
+  forall index: Element; forall a, b: Element;
+    inFactorAt(index, a) -> inFactorAt(index, b) -> inFactorsAt(index, a, b)
+proof
+  @pair-means |
+    forall index: Element; forall a, b: Element;
+      inFactorsAt(index, a, b) iff (inFactorAt(index, a) and inFactorAt(index, b))
+    [by definition inFactorsAt]
+  @generalize-index |
+    fix index: Element {
+      @generalize-a |
+        fix a: Element {
+          @generalize-b |
+            fix b: Element {
+              @pair-means-at-the-entries |
+                inFactorsAt(index, a, b) iff (inFactorAt(index, a) and inFactorAt(index, b))
+                [using specialize pair-means(index, a, b)]
+              @conclusion-entries-form-a-pair |
+                inFactorAt(index, a) -> inFactorAt(index, b) -> inFactorsAt(index, a, b)
+                [using tautology pair-means-at-the-entries]
+            }
+          @discharge-b |
+            forall b: Element;
+              inFactorAt(index, a) -> inFactorAt(index, b) -> inFactorsAt(index, a, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Element;
+          inFactorAt(index, a) -> inFactorAt(index, b) -> inFactorsAt(index, a, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall index: Element; forall a, b: Element;
+      inFactorAt(index, a) -> inFactorAt(index, b) -> inFactorsAt(index, a, b)
+    [by generalize generalize-index]
+qed
+
+intheory aPointwiseProductExists
+
+// Strategy: the entrywise product is single valued on the indices, so a family with those
+// entries exists on the index set.
+theorem aPointwiseProductExists:
+  forall f, g: Fn;
+    hasEntriesInFactors(f) ->
+    hasEntriesInFactors(g) ->
+    exists product_family: Fn;
+      isPointwiseProduct(product_family, f, g) and hasEntriesInFactors(product_family)
+proof
+  @entries-mean |
+    forall f2: Fn;
+      hasEntriesInFactors(f2) iff
+      (forall index: Element; member(index, INDICES) -> inFactorAt(index, apply(f2, index)))
+    [by definition hasEntriesInFactors]
+  @product-means |
+    forall h2, f2, g2: Fn;
+      isPointwiseProduct(h2, f2, g2) iff
+      (forall index: Element;
+         member(index, INDICES) ->
+         inFactorsAt(index, apply(f2, index), apply(g2, index)) ->
+         apply(h2, index) = opAt(index, apply(f2, index), apply(g2, index)))
+    [by definition isPointwiseProduct]
+  @closure |
+    forall index: Element; forall a, b: Element;
+      member(index, INDICES) -> inFactorsAt(index, a, b) -> inFactorAt(index, opAt(index, a, b))
+    [by cite opAtIsInTheFactor]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @given-f-has-entries |
+            assume hasEntriesInFactors(f) {
+              @given-g-has-entries |
+                assume hasEntriesInFactors(g) {
+                  @f-has-entries |
+                    hasEntriesInFactors(f)
+                    [by hypothesis given-f-has-entries]
+                  @g-has-entries |
+                    hasEntriesInFactors(g)
+                    [by hypothesis given-g-has-entries]
+                  @f-entries-mean |
+                    hasEntriesInFactors(f) iff
+                    (forall index: Element;
+                       member(index, INDICES) -> inFactorAt(index, apply(f, index)))
+                    [using specialize entries-mean(f)]
+                  @g-entries-mean |
+                    hasEntriesInFactors(g) iff
+                    (forall index: Element;
+                       member(index, INDICES) -> inFactorAt(index, apply(g, index)))
+                    [using specialize entries-mean(g)]
+                  @f-entries |
+                    forall index: Element;
+                      member(index, INDICES) -> inFactorAt(index, apply(f, index))
+                    [using tautology f-entries-mean f-has-entries]
+                  @g-entries |
+                    forall index: Element;
+                      member(index, INDICES) -> inFactorAt(index, apply(g, index))
+                    [using tautology g-entries-mean g-has-entries]
+                  @generalize-y |
+                    fix y: Element {
+                      @given-y-in-the-indices |
+                        assume member(y, INDICES) {
+                          @y-in-the-indices |
+                            member(y, INDICES)
+                            [by hypothesis given-y-in-the-indices]
+                          @f-entry-in-the-factor |
+                            inFactorAt(y, apply(f, y))
+                            [using specialize f-entries(y) y-in-the-indices]
+                          @g-entry-in-the-factor |
+                            inFactorAt(y, apply(g, y))
+                            [using specialize g-entries(y) y-in-the-indices]
+                          @entries-form-a-pair |
+                            inFactorsAt(y, apply(f, y), apply(g, y))
+                            [using specialize twoEntriesInTheFactorsFormAPair(y, apply(f, y),
+                              apply(g, y)) f-entry-in-the-factor g-entry-in-the-factor]
+                          @given-specification-index |
+                            assume member(y, INDICES) {
+                              @given-specification-pair |
+                                assume inFactorsAt(y, apply(f, y), apply(g, y)) {
+                                  @specification-pair |
+                                    inFactorsAt(y, apply(f, y), apply(g, y))
+                                    [by hypothesis given-specification-pair]
+                                  @conclusion-value-is-itself |
+                                    opAt(y, apply(f, y), apply(g, y)) =
+                                      opAt(y, apply(f, y), apply(g, y))
+                                    [by reflexivity]
+                                }
+                              @specification-pair-implies-value-is-itself |
+                                inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                opAt(y, apply(f, y), apply(g, y)) =
+                                  opAt(y, apply(f, y), apply(g, y))
+                                [by discharge given-specification-pair]
+                            }
+                          @index-implies-value-is-itself |
+                            member(y, INDICES) ->
+                            inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                            opAt(y, apply(f, y), apply(g, y)) = opAt(y, apply(f, y), apply(g, y))
+                            [by discharge given-specification-index]
+                          @generalize-other-value |
+                            fix other_value: Element {
+                              @given-other-index-implies-value-is-itself |
+                                assume member(y, INDICES) ->
+                                  inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                  other_value = opAt(y, apply(f, y), apply(g, y)) {
+                                  @other-index-implies-value-is-itself |
+                                    member(y, INDICES) ->
+                                    inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                    other_value = opAt(y, apply(f, y), apply(g, y))
+                                    [by hypothesis given-other-index-implies-value-is-itself]
+                                  @other-value-is-the-product |
+                                    other_value = opAt(y, apply(f, y), apply(g, y))
+                                    [using tautology other-index-implies-value-is-itself
+                                      y-in-the-indices entries-form-a-pair]
+                                  @other-value-is-the-product-flipped |
+                                    opAt(y, apply(f, y), apply(g, y)) = other_value
+                                    [by symmetry other-value-is-the-product]
+                                }
+                              @other-index-implies-value-is-itself-implies-equal |
+                                (member(y, INDICES) ->
+                                 inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                 other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                                opAt(y, apply(f, y), apply(g, y)) = other_value
+                                [by discharge given-other-index-implies-value-is-itself]
+                            }
+                          @discharge-other-value |
+                            forall other_value: Element;
+                              (member(y, INDICES) ->
+                               inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                               other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                              opAt(y, apply(f, y), apply(g, y)) = other_value
+                            [by generalize generalize-other-value]
+                          @value-is-the-unique-specification-value |
+                            (member(y, INDICES) ->
+                             inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                             opAt(y, apply(f, y), apply(g, y)) =
+                               opAt(y, apply(f, y), apply(g, y))) and
+                            (forall other_value: Element;
+                               (member(y, INDICES) ->
+                                inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                               opAt(y, apply(f, y), apply(g, y)) = other_value)
+                            [using tautology index-implies-value-is-itself discharge-other-value]
+                          @conclusion-the-value-exists-uniquely |
+                            exists value: Element;
+                              (member(y, INDICES) ->
+                               inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                               value = opAt(y, apply(f, y), apply(g, y))) and
+                              (forall other_value: Element;
+                                 (member(y, INDICES) ->
+                                  inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                                  other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                                 value = other_value)
+                            [by witness(opAt(y, apply(f, y), apply(g, y)))
+                              value-is-the-unique-specification-value]
+                        }
+                      @in-the-indices-implies-the-value-exists-uniquely |
+                        member(y, INDICES) ->
+                        exists value: Element;
+                          (member(y, INDICES) ->
+                           inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                           value = opAt(y, apply(f, y), apply(g, y))) and
+                          (forall other_value: Element;
+                             (member(y, INDICES) ->
+                              inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                              other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                             value = other_value)
+                        [by discharge given-y-in-the-indices]
+                    }
+                  @discharge-y |
+                    forall y: Element;
+                      member(y, INDICES) ->
+                      exists value: Element;
+                        (member(y, INDICES) ->
+                         inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                         value = opAt(y, apply(f, y), apply(g, y))) and
+                        (forall other_value: Element;
+                           (member(y, INDICES) ->
+                            inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                            other_value = opAt(y, apply(f, y), apply(g, y))) ->
+                           value = other_value)
+                    [by generalize generalize-y]
+                  @the-product-family-exists |
+                    exists h: Fn; forall y: Element;
+                      member(y, INDICES) ->
+                      member(y, INDICES) ->
+                      inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                      apply(h, y) = opAt(y, apply(f, y), apply(g, y))
+                    [using instantiation aFunctionOnADomainExists(
+                      (fun y: Element => member(y, INDICES)),
+                      (fun y: Element, value: Element =>
+                         member(y, INDICES) ->
+                         inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                         value = opAt(y, apply(f, y), apply(g, y)))) discharge-y]
+                  @with-product-family-h |
+                    unpack h: Fn from the-product-family-exists {
+                      @product-entries |
+                        forall y: Element;
+                          member(y, INDICES) ->
+                          member(y, INDICES) ->
+                          inFactorsAt(y, apply(f, y), apply(g, y)) ->
+                          apply(h, y) = opAt(y, apply(f, y), apply(g, y))
+                        [by hypothesis with-product-family-h]
+                      @generalize-index |
+                        fix index: Element {
+                          @product-entries-at-the-index |
+                            member(index, INDICES) ->
+                            member(index, INDICES) ->
+                            inFactorsAt(index, apply(f, index), apply(g, index)) ->
+                            apply(h, index) = opAt(index, apply(f, index), apply(g, index))
+                            [by apply_at(index) product-entries]
+                          @conclusion-product-entry-at-the-index |
+                            member(index, INDICES) ->
+                            inFactorsAt(index, apply(f, index), apply(g, index)) ->
+                            apply(h, index) = opAt(index, apply(f, index), apply(g, index))
+                            [using tautology product-entries-at-the-index]
+                        }
+                      @discharge-index |
+                        forall index: Element;
+                          member(index, INDICES) ->
+                          inFactorsAt(index, apply(f, index), apply(g, index)) ->
+                          apply(h, index) = opAt(index, apply(f, index), apply(g, index))
+                        [by generalize generalize-index]
+                      @product-means-at-h |
+                        isPointwiseProduct(h, f, g) iff
+                        (forall index: Element;
+                           member(index, INDICES) ->
+                           inFactorsAt(index, apply(f, index), apply(g, index)) ->
+                           apply(h, index) = opAt(index, apply(f, index), apply(g, index)))
+                        [using specialize product-means(h, f, g)]
+                      @h-is-the-product |
+                        isPointwiseProduct(h, f, g)
+                        [using tautology product-means-at-h discharge-index]
+                      @generalize-entry-index |
+                        fix entry_index: Element {
+                          @given-entry-index-in-the-indices |
+                            assume member(entry_index, INDICES) {
+                              @entry-index-in-the-indices |
+                                member(entry_index, INDICES)
+                                [by hypothesis given-entry-index-in-the-indices]
+                              @f-entry-at-the-entry-index |
+                                inFactorAt(entry_index, apply(f, entry_index))
+                                [using specialize f-entries(entry_index) entry-index-in-the-indices]
+                              @g-entry-at-the-entry-index |
+                                inFactorAt(entry_index, apply(g, entry_index))
+                                [using specialize g-entries(entry_index) entry-index-in-the-indices]
+                              @entries-form-a-pair-at-the-entry-index |
+                                inFactorsAt(entry_index, apply(f, entry_index),
+                                  apply(g, entry_index))
+                                [using specialize twoEntriesInTheFactorsFormAPair(entry_index,
+                                  apply(f, entry_index), apply(g, entry_index))
+                                  f-entry-at-the-entry-index g-entry-at-the-entry-index]
+                              @product-entry-at-the-entry-index |
+                                member(entry_index, INDICES) ->
+                                inFactorsAt(entry_index, apply(f, entry_index),
+                                  apply(g, entry_index)) ->
+                                apply(h, entry_index) =
+                                  opAt(entry_index, apply(f, entry_index), apply(g, entry_index))
+                                [by apply_at(entry_index) discharge-index]
+                              @entry-of-h-is-the-product |
+                                apply(h, entry_index) =
+                                  opAt(entry_index, apply(f, entry_index), apply(g, entry_index))
+                                [using tautology product-entry-at-the-entry-index
+                                  entry-index-in-the-indices entries-form-a-pair-at-the-entry-index]
+                              @closure-at-the-entry-index |
+                                member(entry_index, INDICES) ->
+                                inFactorsAt(entry_index, apply(f, entry_index),
+                                  apply(g, entry_index)) ->
+                                inFactorAt(entry_index,
+                                  opAt(entry_index, apply(f, entry_index), apply(g, entry_index)))
+                                [by apply_at(entry_index, apply(f, entry_index),
+                                  apply(g, entry_index)) closure]
+                              @product-in-the-factor |
+                                inFactorAt(entry_index,
+                                  opAt(entry_index, apply(f, entry_index), apply(g, entry_index)))
+                                [using tautology closure-at-the-entry-index
+                                  entry-index-in-the-indices entries-form-a-pair-at-the-entry-index]
+                              @conclusion-entry-of-h-in-the-factor |
+                                inFactorAt(entry_index, apply(h, entry_index))
+                                [by rewrite entry-of-h-is-the-product product-in-the-factor]
+                            }
+                          @entry-index-implies-entry-of-h-in-the-factor |
+                            member(entry_index, INDICES) ->
+                            inFactorAt(entry_index, apply(h, entry_index))
+                            [by discharge given-entry-index-in-the-indices]
+                        }
+                      @discharge-entry-index |
+                        forall entry_index: Element;
+                          member(entry_index, INDICES) ->
+                          inFactorAt(entry_index, apply(h, entry_index))
+                        [by generalize generalize-entry-index]
+                      @entries-mean-at-h |
+                        hasEntriesInFactors(h) iff
+                        (forall index: Element;
+                           member(index, INDICES) -> inFactorAt(index, apply(h, index)))
+                        [using specialize entries-mean(h)]
+                      @h-has-entries |
+                        hasEntriesInFactors(h)
+                        [using tautology entries-mean-at-h discharge-entry-index]
+                      @product-with-entries |
+                        isPointwiseProduct(h, f, g) and hasEntriesInFactors(h)
+                        [using tautology h-is-the-product h-has-entries]
+                      @conclusion-product-exists-from-h |
+                        exists h2: Fn; isPointwiseProduct(h2, f, g) and hasEntriesInFactors(h2)
+                        [by witness(h) product-with-entries]
+                    }
+                  @conclusion-product-exists |
+                    exists product_family: Fn;
+                      isPointwiseProduct(product_family, f, g) and
+                      hasEntriesInFactors(product_family)
+                    [by unpacked with-product-family-h]
+                }
+              @g-has-entries-implies-product-exists |
+                hasEntriesInFactors(g) ->
+                exists product_family: Fn;
+                  isPointwiseProduct(product_family, f, g) and hasEntriesInFactors(product_family)
+                [by discharge given-g-has-entries]
+            }
+          @f-has-entries-implies-product-exists |
+            hasEntriesInFactors(f) ->
+            hasEntriesInFactors(g) ->
+            exists product_family: Fn;
+              isPointwiseProduct(product_family, f, g) and hasEntriesInFactors(product_family)
+            [by discharge given-f-has-entries]
+        }
+      @discharge-g |
+        forall g: Fn;
+          hasEntriesInFactors(f) ->
+          hasEntriesInFactors(g) ->
+          exists product_family: Fn;
+            isPointwiseProduct(product_family, f, g) and hasEntriesInFactors(product_family)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn;
+      hasEntriesInFactors(f) ->
+      hasEntriesInFactors(g) ->
+      exists product_family: Fn;
+        isPointwiseProduct(product_family, f, g) and hasEntriesInFactors(product_family)
+    [by generalize generalize-f]
+qed
