@@ -128,7 +128,7 @@ Wave 1, partly built. Depends on: general topology and filters. Unlocks: one top
 
 Remaining:
 
-- the consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic functions) citing the topology's facts, with the theorems the refactor makes redundant deleted (`std/real/metric/{open,compact}.b4m`, `std/complex/contour.b4m`);
+- the consumers: Heine–Borel, compact sets of reals and the extreme and intermediate value theorems are built at the topology level (`std/real/{heine-borel,compact,connected}.b4m`, `std/real/continuity/`); remaining are contour integration and holomorphic functions citing the topology's facts, and deleting the metric layer (`std/real/metric/{open,compact}.b4m` are still cited by `std/real/heine-borel.b4m`, `std/real/metric.b4m`, `std/real/metric/{holomorphic,topology}.b4m`, `std/real/continuity/topology.b4m` and the `std/complex` compact, topology and continuity files), which needs the ℝ topology rebuilt without the metric layer;
 - profinite: compactness of a profinite group by the product theorem (`std/choice/ultrafilter/tychonoff/compact.b4m`; needs the `FnSet` bridge and a topological-group layer), and the closed subgroup of a profinite group being profinite; the maps `interior`, `closure`, `WHOLE_SPACE` and `isClosed` are not mapped by the `FnSet` model;
 - a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself (it needs the filter theory at two sorts);
 - the third space of a quotient as a model of the root, if a consumer needs laws on it; std's compactness for metric spaces is still the separate metric one.
@@ -158,7 +158,7 @@ Remaining, wave 2 (user, 2026-12-29): the units group model onto the doubly refi
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort). A model onto `VecN where P` transfers when it nominates one closure per layer (`-| vec_n.aSumHasLengthN, sumIsGood`; PAINPOINT 120 has the trap); the instance itself is not built.
+Remaining: none in this entry; the refinement inside a refinement is built (`std/vec/scaling/laws/orthogonal.b4m`: `OrthogonalVecNs = VecN where isOrthogonal`, one closure per layer in `OrthogonalVecNsAreAModule`).
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
