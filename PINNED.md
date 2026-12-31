@@ -404,3 +404,22 @@ the same.
   misses a consistency review;
 - `--axioms` grouping them under one heading, so a reader sees "builders" separately from the
   substantive axioms (the other half of the smallness item, PINNED 26).
+
+## 28. `std/theories`: deep-topic theories that other domains seldom call
+
+A directory for theories that are deep in one topic and only occasionally called from another
+domain. A generic tool every domain uses stays bare in `std` (`std/embedding.b4m` is one); a theory
+belongs in `std/theories` when it is a capstone of its own subject.
+
+Residents, each named for its subject and not its author where a subject name exists:
+
+- Galois theory, with the field-automorphism material it rests on (`std/field/automorphism`,
+  `std/field/cyclotomic-character`);
+- Tychonoff theory, the product of compact spaces (`std/topology/tychonoff`);
+- character theory: characters of a finite abelian group, orthogonality, the dual group. No file
+  exists yet; the L-series and GRH work need it, and it is the non-eponymous first resident;
+- C-star theory, expected only if the analysis grows that far.
+
+Eponyms stay the names of headline theorems (`tychonoffsTheorem`); the directory names a subject.
+The move rewrites the importers of every moved file, so each resident moves as one change that
+keeps the theorem count identical, with the strict sweep run once at its end.
