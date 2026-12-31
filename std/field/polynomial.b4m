@@ -22,6 +22,8 @@ theory accessed <<< "std/accessed.b4m"
 theory field <<< "std/field.b4m"
 theory field_commutative <<< "std/field/commutative.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
+theory domain <<< "std/ring/polynomial/domain.b4m" // the model transfers its theorems
+theory integral_domain <<< "std/ring/integral-domain.b4m" // the model keys on its names
 theory ring_power <<< "std/ring/power.b4m"
 theory ring_mono <<< "std/ring/polynomial/monomial.b4m"
 theory peano <<< "std/peano.b4m"
@@ -1404,6 +1406,8 @@ model PolyIsARingPoly {
   ring_poly.tripleTri <- tripleTri
   ring_poly.tripleRows <- tripleRows
   ring_mono.monomial <- monomial
+  integral_domain.noZeroDivisors <- field.noZeroDivisors
+  integral_domain.oneNotZero <- field.oneNotZero
 }
 
 // `F[x]` is a ring, so the laws that follow from a ring's axioms are the ring's own.
@@ -7760,180 +7764,26 @@ proof
     [using model(PolyIsARingPoly) ring_poly.theProductVanishesAboveTheDegreeSum]
 qed
 
-// A polynomial with a nonvanishing coefficient is not the zero polynomial.
-// Transferred from `std/ring/polynomial.b4m`: pure coefficient reasoning, citing no field
-// property, so the ring layer owns it. Statement unchanged, so every consumer here is
-// untouched.
-lemma aNonvanishingCoefficientMakesItNonzero:
-  forall p: Poly; forall i: Nat; (not (coeff(p, i) = ZERO_FIELD)) -> (not (p = ZERO))
-proof
-  @conclusion |
-    forall p: Poly; forall i: Nat; (not (coeff(p, i) = ZERO_FIELD)) -> (not (p = ZERO))
-    [using model(PolyIsARingPoly) ring_poly.aNonvanishingCoefficientMakesItNonzero]
-qed
-
-// A PRODUCT OF NONZEROS IS NONZERO: its coefficient at the degree sum is the product of two
-// nonvanishing leading coefficients, and a field has no zero divisors.
+// A PRODUCT OF NONZEROS IS NONZERO: a field is an integral domain, so this is the ring
+// polynomial layer's theorem transferred through `PolyIsARingPoly`.
 theorem aProductOfNonzerosIsNonzero:
   forall p, q: Poly; (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
 proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @given-p-nonzero |
-            assume not (p = ZERO) {
-              @p-nonzero |
-                not (p = ZERO)
-                [by hypothesis given-p-nonzero]
-              @given-q-nonzero |
-                assume not (q = ZERO) {
-                  @q-nonzero |
-                    not (q = ZERO)
-                    [by hypothesis given-q-nonzero]
-                  // each is bounded by its own degree, with a surviving leading coefficient
-                  @p-bounded |
-                    hasDegreeAtMost(p, degree(p))
-                    [using specialize degreeBoundsTheCoefficients(p) p-nonzero]
-                  @q-bounded |
-                    hasDegreeAtMost(q, degree(q))
-                    [using specialize degreeBoundsTheCoefficients(q) q-nonzero]
-                  @p-leads |
-                    not (coeff(p, degree(p)) = ZERO_FIELD)
-                    [using specialize degreeIsALeadingIndex(p) p-nonzero]
-                  @q-leads |
-                    not (coeff(q, degree(q)) = ZERO_FIELD)
-                    [using specialize degreeIsALeadingIndex(q) q-nonzero]
-                  // the product's coefficient at the degree sum
-                  @the-leading-product |
-                    coeff(mul(p, q), peano.add(degree(p), degree(q))) =
-                      mulField(coeff(p, degree(p)), coeff(q, degree(q)))
-                    [using specialize theProductsLeadingCoefficient(p, q, degree(p), degree(q))
-                      p-bounded q-bounded]
-                  // a field has no zero divisors
-                  @the-field-has-no-zero-divisors |
-                    mulField(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_FIELD ->
-                    (coeff(p, degree(p)) = ZERO_FIELD or coeff(q, degree(q)) = ZERO_FIELD)
-                    [using specialize field.noZeroDivisors(coeff(p, degree(p)),
-                      coeff(q, degree(q)))]
-                  @the-leading-product-survives |
-                    not (mulField(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_FIELD)
-                    [using tautology the-field-has-no-zero-divisors p-leads q-leads]
-                  @the-products-coefficient-survives |
-                    not (coeff(mul(p, q), peano.add(degree(p), degree(q))) = ZERO_FIELD)
-                    [by rewrite the-leading-product the-leading-product-survives]
-                  @conclusion-the-product-is-nonzero |
-                    not (mul(p, q) = ZERO)
-                    [using specialize aNonvanishingCoefficientMakesItNonzero(mul(p, q),
-                      peano.add(degree(p), degree(q))) the-products-coefficient-survives]
-                }
-              @q-nonzero-implies |
-                (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
-                [by discharge given-q-nonzero]
-            }
-          @p-nonzero-implies |
-            (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
-            [by discharge given-p-nonzero]
-        }
-      @discharge-q |
-        forall q9: Poly; (not (p = ZERO)) -> (not (q9 = ZERO)) -> (not (mul(p, q9) = ZERO))
-        [by generalize generalize-q]
-    }
   @conclusion |
     forall p, q: Poly; (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
-    [by generalize generalize-p]
+    [using model(PolyIsARingPoly) domain.aProductOfNonzerosIsNonzero]
 qed
 
-// THE DEGREE OF A PRODUCT is the sum of the degrees. `degreeIsUnique` needs three things of
-// the index m+n: the product is nonzero, its coefficient there survives, and it bounds the
-// rest. The first two are the theorem above and its ingredient; the third is the
-// vanishing-above fact, read through `mulPolyCoeff`.
+// THE DEGREE OF A PRODUCT is the sum of the degrees: a field is an integral domain, so this is
+// the ring polynomial layer's theorem transferred through `PolyIsARingPoly`.
 theorem degreeOfAProduct:
   forall p, q: Poly;
     (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = peano.add(degree(p), degree(q))
 proof
-  @generalize-p |
-    fix p: Poly {
-      @generalize-q |
-        fix q: Poly {
-          @given-p-nonzero |
-            assume not (p = ZERO) {
-              @p-nonzero |
-                not (p = ZERO)
-                [by hypothesis given-p-nonzero]
-              @given-q-nonzero |
-                assume not (q = ZERO) {
-                  @q-nonzero |
-                    not (q = ZERO)
-                    [by hypothesis given-q-nonzero]
-                  @p-bounded |
-                    hasDegreeAtMost(p, degree(p))
-                    [using specialize degreeBoundsTheCoefficients(p) p-nonzero]
-                  @q-bounded |
-                    hasDegreeAtMost(q, degree(q))
-                    [using specialize degreeBoundsTheCoefficients(q) q-nonzero]
-                  @p-leads |
-                    not (coeff(p, degree(p)) = ZERO_FIELD)
-                    [using specialize degreeIsALeadingIndex(p) p-nonzero]
-                  @q-leads |
-                    not (coeff(q, degree(q)) = ZERO_FIELD)
-                    [using specialize degreeIsALeadingIndex(q) q-nonzero]
-                  // (1) the product is nonzero
-                  @the-product-is-nonzero |
-                    not (mul(p, q) = ZERO)
-                    [using specialize aProductOfNonzerosIsNonzero(p, q) p-nonzero q-nonzero]
-                  // (2) its coefficient at the degree sum survives
-                  @the-leading-product |
-                    coeff(mul(p, q), peano.add(degree(p), degree(q))) =
-                      mulField(coeff(p, degree(p)), coeff(q, degree(q)))
-                    [using specialize theProductsLeadingCoefficient(p, q, degree(p), degree(q))
-                      p-bounded q-bounded]
-                  @the-field-has-no-zero-divisors |
-                    mulField(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_FIELD ->
-                    (coeff(p, degree(p)) = ZERO_FIELD or coeff(q, degree(q)) = ZERO_FIELD)
-                    [using specialize field.noZeroDivisors(coeff(p, degree(p)),
-                      coeff(q, degree(q)))]
-                  @the-leading-product-survives |
-                    not (mulField(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_FIELD)
-                    [using tautology the-field-has-no-zero-divisors p-leads q-leads]
-                  @the-coefficient-survives |
-                    not (coeff(mul(p, q), peano.add(degree(p), degree(q))) = ZERO_FIELD)
-                    [by rewrite the-leading-product the-leading-product-survives]
-                  // (3) the degree sum bounds the product
-                  @the-product-is-bounded |
-                    hasDegreeAtMost(mul(p, q), peano.add(degree(p), degree(q)))
-                    [using specialize theDegreeSumBoundsTheProduct(p, q, degree(p), degree(q))
-                      p-bounded q-bounded]
-                  // degreeIsUnique closes it
-                  @the-degree-sum-is-the-degree |
-                    peano.add(degree(p), degree(q)) = degree(mul(p, q))
-                    [using specialize degreeIsUnique(mul(p, q), peano.add(degree(p), degree(q)))
-                      the-product-is-nonzero the-coefficient-survives the-product-is-bounded]
-                  @conclusion-the-degrees-add |
-                    degree(mul(p, q)) = peano.add(degree(p), degree(q))
-                    [by symmetry the-degree-sum-is-the-degree]
-                }
-              @q-nonzero-implies |
-                (not (q = ZERO)) -> degree(mul(p, q)) = peano.add(degree(p), degree(q))
-                [by discharge given-q-nonzero]
-            }
-          @p-nonzero-implies |
-            (not (p = ZERO)) ->
-            (not (q = ZERO)) ->
-            degree(mul(p, q)) = peano.add(degree(p), degree(q))
-            [by discharge given-p-nonzero]
-        }
-      @discharge-q |
-        forall q9: Poly;
-          (not (p = ZERO)) ->
-          (not (q9 = ZERO)) ->
-          degree(mul(p, q9)) = peano.add(degree(p), degree(q9))
-        [by generalize generalize-q]
-    }
   @conclusion |
     forall p, q: Poly;
       (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = peano.add(degree(p), degree(q))
-    [by generalize generalize-p]
+    [using model(PolyIsARingPoly) domain.degreeOfAProduct]
 qed
 
 // The degree sum bounds the product: above it every coefficient is a convolution that

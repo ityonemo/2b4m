@@ -21,9 +21,9 @@ theory accessed <<< "std/accessed.b4m"
 theory ring <<< "std/ring.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
-theory leading <<< "std/ring/polynomial/leading.b4m"
 theory mod_n <<< "std/integer/mod-n.b4m"
 theory mod_n_domain <<< "std/integer/mod-n-domain.b4m"
+theory domain <<< "std/ring/polynomial/domain.b4m" // the model transfers its theorems
 theory primes <<< "std/primes.b4m"
 theory peano <<< "std/peano.b4m"
 
@@ -1009,21 +1009,6 @@ proof
     [by generalize generalize-p]
 qed
 
-// The product's leading coefficient, transferred.
-lemma theProductsLeadingCoefficientInZn:
-  forall p, q: ZnPoly; forall m, n: Nat;
-    hasDegreeAtMost(p, m) ->
-    hasDegreeAtMost(q, n) ->
-    coeff(mul(p, q), addNat(m, n)) = mod_n.mul(coeff(p, m), coeff(q, n))
-proof
-  @conclusion |
-    forall p, q: ZnPoly; forall m, n: Nat;
-      hasDegreeAtMost(p, m) ->
-      hasDegreeAtMost(q, n) ->
-      coeff(mul(p, q), addNat(m, n)) = mod_n.mul(coeff(p, m), coeff(q, n))
-    [using model(ZnPolyIsARingPoly) leading.theProductsLeadingCoefficient]
-qed
-
 // A polynomial with a surviving coefficient is not the zero polynomial.
 theorem aSurvivingCoefficientMakesItNonzero:
   forall p: ZnPoly; forall i: Nat; (not (coeff(p, i) = mod_n.ZERO)) -> (not (p = ZERO))
@@ -1033,9 +1018,28 @@ proof
     [using model(ZnPolyIsARingPoly) ring_poly.aNonvanishingCoefficientMakesItNonzero]
 qed
 
+// A product of nonzero polynomials is nonzero when ℤ_N has no zero divisors, the condition taken
+// as a statement: the integral-domain layer's hypothesis form, transferred.
+lemma aProductOfNonzerosIsNonzeroGivenNoZeroDivisorsInZn:
+  forall p, q: ZnPoly;
+    (not (p = ZERO)) ->
+    (not (q = ZERO)) ->
+    (forall a, b: Zn; mod_n.mul(a, b) = mod_n.ZERO -> (a = mod_n.ZERO or b = mod_n.ZERO)) ->
+    (not (mul(p, q) = ZERO))
+proof
+  @conclusion |
+    forall p, q: ZnPoly;
+      (not (p = ZERO)) ->
+      (not (q = ZERO)) ->
+      (forall a, b: Zn; mod_n.mul(a, b) = mod_n.ZERO -> (a = mod_n.ZERO or b = mod_n.ZERO)) ->
+      (not (mul(p, q) = ZERO))
+    [using model(ZnPolyIsARingPoly) domain.aProductOfNonzerosIsNonzeroGivenNoZeroDivisors]
+qed
+
 // ℤ_p[x] IS AN INTEGRAL DOMAIN: for prime N, a product of nonzero polynomials is nonzero.
 // This is what Gauss's Lemma needs — his "this is impossible since neither α₁'(x) nor
-// β₁'(x) is the zero polynomial and ℤ_p[x] is an integral domain".
+// β₁'(x) is the zero polynomial and ℤ_p[x] is an integral domain". The prime modulus supplies
+// the zero-divisor condition the layer takes as an antecedent.
 theorem modNPolynomialsHaveNoZeroDivisors:
   forall p, q: ZnPoly;
     isPrime(N) -> (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
@@ -1049,59 +1053,26 @@ proof
               @the-modulus-is-prime |
                 isPrime(N)
                 [by hypothesis given-the-modulus-is-prime]
-              @given-p-nonzero |
-                assume not (p = ZERO) {
-                  @p-nonzero |
-                    not (p = ZERO)
-                    [by hypothesis given-p-nonzero]
-                  @given-q-nonzero |
-                    assume not (q = ZERO) {
-                      @q-nonzero |
-                        not (q = ZERO)
-                        [by hypothesis given-q-nonzero]
-                      // each is bounded by its degree, with a surviving leading coefficient
-                      @p-bounded |
-                        hasDegreeAtMost(p, degree(p))
-                        [using specialize degreeBoundsTheCoefficients(p) p-nonzero]
-                      @q-bounded |
-                        hasDegreeAtMost(q, degree(q))
-                        [using specialize degreeBoundsTheCoefficients(q) q-nonzero]
-                      @p-leads |
-                        not (coeff(p, degree(p)) = mod_n.ZERO)
-                        [using specialize degreeIsALeadingIndex(p) p-nonzero]
-                      @q-leads |
-                        not (coeff(q, degree(q)) = mod_n.ZERO)
-                        [using specialize degreeIsALeadingIndex(q) q-nonzero]
-                      // the product's coefficient at the degree sum
-                      @the-leading-product |
-                        coeff(mul(p, q), addNat(degree(p), degree(q))) =
-                          mod_n.mul(coeff(p, degree(p)), coeff(q, degree(q)))
-                        [using specialize theProductsLeadingCoefficientInZn(p, q, degree(p),
-                          degree(q)) p-bounded q-bounded]
-                      // ℤ_p has no zero divisors
+              @generalize-a |
+                fix a: Zn {
+                  @generalize-b |
+                    fix b: Zn {
                       @the-coefficients-have-no-zero-divisors |
-                        mod_n.mul(coeff(p, degree(p)), coeff(q, degree(q))) = mod_n.ZERO ->
-                        (coeff(p, degree(p)) = mod_n.ZERO or coeff(q, degree(q)) = mod_n.ZERO)
-                        [using specialize mod_n_domain.aPrimeModulusHasNoZeroDivisors(
-                          coeff(p, degree(p)), coeff(q, degree(q))) the-modulus-is-prime]
-                      @the-leading-product-survives |
-                        not (mod_n.mul(coeff(p, degree(p)), coeff(q, degree(q))) = mod_n.ZERO)
-                        [using tautology the-coefficients-have-no-zero-divisors p-leads q-leads]
-                      @the-products-coefficient-survives |
-                        not (coeff(mul(p, q), addNat(degree(p), degree(q))) = mod_n.ZERO)
-                        [by rewrite the-leading-product the-leading-product-survives]
-                      @conclusion-the-product-is-nonzero |
-                        not (mul(p, q) = ZERO)
-                        [using specialize aSurvivingCoefficientMakesItNonzero(mul(p, q),
-                          addNat(degree(p), degree(q))) the-products-coefficient-survives]
+                        mod_n.mul(a, b) = mod_n.ZERO -> (a = mod_n.ZERO or b = mod_n.ZERO)
+                        [using specialize mod_n_domain.aPrimeModulusHasNoZeroDivisors(a, b)
+                          the-modulus-is-prime]
                     }
-                  @q-nonzero-implies |
-                    (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
-                    [by discharge given-q-nonzero]
+                  @discharge-b |
+                    forall b: Zn; mod_n.mul(a, b) = mod_n.ZERO -> (a = mod_n.ZERO or b = mod_n.ZERO)
+                    [by generalize generalize-b]
                 }
-              @p-nonzero-implies |
+              @discharge-a |
+                forall a, b: Zn; mod_n.mul(a, b) = mod_n.ZERO -> (a = mod_n.ZERO or b = mod_n.ZERO)
+                [by generalize generalize-a]
+              @conclusion-the-product-is-nonzero-when-the-factors-are |
                 (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
-                [by discharge given-p-nonzero]
+                [using specialize aProductOfNonzerosIsNonzeroGivenNoZeroDivisorsInZn(p, q)
+                  discharge-a]
             }
           @prime-implies |
             isPrime(N) -> (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
