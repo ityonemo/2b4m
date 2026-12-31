@@ -146,7 +146,7 @@ Remaining:
 
 Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character, stated at the exponent level (user, 2026-12-30): for an automorphism `f` there is a `j` coprime to `n`, unique modulo `n`, with `f(root) = root^j`. Route (user, 2026-12-30): a model of `Element` onto `field_poly.Field`, which needs an `Element[x]` polynomial sort with its coefficient axioms (`std/theories/galois/cyclotomic-character/polynomial.b4m`; the integer `power` on `Element` is built); then the model and the character. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
+Left: the cyclotomic character, stated at the exponent level (user, 2026-12-30): for an automorphism `f` there is a `j` coprime to `n`, unique modulo `n`, with `f(root) = root^j`. Route (user, 2026-12-30): a model of `Element` onto `field_poly.Field`, whose integer `power` and polynomial sort are built (`std/theories/galois/cyclotomic-character/{power,monoid,polynomial}.b4m`); remaining: the run families `cappedRun` and `triple*` that `field_poly` maps, the model onto `field_poly.Field`, and the character. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
 
 ## Then: std: residue classes that carry their modulus
 
