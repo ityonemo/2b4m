@@ -1,0 +1,972 @@
+// std/mat/polynomial/characteristic-degree.b4m — THE DEGREE AND LEADING COEFFICIENT OF THE
+// CHARACTERISTIC POLYNOMIAL.
+//
+// The characteristic matrix of a square matrix of order `n` has the diagonal entries x − a_ii, of
+// degree at most one with the coefficient one at the first power, and the entries −a_ij off the
+// diagonal, of degree at most zero. Its determinant, the characteristic polynomial, has therefore
+// degree at most `n` and the coefficient one at the power `n`: it is monic of the order of the
+// matrix. The order zero is covered uniformly, where the characteristic polynomial is one.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory characteristic_degree_determinant <<< "std/mat/polynomial/characteristic-degree-determinant.b4m" // the proofs cite its theorems
+theory characteristic_polynomial <<< "std/mat/polynomial/characteristic-polynomial.b4m" // the proofs cite its theorems
+theory characteristic <<< "std/mat/polynomial/characteristic.b4m" // the proofs cite its entries
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Mat = characteristic_polynomial.Mat
+sort Nat = characteristic_polynomial.Nat
+sort PolyMat = characteristic_polynomial.PolyMat
+sort Ring = ring_poly.Ring
+
+const ONE_RING = ring_poly.ONE_RING
+const ZERO = peano.ZERO
+const ZERO_RING = ring_poly.ZERO_RING
+const VARIABLE = characteristic.VARIABLE
+
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+pred lessThan = peano.lessThan
+
+oper addPoly = ring_poly.add
+oper addRing = ring_poly.addRing
+oper characteristicMatrix = characteristic_polynomial.characteristicMatrix
+oper characteristicPolynomial = characteristic_polynomial.characteristicPolynomial
+oper coeff = ring_poly.coeff
+oper cols = characteristic_polynomial.cols
+oper colsMat = characteristic_polynomial.colsMat
+oper determinant = characteristic_polynomial.determinant
+oper entry = characteristic_polynomial.entry
+oper entryMat = characteristic.entryMat
+oper monomial = ring_poly.monomial
+oper negPoly = ring_poly.neg
+oper negRing = ring_poly.negRing
+oper rows = characteristic_polynomial.rows
+oper rowsMat = characteristic_polynomial.rowsMat
+oper succ = peano.succ
+
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+fact lessThanSelf = peano.lessThanSelf
+fact addDegreeBound = ring_poly.addDegreeBound
+fact addPolyCoeff = ring_poly.addPolyCoeff
+fact negPolyCoeff = ring_poly.negPolyCoeff
+fact addRingZeroRight = ring_poly.addRingZeroRight
+fact negationOfZeroIsZeroR = ring_poly.negationOfZeroIsZeroR
+fact theNegationIsBoundedWhereverTheOriginalIs = ring_poly.theNegationIsBoundedWhereverTheOriginalIs
+fact theCharacteristicMatrixIsSquare = characteristic_polynomial.theCharacteristicMatrixIsSquare
+fact theCharacteristicPolynomialIsTheDeterminantOfTheCharacteristicMatrix = characteristic_polynomial.theCharacteristicPolynomialIsTheDeterminantOfTheCharacteristicMatrix
+fact theCharacteristicMatrixHasTheShapeOfTheMatrix = characteristic.theCharacteristicMatrixHasTheShapeOfTheMatrix
+fact theCharacteristicMatrixSubtractsTheEntryFromTheVariableOnTheDiagonal = characteristic.theCharacteristicMatrixSubtractsTheEntryFromTheVariableOnTheDiagonal
+fact theCharacteristicMatrixNegatesTheEntryOffTheDiagonal = characteristic.theCharacteristicMatrixNegatesTheEntryOffTheDiagonal
+fact theVariableHasTheCoefficientOneAtTheFirstPower = characteristic.theVariableHasTheCoefficientOneAtTheFirstPower
+fact theDegreeBoundCanBeRaisedByOne = characteristic_degree_determinant.theDegreeBoundCanBeRaisedByOne
+fact theDeterminantOfAMatrixWithMonicLinearDiagonalAndConstantOffDiagonalIsMonicOfItsOrder = characteristic_degree_determinant.theDeterminantOfAMatrixWithMonicLinearDiagonalAndConstantOffDiagonalIsMonicOfItsOrder
+
+// What this file proves:
+
+intheory theCharacteristicPolynomialHasDegreeAtMostTheOrderOfTheMatrix
+intheory theCharacteristicPolynomialIsMonicOfTheDegreeOfTheMatrixOrder
+
+// A number above another is not that other number.
+lemma aNumberAboveAnotherIsDifferent: forall m, i: Nat; lessThan(m, i) -> (not (i = m))
+proof
+  @generalize-m |
+    fix m: Nat {
+      @generalize-i |
+        fix i: Nat {
+          @given-m-is-below-i |
+            assume lessThan(m, i) {
+              @m-is-below-i |
+                lessThan(m, i)
+                [by hypothesis given-m-is-below-i]
+              @given-i-is-m |
+                assume i = m {
+                  @i-is-m |
+                    i = m
+                    [by hypothesis given-i-is-m]
+                  @m-is-below-m |
+                    lessThan(m, m)
+                    [by rewrite i-is-m m-is-below-i]
+                  @conclusion-m-is-not-below-m |
+                    not lessThan(m, m)
+                    [using specialize lessThanIrreflexive(m)]
+                }
+              @conclusion-i-is-not-m |
+                not (i = m)
+                [by contradiction given-i-is-m m-is-below-m conclusion-m-is-not-below-m]
+            }
+          @m-is-below-i-implies-i-is-not-m |
+            lessThan(m, i) -> (not (i = m))
+            [by discharge given-m-is-below-i]
+        }
+      @discharge-i |
+        forall i: Nat; lessThan(m, i) -> (not (i = m))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall m, i: Nat; lessThan(m, i) -> (not (i = m))
+    [by generalize generalize-m]
+qed
+
+// A constant polynomial has degree at most zero, and the coefficient zero at the first power.
+lemma aConstantPolynomialHasNoTermAboveTheZeroPower:
+  forall a: Ring;
+    hasDegreeAtMost(monomial(a, ZERO), ZERO) and coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+proof
+  @generalize-a |
+    fix a: Ring {
+      @the-monomial-vanishes-elsewhere |
+        forall any_coefficient: Ring; forall any_index: Nat; forall other_index: Nat;
+          (not (other_index = any_index)) ->
+          coeff(monomial(any_coefficient, any_index), other_index) = ZERO_RING
+        [using theory(ring_poly) definition(1) monomial]
+      @specialized-the-constant-vanishes-elsewhere |
+        forall other_index: Nat;
+          (not (other_index = ZERO)) -> coeff(monomial(a, ZERO), other_index) = ZERO_RING
+        [by apply_at(a, ZERO) the-monomial-vanishes-elsewhere]
+      @the-degree-bound-unfolds |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO) iff
+        (forall i: Nat; lessThan(ZERO, i) -> coeff(monomial(a, ZERO), i) = ZERO_RING)
+        [using specialize definition(hasDegreeAtMost)(monomial(a, ZERO), ZERO)]
+      @generalize-i |
+        fix i: Nat {
+          @given-i-is-positive |
+            assume lessThan(ZERO, i) {
+              @i-is-positive |
+                lessThan(ZERO, i)
+                [by hypothesis given-i-is-positive]
+              @i-is-not-zero |
+                not (i = ZERO)
+                [using specialize aNumberAboveAnotherIsDifferent(ZERO, i) i-is-positive]
+              @conclusion-the-coefficient-vanishes |
+                coeff(monomial(a, ZERO), i) = ZERO_RING
+                [using specialize specialized-the-constant-vanishes-elsewhere(i) i-is-not-zero]
+            }
+          @i-is-positive-implies-the-coefficient-vanishes |
+            lessThan(ZERO, i) -> coeff(monomial(a, ZERO), i) = ZERO_RING
+            [by discharge given-i-is-positive]
+        }
+      @discharge-i |
+        forall i: Nat; lessThan(ZERO, i) -> coeff(monomial(a, ZERO), i) = ZERO_RING
+        [by generalize generalize-i]
+      @the-constant-is-bounded |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO)
+        [using tautology the-degree-bound-unfolds discharge-i]
+      @one-is-above-zero |
+        lessThan(ZERO, succ(ZERO))
+        [using specialize lessThanSelf(ZERO)]
+      @one-is-not-zero |
+        not (succ(ZERO) = ZERO)
+        [using specialize aNumberAboveAnotherIsDifferent(ZERO, succ(ZERO)) one-is-above-zero]
+      @the-first-coefficient-vanishes |
+        coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+        [using specialize specialized-the-constant-vanishes-elsewhere(succ(ZERO)) one-is-not-zero]
+      @conclusion-the-constant-is-bounded-without-a-first-term |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO) and
+        coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+        [by both the-constant-is-bounded the-first-coefficient-vanishes]
+    }
+  @conclusion |
+    forall a: Ring;
+      hasDegreeAtMost(monomial(a, ZERO), ZERO) and coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+    [by generalize generalize-a]
+qed
+
+// The variable has degree at most one.
+lemma theVariableHasDegreeAtMostOne: hasDegreeAtMost(VARIABLE, succ(ZERO))
+proof
+  @the-variable |
+    VARIABLE = monomial(ONE_RING, succ(ZERO))
+    [by definition VARIABLE]
+  @the-monomial-vanishes-elsewhere |
+    forall any_coefficient: Ring; forall any_index: Nat; forall other_index: Nat;
+      (not (other_index = any_index)) ->
+      coeff(monomial(any_coefficient, any_index), other_index) = ZERO_RING
+    [using theory(ring_poly) definition(1) monomial]
+  @specialized-the-variable-vanishes-elsewhere |
+    forall other_index: Nat;
+      (not (other_index = succ(ZERO))) ->
+      coeff(monomial(ONE_RING, succ(ZERO)), other_index) = ZERO_RING
+    [by apply_at(ONE_RING, succ(ZERO)) the-monomial-vanishes-elsewhere]
+  @the-degree-bound-unfolds |
+    hasDegreeAtMost(VARIABLE, succ(ZERO)) iff
+    (forall i: Nat; lessThan(succ(ZERO), i) -> coeff(VARIABLE, i) = ZERO_RING)
+    [using specialize definition(hasDegreeAtMost)(VARIABLE, succ(ZERO))]
+  @generalize-i |
+    fix i: Nat {
+      @given-i-is-above-one |
+        assume lessThan(succ(ZERO), i) {
+          @i-is-above-one |
+            lessThan(succ(ZERO), i)
+            [by hypothesis given-i-is-above-one]
+          @i-is-not-one |
+            not (i = succ(ZERO))
+            [using specialize aNumberAboveAnotherIsDifferent(succ(ZERO), i) i-is-above-one]
+          @the-monomial-coefficient |
+            coeff(monomial(ONE_RING, succ(ZERO)), i) = ZERO_RING
+            [using specialize specialized-the-variable-vanishes-elsewhere(i) i-is-not-one]
+          @conclusion-the-coefficient-vanishes |
+            coeff(VARIABLE, i) = ZERO_RING
+            [by rewrite the-variable the-monomial-coefficient]
+        }
+      @i-is-above-one-implies-the-coefficient-vanishes |
+        lessThan(succ(ZERO), i) -> coeff(VARIABLE, i) = ZERO_RING
+        [by discharge given-i-is-above-one]
+    }
+  @discharge-i |
+    forall i: Nat; lessThan(succ(ZERO), i) -> coeff(VARIABLE, i) = ZERO_RING
+    [by generalize generalize-i]
+  @conclusion |
+    hasDegreeAtMost(VARIABLE, succ(ZERO))
+    [using tautology the-degree-bound-unfolds discharge-i]
+qed
+
+// The entry of the characteristic matrix on the diagonal, the variable minus a constant, has degree
+// at most one and the coefficient one at the first power.
+lemma aVariableMinusAConstantIsMonicOfDegreeAtMostOne:
+  forall a: Ring;
+    hasDegreeAtMost(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) and
+    coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) = ONE_RING
+proof
+  @generalize-a |
+    fix a: Ring {
+      @the-variable-degree |
+        hasDegreeAtMost(VARIABLE, succ(ZERO))
+        [by cite theVariableHasDegreeAtMostOne]
+      @the-variable-coefficient |
+        coeff(VARIABLE, succ(ZERO)) = ONE_RING
+        [by cite theVariableHasTheCoefficientOneAtTheFirstPower]
+      @the-constant-has-no-term |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO) and
+        coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+        [using specialize aConstantPolynomialHasNoTermAboveTheZeroPower(a)]
+      @the-constant-degree |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO)
+        [by and_lhs the-constant-has-no-term]
+      @the-constant-first-coefficient |
+        coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+        [by and_rhs the-constant-has-no-term]
+      @the-negation-degree |
+        hasDegreeAtMost(negPoly(monomial(a, ZERO)), ZERO)
+        [using specialize theNegationIsBoundedWhereverTheOriginalIs(monomial(a, ZERO), ZERO)
+          the-constant-degree]
+      @the-negation-degree-raised |
+        hasDegreeAtMost(negPoly(monomial(a, ZERO)), succ(ZERO))
+        [using specialize theDegreeBoundCanBeRaisedByOne(negPoly(monomial(a, ZERO)), ZERO)
+          the-negation-degree]
+      @the-sum-degree |
+        hasDegreeAtMost(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO))
+        [using specialize addDegreeBound(VARIABLE, negPoly(monomial(a, ZERO)), succ(ZERO))
+          the-variable-degree the-negation-degree-raised]
+      @the-sum-coefficient |
+        coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) =
+          addRing(coeff(VARIABLE, succ(ZERO)), coeff(negPoly(monomial(a, ZERO)), succ(ZERO)))
+        [using specialize addPolyCoeff(VARIABLE, negPoly(monomial(a, ZERO)), succ(ZERO))]
+      @the-negation-coefficient |
+        coeff(negPoly(monomial(a, ZERO)), succ(ZERO)) =
+          negRing(coeff(monomial(a, ZERO), succ(ZERO)))
+        [using specialize negPolyCoeff(monomial(a, ZERO), succ(ZERO))]
+      @the-negation-coefficient-is-zero |
+        coeff(negPoly(monomial(a, ZERO)), succ(ZERO)) = negRing(ZERO_RING)
+        [by rewrite the-constant-first-coefficient the-negation-coefficient]
+      @the-negated-zero |
+        negRing(ZERO_RING) = ZERO_RING
+        [by cite negationOfZeroIsZeroR]
+      @the-negation-coefficient-vanishes |
+        coeff(negPoly(monomial(a, ZERO)), succ(ZERO)) = ZERO_RING
+        [by rewrite the-negated-zero the-negation-coefficient-is-zero]
+      @the-sum-coefficient-with-zero |
+        coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) =
+          addRing(coeff(VARIABLE, succ(ZERO)), ZERO_RING)
+        [by rewrite the-negation-coefficient-vanishes the-sum-coefficient]
+      @the-sum-coefficient-with-one |
+        coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) =
+          addRing(ONE_RING, ZERO_RING)
+        [by rewrite the-variable-coefficient the-sum-coefficient-with-zero]
+      @the-one-plus-zero |
+        addRing(ONE_RING, ZERO_RING) = ONE_RING
+        [using specialize addRingZeroRight(ONE_RING)]
+      @the-sum-coefficient-is-one |
+        coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) = ONE_RING
+        [by rewrite the-one-plus-zero the-sum-coefficient-with-one]
+      @conclusion-the-difference-is-monic |
+        hasDegreeAtMost(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) and
+        coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) = ONE_RING
+        [by both the-sum-degree the-sum-coefficient-is-one]
+    }
+  @conclusion |
+    forall a: Ring;
+      hasDegreeAtMost(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) and
+      coeff(addPoly(VARIABLE, negPoly(monomial(a, ZERO))), succ(ZERO)) = ONE_RING
+    [by generalize generalize-a]
+qed
+
+// The entry of the characteristic matrix off the diagonal, the negated constant, has degree at most
+// zero.
+lemma aNegatedConstantHasDegreeAtMostZero:
+  forall a: Ring; hasDegreeAtMost(negPoly(monomial(a, ZERO)), ZERO)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @the-constant-has-no-term |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO) and
+        coeff(monomial(a, ZERO), succ(ZERO)) = ZERO_RING
+        [using specialize aConstantPolynomialHasNoTermAboveTheZeroPower(a)]
+      @the-constant-degree |
+        hasDegreeAtMost(monomial(a, ZERO), ZERO)
+        [by and_lhs the-constant-has-no-term]
+      @conclusion-the-negation-degree |
+        hasDegreeAtMost(negPoly(monomial(a, ZERO)), ZERO)
+        [using specialize theNegationIsBoundedWhereverTheOriginalIs(monomial(a, ZERO), ZERO)
+          the-constant-degree]
+    }
+  @conclusion |
+    forall a: Ring; hasDegreeAtMost(negPoly(monomial(a, ZERO)), ZERO)
+    [by generalize generalize-a]
+qed
+
+// The diagonal entry of the characteristic matrix is monic of degree at most one.
+lemma aDiagonalEntryOfTheCharacteristicMatrixIsMonicOfDegreeAtMostOne:
+  forall matrix: Mat; forall i, j: Nat;
+    (rowsMat(matrix) = colsMat(matrix) and
+     lessThan(i, rows(characteristicMatrix(matrix))) and
+     lessThan(j, cols(characteristicMatrix(matrix))) and
+     lessThan(i, rowsMat(matrix)) and
+     lessThan(j, colsMat(matrix)) and
+     i = j) ->
+    (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+     coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-cell-is-on-the-diagonal |
+                assume (rowsMat(matrix) = colsMat(matrix) and
+                   lessThan(i, rows(characteristicMatrix(matrix))) and
+                   lessThan(j, cols(characteristicMatrix(matrix))) and
+                   lessThan(i, rowsMat(matrix)) and
+                   lessThan(j, colsMat(matrix)) and
+                   i = j) {
+                  @the-cell-is-on-the-diagonal |
+                    rowsMat(matrix) = colsMat(matrix) and
+                    lessThan(i, rows(characteristicMatrix(matrix))) and
+                    lessThan(j, cols(characteristicMatrix(matrix))) and
+                    lessThan(i, rowsMat(matrix)) and
+                    lessThan(j, colsMat(matrix)) and
+                    i = j
+                    [by hypothesis given-the-cell-is-on-the-diagonal]
+                  @the-cell-is-inside-the-characteristic-matrix |
+                    lessThan(i, rows(characteristicMatrix(matrix))) and
+                    lessThan(j, cols(characteristicMatrix(matrix)))
+                    [using tautology the-cell-is-on-the-diagonal]
+                  @the-cell-is-inside-the-matrix |
+                    lessThan(i, rowsMat(matrix)) and lessThan(j, colsMat(matrix))
+                    [using tautology the-cell-is-on-the-diagonal]
+                  @the-diagonal-law |
+                    forall any_matrix: Mat; forall any_row, any_column: Nat;
+                      (rowsMat(any_matrix) = colsMat(any_matrix) and
+                       lessThan(any_row, rows(characteristicMatrix(any_matrix))) and
+                       lessThan(any_column, cols(characteristicMatrix(any_matrix))) and
+                       lessThan(any_row, rowsMat(any_matrix)) and
+                       lessThan(any_column, colsMat(any_matrix)) and
+                       any_row = any_column) ->
+                      entry(characteristicMatrix(any_matrix), any_row, any_column) =
+                        addPoly(VARIABLE,
+                          negPoly(monomial(entryMat(any_matrix, any_row, any_column), ZERO)))
+                    [by cite theCharacteristicMatrixSubtractsTheEntryFromTheVariableOnTheDiagonal]
+                  @the-diagonal-law-at-the-cell |
+                    (rowsMat(matrix) = colsMat(matrix) and
+                     lessThan(i, rows(characteristicMatrix(matrix))) and
+                     lessThan(j, cols(characteristicMatrix(matrix))) and
+                     lessThan(i, rowsMat(matrix)) and
+                     lessThan(j, colsMat(matrix)) and
+                     i = j) ->
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(VARIABLE, negPoly(monomial(entryMat(matrix, i, j), ZERO)))
+                    [by apply_at(matrix, i, j) the-diagonal-law]
+                  @the-entry-is-the-difference |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      addPoly(VARIABLE, negPoly(monomial(entryMat(matrix, i, j), ZERO)))
+                    [by modus_ponens the-diagonal-law-at-the-cell the-cell-is-on-the-diagonal]
+                  @the-difference-is-monic |
+                    hasDegreeAtMost(
+                      addPoly(VARIABLE, negPoly(monomial(entryMat(matrix, i, j), ZERO))),
+                      succ(ZERO)) and
+                    coeff(addPoly(VARIABLE, negPoly(monomial(entryMat(matrix, i, j), ZERO))),
+                      succ(ZERO)) =
+                      ONE_RING
+                    [using specialize aVariableMinusAConstantIsMonicOfDegreeAtMostOne(
+                      entryMat(matrix, i, j))]
+                  @conclusion-the-entry-is-monic |
+                    hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                    coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING
+                    [by rewrite the-entry-is-the-difference the-difference-is-monic]
+                }
+              @the-cell-is-on-the-diagonal-implies-the-entry-is-monic |
+                (rowsMat(matrix) = colsMat(matrix) and
+                 lessThan(i, rows(characteristicMatrix(matrix))) and
+                 lessThan(j, cols(characteristicMatrix(matrix))) and
+                 lessThan(i, rowsMat(matrix)) and
+                 lessThan(j, colsMat(matrix)) and
+                 i = j) ->
+                (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                 coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+                [by discharge given-the-cell-is-on-the-diagonal]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (rowsMat(matrix) = colsMat(matrix) and
+               lessThan(i, rows(characteristicMatrix(matrix))) and
+               lessThan(j, cols(characteristicMatrix(matrix))) and
+               lessThan(i, rowsMat(matrix)) and
+               lessThan(j, colsMat(matrix)) and
+               i = j) ->
+              (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+               coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          (rowsMat(matrix) = colsMat(matrix) and
+           lessThan(i, rows(characteristicMatrix(matrix))) and
+           lessThan(j, cols(characteristicMatrix(matrix))) and
+           lessThan(i, rowsMat(matrix)) and
+           lessThan(j, colsMat(matrix)) and
+           i = j) ->
+          (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+           coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      (rowsMat(matrix) = colsMat(matrix) and
+       lessThan(i, rows(characteristicMatrix(matrix))) and
+       lessThan(j, cols(characteristicMatrix(matrix))) and
+       lessThan(i, rowsMat(matrix)) and
+       lessThan(j, colsMat(matrix)) and
+       i = j) ->
+      (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+       coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+    [by generalize generalize-matrix]
+qed
+
+// The off-diagonal entry of the characteristic matrix has degree at most zero.
+lemma anOffDiagonalEntryOfTheCharacteristicMatrixHasDegreeAtMostZero:
+  forall matrix: Mat; forall i, j: Nat;
+    (rowsMat(matrix) = colsMat(matrix) and
+     lessThan(i, rows(characteristicMatrix(matrix))) and
+     lessThan(j, cols(characteristicMatrix(matrix))) and
+     lessThan(i, rowsMat(matrix)) and
+     lessThan(j, colsMat(matrix)) and
+     i != j) ->
+    hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-cell-is-off-the-diagonal |
+                assume (rowsMat(matrix) = colsMat(matrix) and
+                   lessThan(i, rows(characteristicMatrix(matrix))) and
+                   lessThan(j, cols(characteristicMatrix(matrix))) and
+                   lessThan(i, rowsMat(matrix)) and
+                   lessThan(j, colsMat(matrix)) and
+                   i != j) {
+                  @the-cell-is-off-the-diagonal |
+                    rowsMat(matrix) = colsMat(matrix) and
+                    lessThan(i, rows(characteristicMatrix(matrix))) and
+                    lessThan(j, cols(characteristicMatrix(matrix))) and
+                    lessThan(i, rowsMat(matrix)) and
+                    lessThan(j, colsMat(matrix)) and
+                    i != j
+                    [by hypothesis given-the-cell-is-off-the-diagonal]
+                  @the-cell-is-inside-the-characteristic-matrix |
+                    lessThan(i, rows(characteristicMatrix(matrix))) and
+                    lessThan(j, cols(characteristicMatrix(matrix)))
+                    [using tautology the-cell-is-off-the-diagonal]
+                  @the-cell-is-inside-the-matrix |
+                    lessThan(i, rowsMat(matrix)) and lessThan(j, colsMat(matrix))
+                    [using tautology the-cell-is-off-the-diagonal]
+                  @the-off-diagonal-law |
+                    forall any_matrix: Mat; forall any_row, any_column: Nat;
+                      (rowsMat(any_matrix) = colsMat(any_matrix) and
+                       lessThan(any_row, rows(characteristicMatrix(any_matrix))) and
+                       lessThan(any_column, cols(characteristicMatrix(any_matrix))) and
+                       lessThan(any_row, rowsMat(any_matrix)) and
+                       lessThan(any_column, colsMat(any_matrix)) and
+                       any_row != any_column) ->
+                      entry(characteristicMatrix(any_matrix), any_row, any_column) =
+                        negPoly(monomial(entryMat(any_matrix, any_row, any_column), ZERO))
+                    [by cite theCharacteristicMatrixNegatesTheEntryOffTheDiagonal]
+                  @the-off-diagonal-law-at-the-cell |
+                    (rowsMat(matrix) = colsMat(matrix) and
+                     lessThan(i, rows(characteristicMatrix(matrix))) and
+                     lessThan(j, cols(characteristicMatrix(matrix))) and
+                     lessThan(i, rowsMat(matrix)) and
+                     lessThan(j, colsMat(matrix)) and
+                     i != j) ->
+                    entry(characteristicMatrix(matrix), i, j) =
+                      negPoly(monomial(entryMat(matrix, i, j), ZERO))
+                    [by apply_at(matrix, i, j) the-off-diagonal-law]
+                  @the-entry-is-the-negated-constant |
+                    entry(characteristicMatrix(matrix), i, j) =
+                      negPoly(monomial(entryMat(matrix, i, j), ZERO))
+                    [by modus_ponens the-off-diagonal-law-at-the-cell the-cell-is-off-the-diagonal]
+                  @the-negated-constant-is-bounded |
+                    hasDegreeAtMost(negPoly(monomial(entryMat(matrix, i, j), ZERO)), ZERO)
+                    [using specialize aNegatedConstantHasDegreeAtMostZero(entryMat(matrix, i, j))]
+                  @conclusion-the-entry-is-bounded |
+                    hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+                    [by rewrite the-entry-is-the-negated-constant the-negated-constant-is-bounded]
+                }
+              @the-cell-is-off-the-diagonal-implies-the-entry-is-bounded |
+                (rowsMat(matrix) = colsMat(matrix) and
+                 lessThan(i, rows(characteristicMatrix(matrix))) and
+                 lessThan(j, cols(characteristicMatrix(matrix))) and
+                 lessThan(i, rowsMat(matrix)) and
+                 lessThan(j, colsMat(matrix)) and
+                 i != j) ->
+                hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+                [by discharge given-the-cell-is-off-the-diagonal]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (rowsMat(matrix) = colsMat(matrix) and
+               lessThan(i, rows(characteristicMatrix(matrix))) and
+               lessThan(j, cols(characteristicMatrix(matrix))) and
+               lessThan(i, rowsMat(matrix)) and
+               lessThan(j, colsMat(matrix)) and
+               i != j) ->
+              hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          (rowsMat(matrix) = colsMat(matrix) and
+           lessThan(i, rows(characteristicMatrix(matrix))) and
+           lessThan(j, cols(characteristicMatrix(matrix))) and
+           lessThan(i, rowsMat(matrix)) and
+           lessThan(j, colsMat(matrix)) and
+           i != j) ->
+          hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: Mat; forall i, j: Nat;
+      (rowsMat(matrix) = colsMat(matrix) and
+       lessThan(i, rows(characteristicMatrix(matrix))) and
+       lessThan(j, cols(characteristicMatrix(matrix))) and
+       lessThan(i, rowsMat(matrix)) and
+       lessThan(j, colsMat(matrix)) and
+       i != j) ->
+      hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: the characteristic matrix has the classified entries, so its determinant is monic of
+// the order of the matrix, which is the order of the characteristic matrix.
+lemma theCharacteristicPolynomialIsBoundedAndMonicAtTheOrder:
+  forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+     coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume rowsMat(matrix) = colsMat(matrix) {
+          @the-matrix-is-square |
+            rowsMat(matrix) = colsMat(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-shape-fact |
+            forall any_matrix: Mat;
+              rowsMat(any_matrix) = colsMat(any_matrix) ->
+              (rows(characteristicMatrix(any_matrix)) = rowsMat(any_matrix) and
+               cols(characteristicMatrix(any_matrix)) = colsMat(any_matrix))
+            [by cite theCharacteristicMatrixHasTheShapeOfTheMatrix]
+          @specialized-the-shape |
+            rowsMat(matrix) = colsMat(matrix) ->
+            (rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+             cols(characteristicMatrix(matrix)) = colsMat(matrix))
+            [by apply_at(matrix) the-shape-fact]
+          @the-shape |
+            rows(characteristicMatrix(matrix)) = rowsMat(matrix) and
+            cols(characteristicMatrix(matrix)) = colsMat(matrix)
+            [by modus_ponens specialized-the-shape the-matrix-is-square]
+          @the-rows |
+            rows(characteristicMatrix(matrix)) = rowsMat(matrix)
+            [by and_lhs the-shape]
+          @the-columns |
+            cols(characteristicMatrix(matrix)) = colsMat(matrix)
+            [by and_rhs the-shape]
+          @the-square-fact |
+            forall any_matrix: Mat;
+              rowsMat(any_matrix) = colsMat(any_matrix) ->
+              rows(characteristicMatrix(any_matrix)) = cols(characteristicMatrix(any_matrix))
+            [by cite theCharacteristicMatrixIsSquare]
+          @specialized-the-square |
+            rowsMat(matrix) = colsMat(matrix) ->
+            rows(characteristicMatrix(matrix)) = cols(characteristicMatrix(matrix))
+            [by apply_at(matrix) the-square-fact]
+          @the-characteristic-matrix-is-square |
+            rows(characteristicMatrix(matrix)) = cols(characteristicMatrix(matrix))
+            [by modus_ponens specialized-the-square the-matrix-is-square]
+          @the-diagonal-law |
+            forall any_matrix: Mat; forall any_row, any_column: Nat;
+              (rowsMat(any_matrix) = colsMat(any_matrix) and
+               lessThan(any_row, rows(characteristicMatrix(any_matrix))) and
+               lessThan(any_column, cols(characteristicMatrix(any_matrix))) and
+               lessThan(any_row, rowsMat(any_matrix)) and
+               lessThan(any_column, colsMat(any_matrix)) and
+               any_row = any_column) ->
+              (hasDegreeAtMost(entry(characteristicMatrix(any_matrix), any_row, any_column),
+                 succ(ZERO)) and
+               coeff(entry(characteristicMatrix(any_matrix), any_row, any_column), succ(ZERO)) =
+                 ONE_RING)
+            [by cite aDiagonalEntryOfTheCharacteristicMatrixIsMonicOfDegreeAtMostOne]
+          @the-off-diagonal-law |
+            forall any_matrix: Mat; forall any_row, any_column: Nat;
+              (rowsMat(any_matrix) = colsMat(any_matrix) and
+               lessThan(any_row, rows(characteristicMatrix(any_matrix))) and
+               lessThan(any_column, cols(characteristicMatrix(any_matrix))) and
+               lessThan(any_row, rowsMat(any_matrix)) and
+               lessThan(any_column, colsMat(any_matrix)) and
+               any_row != any_column) ->
+              hasDegreeAtMost(entry(characteristicMatrix(any_matrix), any_row, any_column), ZERO)
+            [by cite anOffDiagonalEntryOfTheCharacteristicMatrixHasDegreeAtMostZero]
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-the-cell-is-inside |
+                    assume (lessThan(i, rows(characteristicMatrix(matrix))) and
+                       lessThan(j, cols(characteristicMatrix(matrix)))) {
+                      @the-cell-is-inside |
+                        lessThan(i, rows(characteristicMatrix(matrix))) and
+                        lessThan(j, cols(characteristicMatrix(matrix)))
+                        [by hypothesis given-the-cell-is-inside]
+                      @the-row-is-inside |
+                        lessThan(i, rows(characteristicMatrix(matrix)))
+                        [by and_lhs the-cell-is-inside]
+                      @the-column-is-inside |
+                        lessThan(j, cols(characteristicMatrix(matrix)))
+                        [by and_rhs the-cell-is-inside]
+                      @the-row-is-below-the-order |
+                        lessThan(i, rowsMat(matrix))
+                        [by rewrite the-rows the-row-is-inside]
+                      @the-column-is-below-the-order |
+                        lessThan(j, colsMat(matrix))
+                        [by rewrite the-columns the-column-is-inside]
+                      @the-diagonal-law-at-the-cell |
+                        (rowsMat(matrix) = colsMat(matrix) and
+                         lessThan(i, rows(characteristicMatrix(matrix))) and
+                         lessThan(j, cols(characteristicMatrix(matrix))) and
+                         lessThan(i, rowsMat(matrix)) and
+                         lessThan(j, colsMat(matrix)) and
+                         i = j) ->
+                        (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                         coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)
+                        [by apply_at(matrix, i, j) the-diagonal-law]
+                      @the-off-diagonal-law-at-the-cell |
+                        (rowsMat(matrix) = colsMat(matrix) and
+                         lessThan(i, rows(characteristicMatrix(matrix))) and
+                         lessThan(j, cols(characteristicMatrix(matrix))) and
+                         lessThan(i, rowsMat(matrix)) and
+                         lessThan(j, colsMat(matrix)) and
+                         i != j) ->
+                        hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)
+                        [by apply_at(matrix, i, j) the-off-diagonal-law]
+                      @conclusion-the-cell-is-classified |
+                        (i = j ->
+                         (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                          coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) =
+                            ONE_RING)) and
+                        (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO))
+                        [using tautology the-diagonal-law-at-the-cell
+                          the-off-diagonal-law-at-the-cell the-matrix-is-square the-row-is-inside
+                          the-column-is-inside the-row-is-below-the-order
+                          the-column-is-below-the-order]
+                    }
+                  @the-cell-is-inside-implies-the-cell-is-classified |
+                    (lessThan(i, rows(characteristicMatrix(matrix))) and
+                     lessThan(j, cols(characteristicMatrix(matrix)))) ->
+                    ((i = j ->
+                      (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                       coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+                     (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)))
+                    [by discharge given-the-cell-is-inside]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  (lessThan(i, rows(characteristicMatrix(matrix))) and
+                   lessThan(j, cols(characteristicMatrix(matrix)))) ->
+                  ((i = j ->
+                    (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                     coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+                   (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)))
+                [by generalize generalize-j]
+            }
+          @discharge-i |
+            forall i: Nat; forall j: Nat;
+              (lessThan(i, rows(characteristicMatrix(matrix))) and
+               lessThan(j, cols(characteristicMatrix(matrix)))) ->
+              ((i = j ->
+                (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                 coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+               (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)))
+            [by generalize generalize-i]
+          @generalize-i2 |
+            fix i2: Nat {
+              @generalize-j2 |
+                fix j2: Nat {
+                  @given-the-row-is-inside-the-characteristic-matrix |
+                    assume lessThan(i2, rows(characteristicMatrix(matrix))) {
+                      @the-first-row-is-inside |
+                        lessThan(i2, rows(characteristicMatrix(matrix)))
+                        [by hypothesis given-the-row-is-inside-the-characteristic-matrix]
+                      @given-the-column-is-inside-the-characteristic-matrix |
+                        assume lessThan(j2, cols(characteristicMatrix(matrix))) {
+                          @the-first-column-is-inside |
+                            lessThan(j2, cols(characteristicMatrix(matrix)))
+                            [by hypothesis given-the-column-is-inside-the-characteristic-matrix]
+                          @the-first-cell-is-inside |
+                            (lessThan(i2, rows(characteristicMatrix(matrix))) and
+                             lessThan(j2, cols(characteristicMatrix(matrix))))
+                            [by both the-first-row-is-inside the-first-column-is-inside]
+                          @the-pair-law-at-the-cell |
+                            (lessThan(i2, rows(characteristicMatrix(matrix))) and
+                             lessThan(j2, cols(characteristicMatrix(matrix)))) ->
+                            ((i2 = j2 ->
+                              (hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2),
+                                 succ(ZERO)) and
+                               coeff(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) =
+                                 ONE_RING)) and
+                             (i2 != j2 ->
+                              hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), ZERO)))
+                            [by apply_at(i2, j2) discharge-i]
+                          @conclusion-the-first-cell-is-classified |
+                            ((i2 = j2 ->
+                              (hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2),
+                                 succ(ZERO)) and
+                               coeff(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) =
+                                 ONE_RING)) and
+                             (i2 != j2 ->
+                              hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), ZERO)))
+                            [by modus_ponens the-pair-law-at-the-cell the-first-cell-is-inside]
+                        }
+                      @the-column-is-inside-implies-the-first-cell-is-classified |
+                        lessThan(j2, cols(characteristicMatrix(matrix))) ->
+                        ((i2 = j2 ->
+                          (hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2),
+                             succ(ZERO)) and
+                           coeff(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) =
+                             ONE_RING)) and
+                         (i2 != j2 ->
+                          hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), ZERO)))
+                        [by discharge given-the-column-is-inside-the-characteristic-matrix]
+                    }
+                  @the-row-is-inside-implies-the-first-cell-is-classified |
+                    lessThan(i2, rows(characteristicMatrix(matrix))) ->
+                    lessThan(j2, cols(characteristicMatrix(matrix))) ->
+                    ((i2 = j2 ->
+                      (hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) and
+                       coeff(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) =
+                         ONE_RING)) and
+                     (i2 != j2 ->
+                      hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), ZERO)))
+                    [by discharge given-the-row-is-inside-the-characteristic-matrix]
+                }
+              @discharge-j2 |
+                forall j2: Nat;
+                  lessThan(i2, rows(characteristicMatrix(matrix))) ->
+                  lessThan(j2, cols(characteristicMatrix(matrix))) ->
+                  ((i2 = j2 ->
+                    (hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) and
+                     coeff(entry(characteristicMatrix(matrix), i2, j2), succ(ZERO)) = ONE_RING)) and
+                   (i2 != j2 -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i2, j2), ZERO)))
+                [by generalize generalize-j2]
+            }
+          @discharge-i2 |
+            (forall i: Nat; forall j: Nat;
+               lessThan(i, rows(characteristicMatrix(matrix))) ->
+               lessThan(j, cols(characteristicMatrix(matrix))) ->
+               ((i = j ->
+                 (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                  coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+                (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO))))
+            [by generalize generalize-i2]
+          @the-determinant-law |
+            forall target: PolyMat;
+              rows(target) = cols(target) ->
+              (forall i: Nat; forall j: Nat;
+                 lessThan(i, rows(target)) ->
+                 lessThan(j, cols(target)) ->
+                 ((i = j ->
+                   (hasDegreeAtMost(entry(target, i, j), succ(ZERO)) and
+                    coeff(entry(target, i, j), succ(ZERO)) = ONE_RING)) and
+                  (i != j -> hasDegreeAtMost(entry(target, i, j), ZERO)))) ->
+              (hasDegreeAtMost(determinant(target), rows(target)) and
+               coeff(determinant(target), rows(target)) = ONE_RING)
+            [by cite theDeterminantOfAMatrixWithMonicLinearDiagonalAndConstantOffDiagonalIsMonicOfItsOrder]
+          @the-determinant-law-at-the-characteristic-matrix |
+            rows(characteristicMatrix(matrix)) = cols(characteristicMatrix(matrix)) ->
+            (forall i: Nat; forall j: Nat;
+               lessThan(i, rows(characteristicMatrix(matrix))) ->
+               lessThan(j, cols(characteristicMatrix(matrix))) ->
+               ((i = j ->
+                 (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                  coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+                (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)))) ->
+            (hasDegreeAtMost(determinant(characteristicMatrix(matrix)),
+               rows(characteristicMatrix(matrix))) and
+             coeff(determinant(characteristicMatrix(matrix)), rows(characteristicMatrix(matrix))) =
+               ONE_RING)
+            [by apply_at(characteristicMatrix(matrix)) the-determinant-law]
+          @the-determinant-after-the-square |
+            (forall i: Nat; forall j: Nat;
+               lessThan(i, rows(characteristicMatrix(matrix))) ->
+               lessThan(j, cols(characteristicMatrix(matrix))) ->
+               ((i = j ->
+                 (hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) and
+                  coeff(entry(characteristicMatrix(matrix), i, j), succ(ZERO)) = ONE_RING)) and
+                (i != j -> hasDegreeAtMost(entry(characteristicMatrix(matrix), i, j), ZERO)))) ->
+            (hasDegreeAtMost(determinant(characteristicMatrix(matrix)),
+               rows(characteristicMatrix(matrix))) and
+             coeff(determinant(characteristicMatrix(matrix)), rows(characteristicMatrix(matrix))) =
+               ONE_RING)
+            [by modus_ponens the-determinant-law-at-the-characteristic-matrix
+              the-characteristic-matrix-is-square]
+          @the-determinant-is-monic |
+            (hasDegreeAtMost(determinant(characteristicMatrix(matrix)),
+               rows(characteristicMatrix(matrix))) and
+             coeff(determinant(characteristicMatrix(matrix)), rows(characteristicMatrix(matrix))) =
+               ONE_RING)
+            [by modus_ponens the-determinant-after-the-square discharge-i2]
+          @the-polynomial-fact |
+            forall any_matrix: Mat;
+              rowsMat(any_matrix) = colsMat(any_matrix) ->
+              characteristicPolynomial(any_matrix) = determinant(characteristicMatrix(any_matrix))
+            [by cite theCharacteristicPolynomialIsTheDeterminantOfTheCharacteristicMatrix]
+          @specialized-the-polynomial |
+            rowsMat(matrix) = colsMat(matrix) ->
+            characteristicPolynomial(matrix) = determinant(characteristicMatrix(matrix))
+            [by apply_at(matrix) the-polynomial-fact]
+          @the-polynomial-is-the-determinant |
+            characteristicPolynomial(matrix) = determinant(characteristicMatrix(matrix))
+            [by modus_ponens specialized-the-polynomial the-matrix-is-square]
+          @the-determinant-is-monic-at-the-order |
+            (hasDegreeAtMost(determinant(characteristicMatrix(matrix)), rowsMat(matrix)) and
+             coeff(determinant(characteristicMatrix(matrix)), rowsMat(matrix)) = ONE_RING)
+            [by rewrite the-rows the-determinant-is-monic]
+          @conclusion-the-polynomial-is-monic |
+            (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+             coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+            [by rewrite the-polynomial-is-the-determinant the-determinant-is-monic-at-the-order]
+        }
+      @the-matrix-is-square-implies-the-polynomial-is-monic |
+        rowsMat(matrix) = colsMat(matrix) ->
+        (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+         coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+       coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+    [by generalize generalize-matrix]
+qed
+
+//
+theorem theCharacteristicPolynomialHasDegreeAtMostTheOrderOfTheMatrix:
+  forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume rowsMat(matrix) = colsMat(matrix) {
+          @the-matrix-is-square |
+            rowsMat(matrix) = colsMat(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-bound-fact |
+            forall any_matrix: Mat;
+              rowsMat(any_matrix) = colsMat(any_matrix) ->
+              (hasDegreeAtMost(characteristicPolynomial(any_matrix), rowsMat(any_matrix)) and
+               coeff(characteristicPolynomial(any_matrix), rowsMat(any_matrix)) = ONE_RING)
+            [by cite theCharacteristicPolynomialIsBoundedAndMonicAtTheOrder]
+          @the-bound-fact-at-the-matrix |
+            rowsMat(matrix) = colsMat(matrix) ->
+            (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+             coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+            [by apply_at(matrix) the-bound-fact]
+          @the-polynomial-is-bounded-and-monic |
+            (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+             coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+            [by modus_ponens the-bound-fact-at-the-matrix the-matrix-is-square]
+          @conclusion-the-part-holds |
+            hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix))
+            [by and_lhs the-polynomial-is-bounded-and-monic]
+        }
+      @the-matrix-is-square-implies-the-part-holds |
+        rowsMat(matrix) = colsMat(matrix) ->
+        hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix))
+    [by generalize generalize-matrix]
+qed
+
+//
+theorem theCharacteristicPolynomialIsMonicOfTheDegreeOfTheMatrixOrder:
+  forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-the-matrix-is-square |
+        assume rowsMat(matrix) = colsMat(matrix) {
+          @the-matrix-is-square |
+            rowsMat(matrix) = colsMat(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-bound-fact |
+            forall any_matrix: Mat;
+              rowsMat(any_matrix) = colsMat(any_matrix) ->
+              (hasDegreeAtMost(characteristicPolynomial(any_matrix), rowsMat(any_matrix)) and
+               coeff(characteristicPolynomial(any_matrix), rowsMat(any_matrix)) = ONE_RING)
+            [by cite theCharacteristicPolynomialIsBoundedAndMonicAtTheOrder]
+          @the-bound-fact-at-the-matrix |
+            rowsMat(matrix) = colsMat(matrix) ->
+            (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+             coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+            [by apply_at(matrix) the-bound-fact]
+          @the-polynomial-is-bounded-and-monic |
+            (hasDegreeAtMost(characteristicPolynomial(matrix), rowsMat(matrix)) and
+             coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING)
+            [by modus_ponens the-bound-fact-at-the-matrix the-matrix-is-square]
+          @conclusion-the-part-holds |
+            coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING
+            [by and_rhs the-polynomial-is-bounded-and-monic]
+        }
+      @the-matrix-is-square-implies-the-part-holds |
+        rowsMat(matrix) = colsMat(matrix) ->
+        coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      coeff(characteristicPolynomial(matrix), rowsMat(matrix)) = ONE_RING
+    [by generalize generalize-matrix]
+qed
