@@ -166,7 +166,7 @@ Remaining, wave 2 (user, 2026-12-29): the units group model onto the doubly refi
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort) is blocked on the engine (PAINPOINT 120: the nominated closures are not applied to a compound term's membership guard, and one shape segfaults strict check). Until then, state the second refinement in a template over an abstract carrier and map the carrier onto `VecN` at the instance.
+Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort). A model onto `VecN where P` transfers when it nominates one closure per layer (`-| vec_n.aSumHasLengthN, sumIsGood`; PAINPOINT 120 has the trap); the instance itself is not built.
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
