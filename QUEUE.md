@@ -162,7 +162,6 @@ Remaining: a refinement inside a refinement (`Vec where len = cols` inside anoth
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
-Determinant over the SET of all permutations (user 2026-12-29: reuse the Tychonoff coding): a permutation is a function `Fn`, and `setSum` sums over sets of `Element`, so the listing-free statement needs the injection `embedFn` (of the product-topology work; a smallness axiom, PINNED #26) applied to permutations, not a second coding. Build it after `embedFn` lands; the listing forms (`leibnizSum`, the column reading) stay as the usable statements meanwhile.
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
 
