@@ -1,0 +1,1091 @@
+// std/theories/galois/cyclotomic-character/polynomial.b4m — Element[x], the polynomials over the
+// field `Element` of `std/theories/galois/automorphism.b4m`.
+//
+// `ElementPoly` is a sort of its own, determined by its coefficients: `coeff(p, i)` is the entry of
+// `p` at the index `i`, `ZERO` the polynomial with every coefficient zero, and `degree` and
+// `hasDegreeAtMost` read the leading index. The operations `add`, `neg`, `mul` (by convolution) and
+// `monomial` are definition blocks, each pinned by its coefficients, whose existence axioms say a
+// polynomial with those coefficients exists; `ZERO` and `degree` are definition blocks too,
+// `degree` resting on the axiom `degreeExists` that a nonzero polynomial has a leading
+// index. The unit `ONE` is defined as the monomial of the field's one at index zero. `evalUpTo`
+// sums the first `k` terms `coeff(p, i) · a^i`, with the natural `power` of
+// `std/theories/galois/cyclotomic-character.b4m`, and `isZeroOf` says a nonzero polynomial
+// vanishes at `a`.
+//
+// The model `ElementPolyIsARingPoly` carries the ring theory of polynomials over a commutative
+// ring to `ElementPoly`, discharging its axioms with the coefficient axioms below, and
+// `ElementPolyIsAccessed` makes `ElementPoly` an accessed carrier.
+
+theory peano_ordering <<< "std/peano/ordering.b4m" // the model keys on its names
+theory accessed <<< "std/accessed.b4m" // the model keys on its names
+theory automorphism <<< "std/theories/galois/automorphism.b4m"
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory ring_poly <<< "std/ring/polynomial.b4m" // the model keys on its names
+theory peano <<< "std/peano.b4m"
+theory cyclotomic_character <<< "std/theories/galois/cyclotomic-character.b4m"
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+
+// the model keys on its names
+
+theory monoid <<< "std/theories/galois/cyclotomic-character/monoid.b4m"
+
+sort Element = automorphism.Element
+sort Nat = peano.Nat
+sort ElementMap = monoid.ElementMap
+
+const ZERO_ELEMENT = automorphism.ZERO
+const ONE_ELEMENT = automorphism.ONE
+
+oper addElement = automorphism.add
+oper negElement = automorphism.neg
+
+const ZERO_NAT = peano.ZERO
+
+oper valueAtElementMap = monoid.valueAt
+oper listingSumElementMap = monoid.listingSum
+oper listingProductElementMap = monoid.listingProduct
+oper setSumElementMap = monoid.setSum
+oper setProductElementMap = monoid.setProduct
+
+// -- Element[x] ---------------------------------------------------------------------------
+
+sort ElementPoly
+
+oper coeff(p: ElementPoly, i: Nat) => Element
+
+const ZERO: ElementPoly:
+  coeff(ZERO, i) = ZERO_ELEMENT.
+  existence: zeroExists,
+  uniqueness: theZeroPolynomialIsDeterminedByItsCoefficients
+
+oper add(p: ElementPoly, q: ElementPoly) => ElementPoly:
+  coeff(add(p, q), i) = addElement(coeff(p, i), coeff(q, i)).
+  existence: addExists,
+  uniqueness: theElementSumIsDeterminedByItsCoefficients
+oper neg(p: ElementPoly) => ElementPoly:
+  coeff(neg(p), i) = negElement(coeff(p, i)).
+  existence: negExists,
+  uniqueness: theElementNegationIsDeterminedByItsCoefficients
+oper mul(p: ElementPoly, q: ElementPoly) => ElementPoly:
+  coeff(mul(p, q), i) = convolution(p, q, ZERO_NAT, i).
+  existence: mulExists,
+  uniqueness: theElementProductIsDeterminedByItsCoefficients
+oper monomial(a: Element, k: Nat) => ElementPoly:
+  coeff(monomial(a, k), k) = a;
+  (not (i = k)) -> coeff(monomial(a, k), i) = ZERO_ELEMENT.
+  existence: monomialExists,
+  uniqueness: theElementMonomialIsDeterminedByItsCoefficients
+
+pred hasDegreeAtMost(p: ElementPoly, n: Nat) iff
+  (forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_ELEMENT)
+
+oper degree(p: ElementPoly) => Nat requires p != ZERO:
+  (not (coeff(p, degree(p)) = ZERO_ELEMENT)) and hasDegreeAtMost(p, degree(p)).
+  existence: degreeExists,
+  uniqueness: theDegreeIsDeterminedByTheLeadingIndex
+
+// Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
+// the l-value rule requires a recursive definition's l-value arguments to be parameters
+// or closed terms, so the descent must be readable on the RIGHT. The arm's own
+// `m != ZERO_NAT` discharges `prev`'s guard. `m` descends while `j` ascends; termination
+// asks only about the descent.
+// The recursion is on the bound `m`, descending as `prev` on the right; the clauses are not a
+// Left/Right pair of one operation, so the left-axiomatic convention does not apply.
+
+oper convolution(p: ElementPoly, q: ElementPoly, j: Nat, m: Nat) => Element:
+  convolution(p, q, j, ZERO_NAT) = automorphism.mul(coeff(p, j), coeff(q, ZERO_NAT));
+  convolution(p, q, j, m) =
+      automorphism.add(automorphism.mul(coeff(p, j), coeff(q, m)),
+        convolution(p, q, peano.succ(j), peano.prev(m)))
+    when m != ZERO_NAT.
+  termination(peano): _, {convolutionIsGrounded, convolutionElementPolyGrounded}
+
+// the coefficient equations: the polynomial sort's own primitives
+axiom elementPolyExtensionality:
+  forall p, q: ElementPoly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
+
+// `ElementPoly` is determined by its coefficients, which is what licenses the implicit definitions
+// above.
+axiom addExists:
+  forall p: ElementPoly; forall q: ElementPoly; exists r: ElementPoly; forall i: Nat;
+    (coeff(r, i) = automorphism.add(coeff(p, i), coeff(q, i)))
+
+axiom negExists:
+  forall p: ElementPoly; exists r: ElementPoly; forall i: Nat;
+    (coeff(r, i) = automorphism.neg(coeff(p, i)))
+
+axiom mulExists:
+  forall p: ElementPoly; forall q: ElementPoly; exists r: ElementPoly; forall i: Nat;
+    (coeff(r, i) = convolution(p, q, ZERO_NAT, i))
+
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
+axiom monomialExists:
+  forall a: Element; forall k: Nat; exists r: ElementPoly; forall i: Nat;
+    coeff(r, k) = a and ((not (i = k)) -> coeff(r, i) = ZERO_ELEMENT)
+
+// A nonzero polynomial has a leading index: a coefficient that is not zero, with every coefficient
+// above it zero.
+axiom degreeExists:
+  forall p: ElementPoly;
+    (not (p = ZERO)) ->
+    (exists n: Nat; (not (coeff(p, n) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n))
+
+// -- evaluation ----------------------------------------------------------------------------
+// The natural power in the coefficient field.
+
+oper power = cyclotomic_character.power
+
+// `evalUpTo` is the established name of `field_poly.evalUpTo`: the sum of the first `k`
+// terms, up to a bound, and not an abbreviation of "evaluate".
+// Horner-free evaluation: the first `k` terms, each `coeff(p, i) * a^i`. The recursion
+// descends by `peano.prev` rather than matching `peano.succ` on the left, which the l-value rule
+// requires of a recursive definition — the descent must be readable on the RIGHT. The payload
+// reads the current index as `peano.prev(k)` throughout, since the parameter `k` denotes the
+// successor of that index.
+// The recursion is on the bound `k`, descending as `prev` on the right; the clauses are not a
+// Left/Right pair of one operation, so the left-axiomatic convention does not apply.
+
+oper evalUpTo(p: ElementPoly, a: Element, k: Nat) => Element:
+  evalUpTo(p, a, ZERO_NAT) = ZERO_ELEMENT;
+  evalUpTo(p, a, k) =
+      automorphism.add(evalUpTo(p, a, peano.prev(k)),
+        automorphism.mul(coeff(p, peano.prev(k)), power(a, peano.prev(k))))
+    when k != ZERO_NAT.
+  termination(peano): _, {evalUpToIsGrounded, evalUpToElementPolyGrounded}
+
+// `p(a)`: the sum over every index up to AND INCLUDING the degree.
+
+macro evaluate(p, a) = evalUpTo(p, a, peano.succ(degree(p)))
+
+pred isZeroOf(a: Element, p: ElementPoly) iff ((not (p = ZERO)) -> evaluate(p, a) = ZERO_ELEMENT)
+
+// The unit polynomial is the monomial of the field's one at index zero, as its own constant: the
+// ring theory of polynomials maps its `ONE` onto a symbol.
+
+const ONE: ElementPoly = monomial(ONE_ELEMENT, ZERO_NAT)
+
+// What this file proves:
+
+intheory mulOneLeft
+intheory addCoeff
+intheory negCoeff
+intheory mulCoeff
+intheory convolutionZero
+intheory convolutionSucc
+intheory evalZero
+intheory evalSucc
+intheory oneIsTheUnitMonomial
+intheory mulOneRight
+intheory zeroCoeff
+intheory oneCoeffZero
+intheory oneCoeffHigher
+intheory degreeIsALeadingIndex
+intheory degreeBoundsTheCoefficients
+
+// `ElementPoly` IS AN ACCESSED CARRIER: determined by its coefficients. Carries the uniqueness
+// argument of `std/accessed.b4m`.
+model ElementPolyIsAccessed {
+  accessed.Sort: ElementPoly
+  accessed.Index: Nat
+  accessed.Value: Element
+  accessed.at: coeff
+  accessed.carrierExtensionality <- elementPolyExtensionality
+}
+
+// -- the ring layer -------------------------------------------------------------------------
+// The ring theory of polynomials states its facts over its own unit constant, which a model maps to
+// the plain constant `ONE`.
+model ElementPolyIsARingPoly {
+  ring.Ring: Element
+  ring.ZERO: ZERO_ELEMENT
+  ring.ONE: automorphism.ONE
+  ring.add: automorphism.add
+  ring.mul: automorphism.mul
+  ring.neg: automorphism.neg
+  ring.addIsAssociative <- automorphism.addIsAssociative
+  ring.addZeroLeft <- automorphism.addZeroLeft
+  ring.addNegLeft <- automorphism.addNegLeft
+  ring.addIsCommutative <- automorphism.addIsCommutative
+  ring.mulIsAssociative <- automorphism.mulIsAssociative
+  ring.mulDistributesOverAddLeft <- automorphism.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- automorphism.mulDistributesOverAddRight
+  ring.mulOneLeft <- automorphism.mulOneLeft
+  ring.mulOneRight <- automorphism.mulOneRight
+  commutative.mulIsCommutative <- automorphism.mulIsCommutative
+  peano.Nat: Nat
+  peano.ZERO: ZERO_NAT
+  peano.succ: peano.succ
+  peano.add: peano.add
+  peano_ordering.lessThan: peano.lessThan
+  ring_poly.Poly: ElementPoly
+  ring_poly.coeff: coeff
+  ring_poly.ZERO: ZERO
+  ring_poly.ONE: ONE
+  ring_poly.hasDegreeAtMost: hasDegreeAtMost
+  ring_poly.degree: degree
+  ring_poly.polyExtensionality <- elementPolyExtensionality
+  ring_poly.zeroPolyCoeff <- zeroCoeff
+  ring_poly.onePolyCoeffZero <- oneCoeffZero
+  ring_poly.onePolyCoeffHigher <- oneCoeffHigher
+  ring_poly.add <- add
+  ring_poly.neg <- neg
+  ring_poly.hasDegreeAtMost <- hasDegreeAtMost
+  ring_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
+  ring_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
+  ring_poly.convolution <- convolution
+  monoid_ring.RingMap: ElementMap
+  monoid_ring.valueAt: valueAtElementMap
+  monoid_ring.listingSum <- listingSumElementMap
+  monoid_ring.listingProduct <- listingProductElementMap
+  monoid_ring.setSum <- setSumElementMap
+  monoid_ring.setProduct <- setProductElementMap
+  monoid_ring.ringMapFromSpec <- monoid.elementMapFromSpec
+  ring_poly.mul <- mul
+}
+
+theorem mulOneLeft: forall p: ElementPoly; mul(ONE, p) = p
+proof
+  @conclusion |
+    forall p: ElementPoly; mul(ONE, p) = p
+    [using model(ElementPolyIsARingPoly) ring_poly.mulOneLeft]
+qed
+
+// -- definition-clause shims ---------------------------------------------------------------
+//
+// The symbols above are DEFINITION BLOCKS, so `--axioms` reports their clauses as
+// definitions rather than as assumptions to weigh. A clause has no user-facing name,
+// though, and a model's `<-` and `specialize` both resolve BY NAME — so each clause has a
+// one-line theorem under a name of its own. These add no assumption: every one is
+// proved `[by definition(N) <symbol>]`.
+theorem addCoeff:
+  forall p, q: ElementPoly; forall i: Nat;
+    coeff(add(p, q), i) = automorphism.add(coeff(p, i), coeff(q, i))
+proof
+  @conclusion |
+    forall p, q: ElementPoly; forall i: Nat;
+      coeff(add(p, q), i) = automorphism.add(coeff(p, i), coeff(q, i))
+    [by definition add]
+qed
+
+theorem negCoeff:
+  forall p: ElementPoly; forall i: Nat; coeff(neg(p), i) = automorphism.neg(coeff(p, i))
+proof
+  @conclusion |
+    forall p: ElementPoly; forall i: Nat; coeff(neg(p), i) = automorphism.neg(coeff(p, i))
+    [by definition neg]
+qed
+
+theorem mulCoeff:
+  forall p, q: ElementPoly; forall i: Nat; coeff(mul(p, q), i) = convolution(p, q, ZERO_NAT, i)
+proof
+  @conclusion |
+    forall p, q: ElementPoly; forall i: Nat; coeff(mul(p, q), i) = convolution(p, q, ZERO_NAT, i)
+    [by definition mul]
+qed
+
+lemma monomialCoeffAtItsIndex: forall a: Element; forall k: Nat; coeff(monomial(a, k), k) = a
+proof
+  @conclusion |
+    forall a: Element; forall k: Nat; coeff(monomial(a, k), k) = a
+    [by definition(0) monomial]
+qed
+
+lemma monomialCoeffElsewhere:
+  forall a: Element; forall k, i: Nat; (not (i = k)) -> coeff(monomial(a, k), i) = ZERO_ELEMENT
+proof
+  @conclusion |
+    forall a: Element; forall k, i: Nat; (not (i = k)) -> coeff(monomial(a, k), i) = ZERO_ELEMENT
+    [by definition(1) monomial]
+qed
+
+theorem convolutionZero:
+  forall p, q: ElementPoly; forall j: Nat;
+    convolution(p, q, j, ZERO_NAT) = automorphism.mul(coeff(p, j), coeff(q, ZERO_NAT))
+proof
+  @conclusion |
+    forall p, q: ElementPoly; forall j: Nat;
+      convolution(p, q, j, ZERO_NAT) = automorphism.mul(coeff(p, j), coeff(q, ZERO_NAT))
+    [by definition(0) convolution]
+qed
+
+// The clause descends by `prev`; this reads it at a successor, so no call site owes the
+// clause's `m != 0` guard.
+theorem convolutionSucc:
+  forall p, q: ElementPoly; forall j, m: Nat;
+    convolution(p, q, j, peano.succ(m)) =
+      automorphism.add(automorphism.mul(coeff(p, j), coeff(q, peano.succ(m))),
+        convolution(p, q, peano.succ(j), m))
+proof
+  @conclusion |
+    forall p, q: ElementPoly; forall j, m: Nat;
+      convolution(p, q, j, peano.succ(m)) =
+        automorphism.add(automorphism.mul(coeff(p, j), coeff(q, peano.succ(m))),
+          convolution(p, q, peano.succ(j), m))
+    [using model(ElementPolyIsARingPoly) ring_poly.convolutionSucc]
+qed
+
+theorem evalZero: forall p: ElementPoly; forall a: Element; evalUpTo(p, a, ZERO_NAT) = ZERO_ELEMENT
+proof
+  @conclusion |
+    forall p: ElementPoly; forall a: Element; evalUpTo(p, a, ZERO_NAT) = ZERO_ELEMENT
+    [by definition(0) evalUpTo]
+qed
+
+// The clause descends by `prev`; this reads it at a successor, so no call site owes the
+// clause's `k != 0` guard.
+theorem evalSucc:
+  forall p: ElementPoly; forall a: Element; forall k: Nat;
+    evalUpTo(p, a, peano.succ(k)) =
+      automorphism.add(evalUpTo(p, a, k), automorphism.mul(coeff(p, k), power(a, k)))
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-a |
+        fix a: Element {
+          @generalize-k |
+            fix k: Nat {
+              @the-successor-is-nonzero |
+                peano.succ(k) != ZERO_NAT
+                [using specialize peano.succNotZero(k)]
+              @the-clause-at-the-successor |
+                evalUpTo(p, a, peano.succ(k)) =
+                  automorphism.add(evalUpTo(p, a, peano.prev(peano.succ(k))),
+                    automorphism.mul(coeff(p, peano.prev(peano.succ(k))),
+                      power(a, peano.prev(peano.succ(k)))))
+                [by definition(1) evalUpTo]
+              @the-predecessor-of-the-successor |
+                peano.prev(peano.succ(k)) = k
+                [using specialize peano.prevOfSuccIsIdentity(k)]
+              @conclusion-the-successor-term-is-added |
+                evalUpTo(p, a, peano.succ(k)) =
+                  automorphism.add(evalUpTo(p, a, k), automorphism.mul(coeff(p, k), power(a, k)))
+                [by rewrite the-predecessor-of-the-successor the-clause-at-the-successor]
+            }
+          @discharge-k |
+            forall k: Nat;
+              evalUpTo(p, a, peano.succ(k)) =
+                automorphism.add(evalUpTo(p, a, k), automorphism.mul(coeff(p, k), power(a, k)))
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: Element; forall k: Nat;
+          evalUpTo(p, a, peano.succ(k)) =
+            automorphism.add(evalUpTo(p, a, k), automorphism.mul(coeff(p, k), power(a, k)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall a: Element; forall k: Nat;
+      evalUpTo(p, a, peano.succ(k)) =
+        automorphism.add(evalUpTo(p, a, k), automorphism.mul(coeff(p, k), power(a, k)))
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `k`; every other argument rides along.
+lemma evalUpToIsGrounded:
+  forall p: ElementPoly; forall a: Element; forall k: Nat;
+    k != ZERO_NAT -> evalUpToElementPolyGrounded(k)
+proof
+  @the-generated-clause |
+    forall k: Nat;
+      evalUpToElementPolyGrounded(k) iff
+      (evalUpToElementPolyGrounded(peano.prev(k)) or peano.prev(k) = ZERO_NAT)
+    [by definition evalUpToElementPolyGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> evalUpToElementPolyGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => evalUpToElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-a |
+        fix a: Element {
+          @conclusion-grounded-at-every-k |
+            forall k: Nat; k != ZERO_NAT -> evalUpToElementPolyGrounded(k)
+            [using tautology grounded]
+        }
+      @discharge-a |
+        forall a: Element; forall k: Nat; k != ZERO_NAT -> evalUpToElementPolyGrounded(k)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall a: Element; forall k: Nat;
+      k != ZERO_NAT -> evalUpToElementPolyGrounded(k)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `m`; every other argument rides along.
+lemma convolutionIsGrounded:
+  forall p: ElementPoly; forall q: ElementPoly; forall j: Nat; forall m: Nat;
+    m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      convolutionElementPolyGrounded(m) iff
+      (convolutionElementPolyGrounded(peano.prev(m)) or peano.prev(m) = ZERO_NAT)
+    [by definition convolutionElementPolyGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => convolutionElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @generalize-j |
+            fix j: Nat {
+              @conclusion-grounded-at-every-m |
+                forall m: Nat; m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+                [using tautology grounded]
+            }
+          @discharge-j |
+            forall j, m: Nat; m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+            [by generalize generalize-j]
+        }
+      @discharge-q |
+        forall q: ElementPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: ElementPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionElementPolyGrounded(m)
+    [by generalize generalize-p]
+qed
+
+lemma theElementSumIsDeterminedByItsCoefficients:
+  forall p: ElementPoly; forall q: ElementPoly; forall r1, r2: ElementPoly;
+    (forall i: Nat; coeff(r1, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+    (forall i: Nat; coeff(r2, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @conclusion-the-sums-are-equal |
+            forall r1, r2: ElementPoly;
+              (forall i: Nat; coeff(r1, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+              (forall i: Nat; coeff(r2, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+              r1 = r2
+            [using model(ElementPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun i: Nat => automorphism.add(coeff(p, i), coeff(q, i))))]
+        }
+      @discharge-q |
+        forall q: ElementPoly; forall r1, r2: ElementPoly;
+          (forall i: Nat; coeff(r1, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+          (forall i: Nat; coeff(r2, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+          r1 = r2
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall q: ElementPoly; forall r1, r2: ElementPoly;
+      (forall i: Nat; coeff(r1, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+      (forall i: Nat; coeff(r2, i) = automorphism.add(coeff(p, i), coeff(q, i))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theElementNegationIsDeterminedByItsCoefficients:
+  forall p: ElementPoly; forall r1, r2: ElementPoly;
+    (forall i: Nat; coeff(r1, i) = automorphism.neg(coeff(p, i))) ->
+    (forall i: Nat; coeff(r2, i) = automorphism.neg(coeff(p, i))) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @conclusion-the-negations-are-equal |
+        forall r1, r2: ElementPoly;
+          (forall i: Nat; coeff(r1, i) = automorphism.neg(coeff(p, i))) ->
+          (forall i: Nat; coeff(r2, i) = automorphism.neg(coeff(p, i))) ->
+          r1 = r2
+        [using model(ElementPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+            (fun i: Nat => automorphism.neg(coeff(p, i))))]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall r1, r2: ElementPoly;
+      (forall i: Nat; coeff(r1, i) = automorphism.neg(coeff(p, i))) ->
+      (forall i: Nat; coeff(r2, i) = automorphism.neg(coeff(p, i))) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+lemma theElementProductIsDeterminedByItsCoefficients:
+  forall p: ElementPoly; forall q: ElementPoly; forall r1, r2: ElementPoly;
+    (forall i: Nat; coeff(r1, i) = convolution(p, q, ZERO_NAT, i)) ->
+    (forall i: Nat; coeff(r2, i) = convolution(p, q, ZERO_NAT, i)) ->
+    r1 = r2
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @conclusion-the-products-are-equal |
+            forall r1, r2: ElementPoly;
+              (forall i: Nat; coeff(r1, i) = convolution(p, q, ZERO_NAT, i)) ->
+              (forall i: Nat; coeff(r2, i) = convolution(p, q, ZERO_NAT, i)) ->
+              r1 = r2
+            [using model(ElementPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier(
+                (fun i: Nat => convolution(p, q, ZERO_NAT, i)))]
+        }
+      @discharge-q |
+        forall q: ElementPoly; forall r1, r2: ElementPoly;
+          (forall i: Nat; coeff(r1, i) = convolution(p, q, ZERO_NAT, i)) ->
+          (forall i: Nat; coeff(r2, i) = convolution(p, q, ZERO_NAT, i)) ->
+          r1 = r2
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall q: ElementPoly; forall r1, r2: ElementPoly;
+      (forall i: Nat; coeff(r1, i) = convolution(p, q, ZERO_NAT, i)) ->
+      (forall i: Nat; coeff(r2, i) = convolution(p, q, ZERO_NAT, i)) ->
+      r1 = r2
+    [by generalize generalize-p]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+lemma theElementMonomialIsDeterminedByItsCoefficients:
+  forall a: Element; forall k: Nat; forall r1, r2: ElementPoly;
+    (forall i: Nat; coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+    (forall i: Nat; coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+    r1 = r2
+proof
+  @extensionality |
+    forall p, q: ElementPoly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
+    [by cite elementPolyExtensionality]
+  @generalize-a |
+    fix a: Element {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-r1 |
+            fix r1: ElementPoly {
+              @generalize-r2 |
+                fix r2: ElementPoly {
+                  @given-r1 |
+                    assume forall i: Nat;
+                        coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT) {
+                      @given-r2 |
+                        assume forall i: Nat;
+                            coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT) {
+                          @r1-is-the-monomial |
+                            forall i: Nat;
+                              coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)
+                            [by hypothesis given-r1]
+                          @r2-is-the-monomial |
+                            forall i: Nat;
+                              coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)
+                            [by hypothesis given-r2]
+                          @generalize-i |
+                            fix i: Nat {
+                              @r1-here |
+                                coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)
+                                [using specialize r1-is-the-monomial(i)]
+                              @r2-here |
+                                coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)
+                                [using specialize r2-is-the-monomial(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @r1-at-k |
+                                    coeff(r1, k) = a
+                                    [using tautology r1-here]
+                                  @r2-at-k |
+                                    coeff(r2, k) = a
+                                    [using tautology r2-here]
+                                  @r1-at-i |
+                                    coeff(r1, i) = a
+                                    [by rewrite is-k r1-at-k]
+                                  @r2-at-i |
+                                    coeff(r2, i) = a
+                                    [by rewrite is-k r2-at-k]
+                                  @r2-flipped |
+                                    a = coeff(r2, i)
+                                    [by symmetry r2-at-i]
+                                  @conclusion-when-at-k |
+                                    coeff(r1, i) = coeff(r2, i)
+                                    [using chain r1-at-i r2-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @r1-away |
+                                    (not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT
+                                    [using tautology r1-here]
+                                  @r2-away |
+                                    (not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT
+                                    [using tautology r2-here]
+                                  @r1-zero |
+                                    coeff(r1, i) = ZERO_ELEMENT
+                                    [using tautology r1-away not-k]
+                                  @r2-zero |
+                                    coeff(r2, i) = ZERO_ELEMENT
+                                    [using tautology r2-away not-k]
+                                  @r2-zero-flipped |
+                                    ZERO_ELEMENT = coeff(r2, i)
+                                    [by symmetry r2-zero]
+                                  @conclusion-when-away |
+                                    coeff(r1, i) = coeff(r2, i)
+                                    [using chain r1-zero r2-zero-flipped]
+                                }
+                              @conclusion-the-coefficients-agree-at-i |
+                                coeff(r1, i) = coeff(r2, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @discharge-i |
+                            forall i: Nat; coeff(r1, i) = coeff(r2, i)
+                            [by generalize generalize-i]
+                          @conclusion-equal |
+                            r1 = r2
+                            [using specialize extensionality(r1, r2) discharge-i]
+                        }
+                      @given-r2-implies-r1-equals-r2 |
+                        (forall i: Nat;
+                           coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+                        r1 = r2
+                        [by discharge given-r2]
+                    }
+                  @given-r1-implies-the-monomials-agree |
+                    (forall i: Nat;
+                       coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+                    (forall i: Nat;
+                       coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+                    r1 = r2
+                    [by discharge given-r1]
+                }
+              @discharge-r2 |
+                forall r2: ElementPoly;
+                  (forall i: Nat;
+                     coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+                  (forall i: Nat;
+                     coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+                  r1 = r2
+                [by generalize generalize-r2]
+            }
+          @discharge-r1 |
+            forall r1, r2: ElementPoly;
+              (forall i: Nat;
+                 coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+              (forall i: Nat;
+                 coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+              r1 = r2
+            [by generalize generalize-r1]
+        }
+      @discharge-k |
+        forall k: Nat; forall r1, r2: ElementPoly;
+          (forall i: Nat; coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+          (forall i: Nat; coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+          r1 = r2
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Element; forall k: Nat; forall r1, r2: ElementPoly;
+      (forall i: Nat; coeff(r1, k) = a and ((not (i = k)) -> coeff(r1, i) = ZERO_ELEMENT)) ->
+      (forall i: Nat; coeff(r2, k) = a and ((not (i = k)) -> coeff(r2, i) = ZERO_ELEMENT)) ->
+      r1 = r2
+    [by generalize generalize-a]
+qed
+
+theorem mulOneRight: forall p: ElementPoly; mul(p, ONE) = p
+proof
+  @conclusion |
+    forall p: ElementPoly; mul(p, ONE) = p
+    [using model(ElementPolyIsARingPoly) ring_poly.mulOneRight]
+qed
+
+lemma zeroExists: exists r: ElementPoly; forall i: Nat; coeff(r, i) = ZERO_ELEMENT
+proof
+  @the-monomial-exists |
+    exists r: ElementPoly; forall i: Nat;
+      coeff(r, ZERO_NAT) = ZERO_ELEMENT and ((not (i = ZERO_NAT)) -> coeff(r, i) = ZERO_ELEMENT)
+    [using specialize monomialExists(ZERO_ELEMENT, ZERO_NAT)]
+  @with-monomial-candidate |
+    unpack candidate: ElementPoly from the-monomial-exists {
+      @the-monomial-spec |
+        forall i: Nat;
+          coeff(candidate, ZERO_NAT) = ZERO_ELEMENT and
+          ((not (i = ZERO_NAT)) -> coeff(candidate, i) = ZERO_ELEMENT)
+        [by hypothesis with-monomial-candidate]
+      @generalize-i |
+        fix i: Nat {
+          @the-spec-at-i |
+            coeff(candidate, ZERO_NAT) = ZERO_ELEMENT and
+            ((not (i = ZERO_NAT)) -> coeff(candidate, i) = ZERO_ELEMENT)
+            [by apply_at(i) the-monomial-spec]
+          @the-index-is-zero-or-not |
+            i = ZERO_NAT or (not (i = ZERO_NAT))
+            [using tautology]
+          @when-zero |
+            assume i = ZERO_NAT {
+              @i-is-zero |
+                i = ZERO_NAT
+                [by hypothesis when-zero]
+              @the-coefficient-at-zero |
+                coeff(candidate, ZERO_NAT) = ZERO_ELEMENT
+                [using tautology the-spec-at-i]
+              @conclusion-zero-at-zero |
+                coeff(candidate, i) = ZERO_ELEMENT
+                [by rewrite i-is-zero the-coefficient-at-zero]
+            }
+          @when-nonzero |
+            assume not (i = ZERO_NAT) {
+              @i-is-nonzero |
+                not (i = ZERO_NAT)
+                [by hypothesis when-nonzero]
+              @conclusion-zero-away |
+                coeff(candidate, i) = ZERO_ELEMENT
+                [using tautology the-spec-at-i i-is-nonzero]
+            }
+          @conclusion-coefficient-is-zero |
+            coeff(candidate, i) = ZERO_ELEMENT
+            [by common_conclusion the-index-is-zero-or-not when-zero when-nonzero]
+        }
+      @discharge-i |
+        forall i: Nat; coeff(candidate, i) = ZERO_ELEMENT
+        [by generalize generalize-i]
+      @conclusion-the-candidate-is-zero |
+        exists r: ElementPoly; forall i: Nat; coeff(r, i) = ZERO_ELEMENT
+        [by witness(candidate) discharge-i]
+    }
+  @conclusion |
+    exists r: ElementPoly; forall i: Nat; coeff(r, i) = ZERO_ELEMENT
+    [by unpacked with-monomial-candidate]
+qed
+
+theorem zeroCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_ELEMENT
+proof
+  @conclusion |
+    forall i: Nat; coeff(ZERO, i) = ZERO_ELEMENT
+    [by definition ZERO]
+qed
+
+theorem oneIsTheUnitMonomial: ONE = monomial(ONE_ELEMENT, ZERO_NAT)
+proof
+  @conclusion |
+    ONE = monomial(ONE_ELEMENT, ZERO_NAT)
+    [by definition ONE]
+qed
+
+theorem oneCoeffZero: coeff(ONE, ZERO_NAT) = ONE_ELEMENT
+proof
+  @the-unit-is-the-monomial |
+    ONE = monomial(ONE_ELEMENT, ZERO_NAT)
+    [by cite oneIsTheUnitMonomial]
+  @the-monomial-at-zero |
+    coeff(monomial(ONE_ELEMENT, ZERO_NAT), ZERO_NAT) = ONE_ELEMENT
+    [using specialize monomialCoeffAtItsIndex(ONE_ELEMENT, ZERO_NAT)]
+  @conclusion |
+    coeff(ONE, ZERO_NAT) = ONE_ELEMENT
+    [by rewrite the-unit-is-the-monomial the-monomial-at-zero]
+qed
+
+theorem oneCoeffHigher: forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_ELEMENT
+proof
+  @generalize-i |
+    fix i: Nat {
+      @the-unit-is-the-monomial |
+        ONE = monomial(ONE_ELEMENT, ZERO_NAT)
+        [by cite oneIsTheUnitMonomial]
+      @the-index-differs |
+        not (peano.succ(i) = ZERO_NAT)
+        [using specialize peano.succNotZero(i)]
+      @the-monomial-above |
+        coeff(monomial(ONE_ELEMENT, ZERO_NAT), peano.succ(i)) = ZERO_ELEMENT
+        [using specialize monomialCoeffElsewhere(ONE_ELEMENT, ZERO_NAT, peano.succ(i))
+          the-index-differs]
+      @conclusion-the-unit-vanishes-above |
+        coeff(ONE, peano.succ(i)) = ZERO_ELEMENT
+        [by rewrite the-unit-is-the-monomial the-monomial-above]
+    }
+  @conclusion |
+    forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_ELEMENT
+    [by generalize generalize-i]
+qed
+
+theorem degreeIsALeadingIndex:
+  forall p: ElementPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_ELEMENT))
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @given-p-is-nonzero |
+        assume not (p = ZERO) {
+          @p-is-nonzero |
+            not (p = ZERO)
+            [by hypothesis given-p-is-nonzero]
+          @the-definition-of-the-degree |
+            (not (coeff(p, degree(p)) = ZERO_ELEMENT)) and hasDegreeAtMost(p, degree(p))
+            [by definition degree]
+          @conclusion-the-leading-coefficient-is-nonzero |
+            not (coeff(p, degree(p)) = ZERO_ELEMENT)
+            [using tautology the-definition-of-the-degree]
+        }
+      @p-is-nonzero-implies-the-leading-coefficient-is-nonzero |
+        (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_ELEMENT))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: ElementPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_ELEMENT))
+    [by generalize generalize-p]
+qed
+
+lemma aBoundVanishesAbove:
+  forall p: ElementPoly; forall n, m: Nat;
+    hasDegreeAtMost(p, n) -> peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-the-bound |
+                assume hasDegreeAtMost(p, n) {
+                  @the-bound |
+                    hasDegreeAtMost(p, n)
+                    [by hypothesis given-the-bound]
+                  @the-bound-unfolded |
+                    hasDegreeAtMost(p, n) iff
+                    (forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_ELEMENT)
+                    [by definition hasDegreeAtMost]
+                  @the-bound-at-every-index |
+                    forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_ELEMENT
+                    [using tautology the-bound-unfolded the-bound]
+                  @the-bound-at-m |
+                    peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+                    [by apply_at(m) the-bound-at-every-index]
+                }
+              @the-bound-implies-the-vanishing |
+                hasDegreeAtMost(p, n) -> peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+                [by discharge given-the-bound]
+            }
+          @discharge-m |
+            forall m: Nat;
+              hasDegreeAtMost(p, n) -> peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n, m: Nat;
+          hasDegreeAtMost(p, n) -> peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall n, m: Nat;
+      hasDegreeAtMost(p, n) -> peano.lessThan(n, m) -> coeff(p, m) = ZERO_ELEMENT
+    [by generalize generalize-p]
+qed
+
+lemma theDegreeIsDeterminedByTheLeadingIndex:
+  forall p: ElementPoly; forall n1, n2: Nat;
+    ((not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)) ->
+    ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) ->
+    n1 = n2
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-n1 |
+        fix n1: Nat {
+          @generalize-n2 |
+            fix n2: Nat {
+              @given-n1-is-a-leading-index |
+                assume (not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1) {
+                  @n1-is-a-leading-index |
+                    (not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)
+                    [by hypothesis given-n1-is-a-leading-index]
+                  @n1-is-nonzero |
+                    not (coeff(p, n1) = ZERO_ELEMENT)
+                    [using tautology n1-is-a-leading-index]
+                  @n1-is-a-bound |
+                    hasDegreeAtMost(p, n1)
+                    [using tautology n1-is-a-leading-index]
+                  @given-n2-is-a-leading-index |
+                    assume (not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2) {
+                      @n2-is-a-leading-index |
+                        (not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)
+                        [by hypothesis given-n2-is-a-leading-index]
+                      @n2-is-nonzero |
+                        not (coeff(p, n2) = ZERO_ELEMENT)
+                        [using tautology n2-is-a-leading-index]
+                      @n2-is-a-bound |
+                        hasDegreeAtMost(p, n2)
+                        [using tautology n2-is-a-leading-index]
+                      @the-two-indices-are-ordered |
+                        (peano.lessThan(n1, n2) or n1 = n2) or peano.lessThan(n2, n1)
+                        [using specialize peano.trichotomy(n1, n2)]
+                      @when-n1-is-at-most-n2 |
+                        assume peano.lessThan(n1, n2) or n1 = n2 {
+                          @the-first-two-cases |
+                            peano.lessThan(n1, n2) or n1 = n2
+                            [by hypothesis when-n1-is-at-most-n2]
+                          @when-strictly-below |
+                            assume peano.lessThan(n1, n2) {
+                              @n1-is-below-n2 |
+                                peano.lessThan(n1, n2)
+                                [by hypothesis when-strictly-below]
+                              @the-bound-above-n1 |
+                                coeff(p, n2) = ZERO_ELEMENT
+                                [using specialize aBoundVanishesAbove(p, n1, n2) n1-is-a-bound
+                                  n1-is-below-n2]
+                              @conclusion-n1-is-n2-from-the-contradiction |
+                                n1 = n2
+                                [by ex_falso the-bound-above-n1 n2-is-nonzero]
+                            }
+                          @when-equal |
+                            assume n1 = n2 {
+                              @conclusion-the-indices-are-equal |
+                                n1 = n2
+                                [by hypothesis when-equal]
+                            }
+                          @conclusion-the-indices-agree-at-most |
+                            n1 = n2
+                            [by common_conclusion the-first-two-cases when-strictly-below
+                              when-equal]
+                        }
+                      @when-n2-is-below |
+                        assume peano.lessThan(n2, n1) {
+                          @n2-is-below-n1 |
+                            peano.lessThan(n2, n1)
+                            [by hypothesis when-n2-is-below]
+                          @the-bound-above-n2 |
+                            coeff(p, n1) = ZERO_ELEMENT
+                            [using specialize aBoundVanishesAbove(p, n2, n1) n2-is-a-bound
+                              n2-is-below-n1]
+                          @conclusion-n1-is-n2-by-contradiction |
+                            n1 = n2
+                            [by ex_falso the-bound-above-n2 n1-is-nonzero]
+                        }
+                      @conclusion-the-indices-agree |
+                        n1 = n2
+                        [by common_conclusion the-two-indices-are-ordered when-n1-is-at-most-n2
+                          when-n2-is-below]
+                    }
+                  @n2-is-a-leading-index-implies-the-indices-agree |
+                    ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) -> n1 = n2
+                    [by discharge given-n2-is-a-leading-index]
+                }
+              @n1-is-a-leading-index-implies-the-rest |
+                ((not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)) ->
+                ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) ->
+                n1 = n2
+                [by discharge given-n1-is-a-leading-index]
+            }
+          @discharge-n2 |
+            forall n2: Nat;
+              ((not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)) ->
+              ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) ->
+              n1 = n2
+            [by generalize generalize-n2]
+        }
+      @discharge-n1 |
+        forall n1, n2: Nat;
+          ((not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)) ->
+          ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) ->
+          n1 = n2
+        [by generalize generalize-n1]
+    }
+  @conclusion |
+    forall p: ElementPoly; forall n1, n2: Nat;
+      ((not (coeff(p, n1) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n1)) ->
+      ((not (coeff(p, n2) = ZERO_ELEMENT)) and hasDegreeAtMost(p, n2)) ->
+      n1 = n2
+    [by generalize generalize-p]
+qed
+
+lemma theZeroPolynomialIsDeterminedByItsCoefficients:
+  forall r1, r2: ElementPoly;
+    (forall i: Nat; coeff(r1, i) = ZERO_ELEMENT) ->
+    (forall i: Nat; coeff(r2, i) = ZERO_ELEMENT) ->
+    r1 = r2
+proof
+  @generalize-r1 |
+    fix r1: ElementPoly {
+      @generalize-r2 |
+        fix r2: ElementPoly {
+          @given-r1-vanishes |
+            assume forall i: Nat; coeff(r1, i) = ZERO_ELEMENT {
+              @r1-vanishes |
+                forall i: Nat; coeff(r1, i) = ZERO_ELEMENT
+                [by hypothesis given-r1-vanishes]
+              @given-r2-vanishes |
+                assume forall i: Nat; coeff(r2, i) = ZERO_ELEMENT {
+                  @r2-vanishes |
+                    forall i: Nat; coeff(r2, i) = ZERO_ELEMENT
+                    [by hypothesis given-r2-vanishes]
+                  @generalize-i |
+                    fix i: Nat {
+                      @r1-vanishes-at-i |
+                        coeff(r1, i) = ZERO_ELEMENT
+                        [by apply_at(i) r1-vanishes]
+                      @r2-vanishes-at-i |
+                        coeff(r2, i) = ZERO_ELEMENT
+                        [by apply_at(i) r2-vanishes]
+                      @conclusion-the-coefficients-agree-at-i |
+                        coeff(r1, i) = coeff(r2, i)
+                        [using simplify r1-vanishes-at-i r2-vanishes-at-i]
+                    }
+                  @discharge-i |
+                    forall i: Nat; coeff(r1, i) = coeff(r2, i)
+                    [by generalize generalize-i]
+                  @conclusion-the-polynomials-are-equal |
+                    r1 = r2
+                    [using specialize elementPolyExtensionality(r1, r2) discharge-i]
+                }
+              @r2-vanishes-implies-the-polynomials-are-equal |
+                (forall i: Nat; coeff(r2, i) = ZERO_ELEMENT) -> r1 = r2
+                [by discharge given-r2-vanishes]
+            }
+          @r1-vanishes-implies-the-rest |
+            (forall i: Nat; coeff(r1, i) = ZERO_ELEMENT) ->
+            (forall i: Nat; coeff(r2, i) = ZERO_ELEMENT) ->
+            r1 = r2
+            [by discharge given-r1-vanishes]
+        }
+      @discharge-r2 |
+        forall r2: ElementPoly;
+          (forall i: Nat; coeff(r1, i) = ZERO_ELEMENT) ->
+          (forall i: Nat; coeff(r2, i) = ZERO_ELEMENT) ->
+          r1 = r2
+        [by generalize generalize-r2]
+    }
+  @conclusion |
+    forall r1, r2: ElementPoly;
+      (forall i: Nat; coeff(r1, i) = ZERO_ELEMENT) ->
+      (forall i: Nat; coeff(r2, i) = ZERO_ELEMENT) ->
+      r1 = r2
+    [by generalize generalize-r1]
+qed
+
+theorem degreeBoundsTheCoefficients:
+  forall p: ElementPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+proof
+  @generalize-p |
+    fix p: ElementPoly {
+      @given-p-is-nonzero |
+        assume not (p = ZERO) {
+          @p-is-nonzero |
+            not (p = ZERO)
+            [by hypothesis given-p-is-nonzero]
+          @the-definition-of-the-degree |
+            (not (coeff(p, degree(p)) = ZERO_ELEMENT)) and hasDegreeAtMost(p, degree(p))
+            [by definition degree]
+          @conclusion-the-degree-bounds-the-coefficients |
+            hasDegreeAtMost(p, degree(p))
+            [using tautology the-definition-of-the-degree]
+        }
+      @p-is-nonzero-implies-the-degree-bounds |
+        (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+        [by discharge given-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: ElementPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+    [by generalize generalize-p]
+qed

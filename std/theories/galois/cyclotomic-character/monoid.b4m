@@ -1,0 +1,279 @@
+// std/theories/galois/cyclotomic-character/monoid.b4m — sums and products of field elements over a
+// finite set.
+//
+// `std/set/monoid.b4m` at the field `Element` of `std/theories/galois/automorphism.b4m`, under
+// addition and under multiplication. An `ElementMap` is a family of field elements: a `Value` at
+// each index `Element`, read by `valueAt`, and `elementMapFromSpec` realizes a map from a
+// specification.
+// The field elements are the points of the self-map theory, which are also the indices, so `Value`
+// names the role of a family's entries and `Element` the role of its index. The additive fold
+// `listingSum` and sum `setSum` and the multiplicative fold `listingProduct` and product
+// `setProduct` are two models of the one finite-sum theory, `ElementMapHasSetSums` and
+// `ElementMapHasSetProducts`, so every theorem of that theory holds for both.
+
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory peano <<< "std/peano.b4m"
+theory element <<< "std/element.b4m"
+theory set <<< "std/set.b4m"
+theory set_monoid <<< "std/set/monoid.b4m" // the models key on its names
+theory monoid <<< "std/monoid.b4m" // the models key on its names
+theory commutative <<< "std/monoid/commutative.b4m" // the models key on its names
+theory automorphism <<< "std/theories/galois/automorphism.b4m"
+
+sort Nat = peano.Nat
+sort Value = automorphism.Element
+sort Element = element.Element
+sort Set = set.Set
+sort Fn = homogeneous.Fn
+sort ElementMap
+
+const ZERO_VALUE = automorphism.ZERO
+const ONE_VALUE = automorphism.ONE
+const EMPTY_SET = set.EMPTY_SET
+const ZERO_NAT = peano.ZERO
+
+oper addValue = automorphism.add
+oper mulValue = automorphism.mul
+oper apply = homogeneous.apply
+
+// The set theory's own `numeral`: the element a number names, not a `Nat`-specific name.
+
+oper numeral = set.numeral
+oper segment = set.segment
+oper succNat = peano.succ
+
+pred isFinite = set.isFinite
+pred isListing = set_monoid.isListing
+
+fact addValueIsAssociative = automorphism.addIsAssociative
+fact addValueZeroLeft = automorphism.addZeroLeft
+fact addValueZeroRight = automorphism.addZeroRight
+fact addValueIsCommutative = automorphism.addIsCommutative
+fact mulValueIsAssociative = automorphism.mulIsAssociative
+fact mulValueOneLeft = automorphism.mulOneLeft
+fact mulValueOneRight = automorphism.mulOneRight
+fact mulValueIsCommutative = automorphism.mulIsCommutative
+fact inductionNat = peano.induction
+
+oper valueAt(f: ElementMap, x: Element) => Value
+
+// `listingSum(n, f, h)` adds the first `n` entries of the listing `h`, left to right.
+
+oper listingSum(n: Nat, f: ElementMap, h: Fn) => Value:
+  listingSum(ZERO_NAT, f, h) = ZERO_VALUE;
+  listingSum(n, f, h) =
+      addValue(listingSum(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingSumIsGrounded, listingSumGrounded}
+
+// `listingProduct(n, f, h)` multiplies the first `n` entries of the listing `h`, left to right.
+
+oper listingProduct(n: Nat, f: ElementMap, h: Fn) => Value:
+  listingProduct(ZERO_NAT, f, h) = ONE_VALUE;
+  listingProduct(n, f, h) =
+      mulValue(listingProduct(peano.prev(n), f, h), valueAt(f, apply(h, numeral(peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {listingProductIsGrounded, listingProductGrounded}
+
+macro hasSetSum(A, f, sum_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingSum(length, f, listing) = sum_value
+macro hasSetProduct(A, f, product_value) =
+  exists length: Nat; exists listing: Fn;
+    isListing(listing, length, A) and listingProduct(length, f, listing) = product_value
+
+// `setSum(A, f)` is the sum of `f` over the finite set `A`.
+
+oper setSum(A: Set, f: ElementMap) => Value requires isFinite(A):
+  hasSetSum(A, f, setSum(A, f)) when isFinite(A).
+  existence: anElementSumExistsWhereTheSetIsFinite,
+  uniqueness: anElementSetHasAtMostOneSum
+
+// `setProduct(A, f)` is the product of `f` over the finite set `A`.
+
+oper setProduct(A: Set, f: ElementMap) => Value requires isFinite(A):
+  hasSetProduct(A, f, setProduct(A, f)) when isFinite(A).
+  existence: anElementProductExistsWhereTheSetIsFinite,
+  uniqueness: anElementSetHasAtMostOneProduct
+
+// A spec picking exactly one field element at each index is realized by a map.
+axiom elementMapFromSpec(spec(Element, Value)):
+  (forall x: Element; exists value: Value;
+     spec(x, value) and (forall value2: Value; spec(x, value2) -> value = value2)) ->
+  (exists f: ElementMap; forall x: Element; spec(x, valueAt(f, x)))
+
+// Two maps with the same value at every element are equal.
+axiom elementMapExtensionality:
+  forall f: ElementMap; forall g: ElementMap;
+    (forall x: Element; valueAt(f, x) = valueAt(g, x)) -> f = g
+
+lemma listingSumIsGrounded:
+  forall n: Nat; forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingSumGrounded(n) iff (listingSumGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingSumGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingSumGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingSumGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: ElementMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingSumGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingSumGrounded(n)
+    [by generalize generalize-n]
+qed
+
+lemma listingProductIsGrounded:
+  forall n: Nat; forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+proof
+  @grounding-steps-down-by-one |
+    forall n: Nat;
+      listingProductGrounded(n) iff
+      (listingProductGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition listingProductGrounded]
+  @every-nonzero-n-is-grounded |
+    forall n: Nat; n != ZERO_NAT -> listingProductGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun n: Nat => listingProductGrounded(n)))
+      grounding-steps-down-by-one]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-f |
+        fix f: ElementMap {
+          @generalize-h |
+            fix h: Fn {
+              @conclusion-n-is-grounded-when-nonzero |
+                n != ZERO_NAT -> listingProductGrounded(n)
+                [using specialize every-nonzero-n-is-grounded(n)]
+            }
+          @discharge-h |
+            forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+            [by generalize generalize-h]
+        }
+      @discharge-f |
+        forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall n: Nat; forall f: ElementMap; forall h: Fn; n != ZERO_NAT -> listingProductGrounded(n)
+    [by generalize generalize-n]
+qed
+
+model ElementMapHasListingSums {
+  monoid.Monoid: Value
+  monoid.E: ZERO_VALUE
+  monoid.op: addValue
+  monoid.opIsAssociative <- addValueIsAssociative
+  monoid.opIdentityLeft <- addValueZeroLeft
+  monoid.opIdentityRight <- addValueZeroRight
+  commutative.opIsCommutative <- addValueIsCommutative
+  set_monoid.Family: ElementMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.familyFromSpec <- elementMapFromSpec
+}
+
+model ElementMapHasListingProducts {
+  monoid.Monoid: Value
+  monoid.E: ONE_VALUE
+  monoid.op: mulValue
+  monoid.opIsAssociative <- mulValueIsAssociative
+  monoid.opIdentityLeft <- mulValueOneLeft
+  monoid.opIdentityRight <- mulValueOneRight
+  commutative.opIsCommutative <- mulValueIsCommutative
+  set_monoid.Family: ElementMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.familyFromSpec <- elementMapFromSpec
+}
+
+lemma anElementSumExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: ElementMap;
+    isFinite(A) -> isFinite(A) -> exists sum_value: Value; hasSetSum(A, f, sum_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: ElementMap;
+      isFinite(A) -> isFinite(A) -> exists sum_value: Value; hasSetSum(A, f, sum_value)
+    [using model(ElementMapHasListingSums) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma anElementSetHasAtMostOneSum:
+  forall A: Set; forall f: ElementMap; forall first_value: Value; forall second_value: Value;
+    hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: ElementMap; forall first_value: Value; forall second_value: Value;
+      hasSetSum(A, f, first_value) -> hasSetSum(A, f, second_value) -> first_value = second_value
+    [using model(ElementMapHasListingSums) set_monoid.aSetHasAtMostOneSum]
+qed
+
+lemma anElementProductExistsWhereTheSetIsFinite:
+  forall A: Set; forall f: ElementMap;
+    isFinite(A) -> isFinite(A) -> exists product_value: Value; hasSetProduct(A, f, product_value)
+proof
+  @conclusion |
+    forall A: Set; forall f: ElementMap;
+      isFinite(A) -> isFinite(A) -> exists product_value: Value; hasSetProduct(A, f, product_value)
+    [using model(ElementMapHasListingProducts) set_monoid.aSumExistsWhereTheSetIsFinite]
+qed
+
+lemma anElementSetHasAtMostOneProduct:
+  forall A: Set; forall f: ElementMap; forall first_value: Value; forall second_value: Value;
+    hasSetProduct(A, f, first_value) ->
+    hasSetProduct(A, f, second_value) ->
+    first_value = second_value
+proof
+  @conclusion |
+    forall A: Set; forall f: ElementMap; forall first_value: Value; forall second_value: Value;
+      hasSetProduct(A, f, first_value) ->
+      hasSetProduct(A, f, second_value) ->
+      first_value = second_value
+    [using model(ElementMapHasListingProducts) set_monoid.aSetHasAtMostOneSum]
+qed
+
+model ElementMapHasSetSums {
+  monoid.Monoid: Value
+  monoid.E: ZERO_VALUE
+  monoid.op: addValue
+  monoid.opIsAssociative <- addValueIsAssociative
+  monoid.opIdentityLeft <- addValueZeroLeft
+  monoid.opIdentityRight <- addValueZeroRight
+  commutative.opIsCommutative <- addValueIsCommutative
+  set_monoid.Family: ElementMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingSum
+  set_monoid.setSum <- setSum
+  set_monoid.familyFromSpec <- elementMapFromSpec
+}
+
+model ElementMapHasSetProducts {
+  monoid.Monoid: Value
+  monoid.E: ONE_VALUE
+  monoid.op: mulValue
+  monoid.opIsAssociative <- mulValueIsAssociative
+  monoid.opIdentityLeft <- mulValueOneLeft
+  monoid.opIdentityRight <- mulValueOneRight
+  commutative.opIsCommutative <- mulValueIsCommutative
+  set_monoid.Family: ElementMap
+  set_monoid.valueAt: valueAt
+  set_monoid.listingSum <- listingProduct
+  set_monoid.setSum <- setProduct
+  set_monoid.familyFromSpec <- elementMapFromSpec
+}
