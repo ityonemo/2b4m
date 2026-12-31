@@ -225,3 +225,11 @@ quick pass in a worktree passes text that the strong pass on main rejects, and e
 surface a different finding on unchanged text. The style guide says a re-fixed variable takes a
 role name and never a digit suffix, while a review finding asks to index it (`a`, then `a2`) and
 then demands the label spell the exact name. One of the two should win.
+
+**120. A model onto a refinement of a refined sort that nominates a closure for one layer only
+fails with a misleading message.** `Good = VecN where good` with `group.op: addN -| sumIsGood`
+(no closure for `hasLengthN`) reports `apply_at: '(hasLengthN(…) and good(…)) -> …' is not
+universally quantified here` at the source proof's step, where the missing nomination is the
+cause: nominate one closure per layer (`-| vec_n.aSumHasLengthN, sumIsGood`). A flattened sort
+`Vec where inGood` with `inGood(v) iff hasLengthN(v) and good(v)` does not work: the engine does
+not see through `inGood` to the `hasLengthN` the operations require.

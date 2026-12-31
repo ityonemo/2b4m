@@ -33,12 +33,12 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; ideals; multivariate polynomials; cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
+| 1 | the ℝ/ℂ topology and the topology remnants; multivariate polynomials; cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
 | 2 | finite Galois theory (what remains: the finite-dimensionality of a finite group's fixed-field extension, inclusion reversal over varying subgroups and intermediate fields, and the normal-subgroup half); infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
 
-Wave 0 is built (finite sums and products over a finite set, general topology and filters, subgroup index, roots of unity, commutative-ring laws, the real-analysis gaps, submodules as objects), so a dependency that names one of those is met.
+Wave 0 is built (finite sums and products over a finite set, general topology and filters, subgroup index, roots of unity, commutative-ring laws, the real-analysis gaps, submodules as objects, ideals as objects, unconditional sums, ℝ≥0∞ and normed spaces; division by zero or infinity and `0^b`, `∞^b` stay unstated because the literature writes no single total value), so a dependency that names one of those is met.
 
 The settled matrix and vector convention gates the vector and matrices entries. A swarm of one wave
 follows the coordination-file protocol in `examples/grh-lean/2b4m/WAVES.md`: an agent that needs a change
@@ -134,12 +134,6 @@ Remaining:
 - a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself (it needs the filter theory at two sorts);
 - the third space of a quotient as a model of the root, if a consumer needs laws on it; std's compactness for metric spaces is still the separate metric one.
 
-## Then: std: ideals as objects
-
-Wave 1, partly built. Depends on: submodules as objects. Unlocks: about 55 rows (`ring/ideal/objects`, `ring/ideal/lattice`, `ring/ideal/maximal-prime`).
-
-Still open: cardinality of an ideal.
-
 ## Then: std: multivariate polynomials, substitution and evaluation
 
 Wave 1 for what is built (evaluation and the target-ring development); wave 2 for substitution and the homogeneous and general-variable pieces (user, 2026-12-29): no wave 2 entry depends on them, the polynomial-matrix foundation showed no generic recipe exists (an instance is a copy), and the shared-structure survey that follows wave 1 should settle the shape before a second copy is written. Partly built. Depends on: finite sums and products over a finite set. Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
@@ -168,19 +162,11 @@ Wave 1, partly built. Depends on: the matrix convention, `std/integer/mod-n`. Un
 
 Remaining, wave 2 (user, 2026-12-29): the units group model onto the doubly refined sort. A model onto a sort with several qualifiers (nested or conjoined) transfers a proof that cites one guard as a `specialize` ref (`tests/cases/model/guarded/model_guarded_conjunct_ref_nested.b4m`); the units group has not been tried since.
 
-## Then: std: unconditional sums, the extended nonnegative reals, and normed and Banach spaces
-
-Wave 1, partly built. Depends on: general topology and filters, finite sums and products over a finite set. Unlocks: about 50 rows (`series/unconditional-sum`, `real/extended-nonnegative`, `measure/ennreal`, `finsum/finprod`, `normed/*`, `topology/complete-module`); the Bochner integral and the Fréchet derivative both need the normed layer.
-
-Remaining: division by zero or infinity and `0^b`, `∞^b` stay unstated because the literature writes no single total value.
-
-Left: the generic series arithmetic model at ℝ≥0∞ (its multiple-limit axiom must be guarded by a finite constant first, since it is false at ∞ under `0 · ∞ = 0`) and the set form of the supremum of a sum.
-
 ## Then: std: vectors that carry their length
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
-Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort); the transfer of a proof that cites one guard as a `specialize` ref works onto such a sort, and the instance itself is not built.
+Remaining: a refinement inside a refinement (`Vec where len = cols` inside another refined sort). A model onto `VecN where P` transfers when it nominates one closure per layer (`-| vec_n.aSumHasLengthN, sumIsGood`; PAINPOINT 120 has the trap); the instance itself is not built.
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 

@@ -516,6 +516,10 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_conjoined.b4m" });
     ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_conjunct_ref_bad.b4m" },
         "tests/cases/model/guarded/model_guarded_conjunct_ref_source.b4m:28:44: error: M@keepAtTheConstant: instantiate: expected premise 'p(D) and q(D)', got 'p(D)'\n  note: re-checked through a model transfer; model stack, the source's side first and the consuming file last:\n    model M, declared in tests/cases/model/guarded/model_guarded_conjunct_ref_bad.b4m\n");
+    // facts stated over the middle sort of a refinement of a refinement keep their premises
+    // between their binders: a discharger is weakened, and a closure applied at a composite term,
+    // with each premise met as its binder is applied.
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_interleaved.b4m" });
     // a DEFINITION paired (`<-`) under a guarded model: the clause is cited weakened to the guard.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_definition.b4m" });
     // a DISJUNCTIVE guard the transfer owes: one side from the refined sort is enough, and with neither

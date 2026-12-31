@@ -1637,7 +1637,10 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
     var guards_per: std.ArrayList(std.ArrayList(TermId)) = .empty;
     // Source antecedents the goal's guard chain SUBSUMES (see the `.implies` arm): each is
     // discharged at the innermost step by projecting `antecedent` out of `guard`.
-    const Subsumed = struct { guard: TermId, antecedent: TermId };
+    // `binder` is the index of the binder the antecedent follows in the source, so the innermost
+    // step discharges it right after applying that binder: a source over a refined sort
+    // interleaves its premises with its binders (`∀u; g(u) -> ∀v; g(v) -> …`).
+    const Subsumed = struct { guard: TermId, antecedent: TermId, binder: usize };
     var subsumed: std.ArrayList(Subsumed) = .empty;
     var g = goal;
     var f = fact_f;
@@ -1673,7 +1676,7 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
                 var probe: std.ArrayList(bool) = .empty;
                 if (try self.conjunctPath(gn.bin.lhs, fn_.bin.lhs, &probe) and probe.items.len > 0) {
                     try guards_per.items[guards_per.items.len - 1].append(self.ta(), gn.bin.lhs);
-                    try subsumed.append(self.ta(), .{ .guard = gn.bin.lhs, .antecedent = fn_.bin.lhs });
+                    try subsumed.append(self.ta(), .{ .guard = gn.bin.lhs, .antecedent = fn_.bin.lhs, .binder = eigen.items.len - 1 });
                     g = gn.bin.rhs;
                     f = fn_.bin.rhs;
                     continue;
@@ -1707,38 +1710,40 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
         }
         asm_blk[i] = abs_;
     }
-    // innermost: cite the fact, then multi-arg apply_at at all eigenvars → Core.
+    // innermost: cite the fact, then apply_at at each eigenvar in turn, discharging after each
+    // binder the SUBSUMED antecedents that follow it in the source: the guard chain carries each
+    // as a conjunct, so project it out (and_elim down the enclosing `assume`'s conjunction) and
+    // modus_ponens. `subsumed` is in walk order, so one cursor runs through it.
     const inner = parent;
     var cur = try self.emitSynthetic(inner, loc, fact_f, .{ .cite_ref = .{ .stmt = stmt, .loc = loc } });
     var cur_f = fact_f;
-    for (eigen.items) |ev| {
+    var next_subsumed: usize = 0;
+    for (eigen.items, 0..) |ev, binder| {
         const fvt = try self.pool.add(.{ .fvar = ev });
-        const opened = try self.pool.open(self.pool.get(cur_f).quant.body, fvt);
+        const quantified = self.pool.get(cur_f);
+        if (quantified != .quant) return null;
+        const opened = try self.pool.open(quantified.quant.body, fvt);
         cur = try self.emitSynthetic(inner, loc, opened, .{ .apply_at = .{ .step = cur, .with = fvt, .with_loc = loc } });
         cur_f = opened;
-    }
-    // Discharge each SUBSUMED antecedent: the guard chain carries it as a conjunct, so project
-    // it out (and_elim down the enclosing `assume`'s conjunction) and modus_ponens. In claim
-    // order, which is the order the walk stripped them.
-    for (subsumed.items) |sb| {
-        const node = self.pool.get(cur_f);
-        if (node != .bin or node.bin.op != .implies) break;
-        // find the `assume` block whose hypothesis IS `sb.guard`, and project the antecedent
-        // out of it. The blocks were built above, so look them up by formula rather than
-        // through `known` (which is not populated for synthetic blocks).
-        var src: ?kernel.SRef = null;
-        outer: for (asm_blk, 0..) |abs_, bi| {
-            for (abs_, 0..) |ab, gi| {
-                if (self.pool.alphaEq(guards_per.items[bi].items[gi], sb.guard)) {
+        while (next_subsumed < subsumed.items.len and subsumed.items[next_subsumed].binder == binder) : (next_subsumed += 1) {
+            const sb = subsumed.items[next_subsumed];
+            const node = self.pool.get(cur_f);
+            if (node != .bin or node.bin.op != .implies) return null;
+            // find the `assume` block whose hypothesis IS `sb.guard`, and project the antecedent
+            // out of it. The blocks were built above, so look them up by formula rather than
+            // through `known` (which is not populated for synthetic blocks).
+            var src: ?kernel.SRef = null;
+            for (asm_blk[binder], 0..) |ab, gi| {
+                if (self.pool.alphaEq(guards_per.items[binder].items[gi], sb.guard)) {
                     const whole = try self.emitSynthetic(inner, loc, sb.guard, .{ .hypothesis = .{ .id = ab, .loc = loc } });
                     src = try self.emitConjunctExtractFrom(inner, loc, sb.guard, sb.antecedent, whole);
-                    break :outer;
+                    break;
                 }
             }
+            const ant = src orelse return null;
+            cur = try self.emitSynthetic(inner, loc, node.bin.rhs, .{ .modus_ponens = .{ .implication = cur, .antecedent = ant } });
+            cur_f = node.bin.rhs;
         }
-        const ant = src orelse break;
-        cur = try self.emitSynthetic(inner, loc, node.bin.rhs, .{ .modus_ponens = .{ .implication = cur, .antecedent = ant } });
-        cur_f = node.bin.rhs;
     }
     // unwind inner→outer: discharge per assume (rebuilding the guard chain), generalize
     // per fix. Every export but the OUTERMOST is an emitted synthetic in its enclosing block;
@@ -1792,6 +1797,18 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
 ///   - `.or_intro` COMBINE: pop the one side proved, introduce the disjunction.
 /// A failed sub-goal sets `failed`: the driver resumes at the latest untried side of a disjunction,
 /// and with none left abandons the driver (any steps already emitted are orphaned — exactly as the recursion left them).
+/// A closure applied to a composite witness: cite `fact`, then walk `steps` — an `elim` applies
+/// the next binder at an argument, a `premise` strips the next `->` with the next premise SRef.
+/// A closure stated over a refined sort interleaves the two (`∀v; g(v) -> ∀w; g(w) -> …`).
+const MpChain = struct {
+    fact: InternPool.Index,
+    formula: TermId,
+    g: TermId,
+    steps: []const Step,
+    nprem: usize,
+    const Step = union(enum) { elim: TermId, premise };
+};
+
 fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?kernel.SRef {
     var scratch = scratch_arenas.borrow();
     defer scratch.release();
@@ -1802,7 +1819,7 @@ fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?
         conj: TermId, // discharge a conjunction tree f (fold of leaf solves)
         and_fold: TermId, // pop 2 child SRefs → both(f) → push
         or_intro: struct { g: TermId, left: bool }, // pop the chosen side's SRef → either_lhs/either_rhs → push
-        mp_chain: struct { cur: kernel.SRef, cur_formula: TermId, g: TermId, nprem: usize }, // pop nprem premise SRefs → cite-elim'd `cur` mp'd down to g
+        mp_chain: MpChain, // pop nprem premise SRefs → cite the closure, apply/mp it down to g
     };
     var work: std.ArrayList(Op) = .empty;
     var results: std.ArrayList(kernel.SRef) = .empty;
@@ -1885,15 +1902,26 @@ fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?
             },
             .mp_chain => |mc| {
                 // the nprem premise SRefs are the top of `results`, in premise order (premise 0
-                // pushed first = deeper). modus_ponens the cited-elim'd `cur` down the `->` chain.
+                // pushed first = deeper). Cite the closure and walk its binders and `->` chain.
                 const prems = results.items[results.items.len - mc.nprem ..];
-                var cur = mc.cur;
-                var cur_formula = mc.cur_formula;
-                for (prems) |p_step| {
+                var cur = try self.emitSynthetic(kb, loc, mc.formula, .{ .cite_ref = .{ .stmt = mc.fact, .loc = loc } });
+                var cur_formula = mc.formula;
+                var next_premise: usize = 0;
+                for (mc.steps) |step| {
                     const node = self.pool.get(cur_formula);
-                    // cur_formula is `Pi -> rest`; mp off Pi.
-                    cur = try self.emitSynthetic(kb, loc, node.bin.rhs, .{ .modus_ponens = .{ .implication = cur, .antecedent = p_step } });
-                    cur_formula = node.bin.rhs;
+                    switch (step) {
+                        .elim => |arg| {
+                            const opened = try self.pool.open(node.quant.body, arg);
+                            cur = try self.emitSynthetic(kb, loc, opened, .{ .apply_at = .{ .step = cur, .with = arg, .with_loc = loc } });
+                            cur_formula = opened;
+                        },
+                        .premise => {
+                            // cur_formula is `Pi -> rest`; mp off Pi.
+                            cur = try self.emitSynthetic(kb, loc, node.bin.rhs, .{ .modus_ponens = .{ .implication = cur, .antecedent = prems[next_premise] } });
+                            cur_formula = node.bin.rhs;
+                            next_premise += 1;
+                        },
+                    }
                 }
                 results.items.len -= mc.nprem;
                 std.debug.assert(self.pool.alphaEq(cur_formula, mc.g)); // reached the conclusion == g
@@ -1931,26 +1959,32 @@ fn setupClosure(self: *Prove, kb: kernel.BlockId, loc: u32, g: TermId, a: std.me
         if (self.pool.alphaEq(formula, g)) {
             return .{ .base = try self.emitSynthetic(kb, loc, g, cite_just) };
         }
-        // CLOSURE: cite + apply_at at the args (no children); then push mp_chain + premises.
+        // CLOSURE: plan the walk down the fact at the args — a binder per argument, with the
+        // `->` premises wherever they stand (between binders when the fact is stated over a
+        // refined sort, after them otherwise) — then push mp_chain + the premises. Nothing is
+        // emitted until the premises are solved.
         if (tnode != .app) continue;
         const args = self.pool.args(tnode.app);
-        var cur = try self.emitSynthetic(kb, loc, formula, cite_just);
-        var cur_formula = formula;
+        var steps: std.ArrayList(MpChain.Step) = .empty;
+        var premises: std.ArrayList(TermId) = .empty;
+        var f = formula;
         var ok = true;
         for (args) |arg| {
-            const node = self.pool.get(cur_formula);
+            var node = self.pool.get(f);
+            while (node == .bin and node.bin.op == .implies) {
+                try premises.append(a, node.bin.lhs);
+                try steps.append(a, .premise);
+                f = node.bin.rhs;
+                node = self.pool.get(f);
+            }
             if (node != .quant or node.quant.q != .forall) {
                 ok = false;
                 break;
             }
-            const opened = try self.pool.open(node.quant.body, arg);
-            cur = try self.emitSynthetic(kb, loc, opened, .{ .apply_at = .{ .step = cur, .with = arg, .with_loc = loc } });
-            cur_formula = opened;
+            try steps.append(a, .{ .elim = arg });
+            f = try self.pool.open(node.quant.body, arg);
         }
         if (!ok) continue;
-        // count the `->` premise chain down to g; collect the premises (each a conjunction tree).
-        var premises: std.ArrayList(TermId) = .empty;
-        var f = cur_formula;
         while (!self.pool.alphaEq(f, g)) {
             const node = self.pool.get(f);
             if (node != .bin or node.bin.op != .implies) {
@@ -1958,12 +1992,13 @@ fn setupClosure(self: *Prove, kb: kernel.BlockId, loc: u32, g: TermId, a: std.me
                 break;
             }
             try premises.append(a, node.bin.lhs);
+            try steps.append(a, .premise);
             f = node.bin.rhs;
         }
         if (!ok) continue;
         // push the mp-chain combiner, then a `.conj` per premise (premise 0 pushed FIRST = its
         // result deepest, matching `.mp_chain`'s premise-order read).
-        try work.append(a, .{ .mp_chain = .{ .cur = cur, .cur_formula = cur_formula, .g = g, .nprem = premises.items.len } });
+        try work.append(a, .{ .mp_chain = .{ .fact = fact, .formula = formula, .g = g, .steps = steps.items, .nprem = premises.items.len } });
         var i = premises.items.len;
         while (i > 0) {
             i -= 1;
