@@ -416,8 +416,10 @@ Residents, each named for its subject and not its author where a subject name ex
 - Galois theory, with the field-automorphism material it rests on (`std/field/automorphism`,
   `std/field/cyclotomic-character`);
 - Tychonoff theory, the product of compact spaces (`std/topology/tychonoff`);
+- p-adic numbers (`std/theories/padic`), already scheduled in QUEUE wave 3, so it is built there and
+  never moved;
 - character theory: characters of a finite abelian group, orthogonality, the dual group. No file
-  exists yet; the L-series and GRH work need it, and it is the non-eponymous first resident;
+  exists yet; the L-series and GRH work need it;
 - C-star theory, expected only if the analysis grows that far.
 
 Eponyms stay the names of headline theorems (`tychonoffsTheorem`); the directory names a subject.

@@ -383,7 +383,7 @@ Files: `std/measure/haar.b4m`.
 
 Existence and uniqueness of Haar measure on a locally compact group, invariance, and the quotient and covolume statements.
 
-## Then: std: p-adic numbers, Witt vectors and period rings
+## Then: std: p-adic numbers (`std/theories/padic`), Witt vectors and period rings
 
 Wave 3. Depends on: valuations, general topology and filters, commutative-ring laws (characteristic), infinite Galois theory. Unlocks: about 90 rows (`padic/*`, `padic-hodge/*`, `ring/p-adic-valuation-power-series`, `padic/witt-fontaine`).
 
