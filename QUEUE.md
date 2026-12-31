@@ -279,6 +279,10 @@ Files: `std/mat/{norm,positive}.b4m`.
 
 The operator and Frobenius norms of a matrix and the Loewner order on Hermitian matrices over ℝ and ℂ.
 
+## Then: std: a review of the extensionality axioms
+
+After wave 2, before wave 3 (user, 2026-12-31). Depends on: nothing. Survey every extensionality axiom in `std/` (`grep -rn "Extensionality" std`: `<sort>Extensionality` and the older spellings, per `agents/style-guide.md`, "Builder axioms") and report: which sorts have one and which do not (`RealMap` gets `realMapExtensionality` before this review; others that state a map or object by its values may lack one), whether each is stated in the same form and handedness, whether two of them state the same thing at different sorts and could share a theory through a model, which theorems re-prove an extensionality fact that an axiom already gives, and which opers could be defined by a definition block instead of a relation once the sort has the axiom (the relations that exist only because the sort lacked one, such as negation and scalar multiple of `RealMap` in `std/measure/function/real-map.b4m`). Its output is one recommended form per case and the list of files to change; the changes follow as their own entries.
+
 ## Then: std: the Bochner integral, product measures and Lp spaces
 
 Wave 3. Depends on: measure and the Lebesgue integral, normed and Banach spaces. Unlocks: about 85 rows (`measure/bochner-integral`, `measure/product-measure*`, `measure/lp-spaces`, `measure/gaussian-integral`).
