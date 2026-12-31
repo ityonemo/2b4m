@@ -1,0 +1,300 @@
+// std/field/polynomial/splitting/evaluation.b4m — the value of a product of linear factors at an
+// element is the product of the differences.
+//
+// `linearProduct(listing, n)` is the product of the linear factors X - listing(0), ...,
+// X - listing(n-1), and its value at `a` is the product of the differences a - listing(0), ...,
+// a - listing(n-1). A monic polynomial that splits is such a product, so its value at `a` is the
+// product over its roots, each taken with its multiplicity. The product of differences is built by
+// the same recursion as the product of factors, the new difference on the left.
+
+theory splitting <<< "std/field/polynomial/splitting.b4m"
+theory field_poly <<< "std/field/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Field = splitting.Field
+sort Poly = splitting.Poly
+sort Nat = splitting.Nat
+sort ScalarSeq = splitting.ScalarSeq
+
+const ZERO_POLY = splitting.ZERO_POLY
+const ONE_FIELD = splitting.ONE_FIELD
+const ZERO_NAT = splitting.ZERO_NAT
+
+oper linearProduct = splitting.linearProduct
+oper monomial = splitting.monomial
+oper mul = splitting.mul
+oper degree = splitting.degree
+oper coeff = splitting.coeff
+oper prevNat = splitting.prevNat
+oper succNat = splitting.succNat
+oper atScalarSeq = splitting.atScalarSeq
+oper addField = field_poly.addField
+oper mulField = field_poly.mulField
+oper negField = field_poly.negField
+oper evalUpTo = field_poly.evalUpTo
+oper linear = field_poly.linear
+
+pred evaluate = field_poly.evaluate
+
+fact inductionNat = peano.induction
+fact aDescentByOneIsGroundedNat = peano.aDescentByOneIsGrounded
+fact succNotZeroNat = peano.succNotZero
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact theLinearPolynomialIsNonzero = field_poly.theLinearPolynomialIsNonzero
+fact aProductOfNonzerosIsNonzero = field_poly.aProductOfNonzerosIsNonzero
+fact aLinearFactorMultipliesTheEvaluation = field_poly.aLinearFactorMultipliesTheEvaluation
+fact aConstantEvaluatesToItsCoefficient = field_poly.aConstantEvaluatesToItsCoefficient
+fact monomialCoeffAtItsIndex = field_poly.monomialCoeffAtItsIndex
+fact theUnitPolynomialIsNonzeroOfDegreeZero = splitting.theUnitPolynomialIsNonzeroOfDegreeZero
+
+// The product of the first n differences a - listing(i), the newest on the left.
+
+oper differenceProduct(listing: ScalarSeq, a: Field, n: Nat) => Field:
+  differenceProduct(listing, a, ZERO_NAT) = ONE_FIELD;
+  differenceProduct(listing, a, n) =
+      mulField(addField(a, negField(atScalarSeq(listing, prevNat(n)))),
+        differenceProduct(listing, a, prevNat(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {differenceProductIsGrounded, differenceProductGrounded}
+
+lemma differenceProductIsGrounded:
+  forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+    n != ZERO_NAT -> differenceProductGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      differenceProductGrounded(n) iff
+      (differenceProductGrounded(prevNat(n)) or prevNat(n) = ZERO_NAT)
+    [by definition differenceProductGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> differenceProductGrounded(n)
+    [using instantiation aDescentByOneIsGroundedNat(
+      (fun index: Nat => differenceProductGrounded(index))) the-generated-clause]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @generalize-a |
+        fix a: Field {
+          @generalize-n |
+            fix n: Nat {
+              @conclusion-grounded-at-n |
+                n != ZERO_NAT -> differenceProductGrounded(n)
+                [using specialize grounded(n)]
+            }
+          @discharge-n |
+            forall n: Nat; n != ZERO_NAT -> differenceProductGrounded(n)
+            [by generalize generalize-n]
+        }
+      @discharge-a |
+        forall a: Field; forall n: Nat; n != ZERO_NAT -> differenceProductGrounded(n)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      n != ZERO_NAT -> differenceProductGrounded(n)
+    [by generalize generalize-listing]
+qed
+
+// What this file proves:
+
+intheory theValueOfALinearProductIsTheProductOfTheDifferences
+
+// Strategy: induct on the number of factors, carrying that the product is nonzero so that the
+// value is defined; the next factor multiplies the value by its difference.
+theorem theValueOfALinearProductIsTheProductOfTheDifferences:
+  forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+    linearProduct(listing, n) != ZERO_POLY and
+    evaluate(linearProduct(listing, n), a) = differenceProduct(listing, a, n)
+proof
+  @the-zeroth-product |
+    forall listing: ScalarSeq; linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+    [by definition(0) linearProduct]
+  @the-zeroth-differences |
+    forall listing: ScalarSeq; forall a: Field; differenceProduct(listing, a, ZERO_NAT) = ONE_FIELD
+    [by definition(0) differenceProduct]
+  @the-successor-product |
+    forall listing: ScalarSeq; forall n: Nat;
+      n != ZERO_NAT ->
+      linearProduct(listing, n) =
+        mul(linear(atScalarSeq(listing, prevNat(n))), linearProduct(listing, prevNat(n)))
+    [by definition(1) linearProduct]
+  @the-successor-differences |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      n != ZERO_NAT ->
+      differenceProduct(listing, a, n) =
+        mulField(addField(a, negField(atScalarSeq(listing, prevNat(n)))),
+          differenceProduct(listing, a, prevNat(n)))
+    [by definition(1) differenceProduct]
+  @the-unit-facts |
+    monomial(ONE_FIELD, ZERO_NAT) != ZERO_POLY and degree(monomial(ONE_FIELD, ZERO_NAT)) = ZERO_NAT
+    [by cite theUnitPolynomialIsNonzeroOfDegreeZero]
+  @the-unit-is-nonzero |
+    monomial(ONE_FIELD, ZERO_NAT) != ZERO_POLY
+    [using tautology the-unit-facts]
+  @the-unit-degree |
+    degree(monomial(ONE_FIELD, ZERO_NAT)) = ZERO_NAT
+    [using tautology the-unit-facts]
+  @generalize-listing |
+    fix listing: ScalarSeq {
+      @base-case-proof |
+        fix point: Field {
+          @the-zeroth-product-at-listing |
+            linearProduct(listing, ZERO_NAT) = monomial(ONE_FIELD, ZERO_NAT)
+            [using specialize the-zeroth-product(listing)]
+          @the-zeroth-differences-at-listing |
+            differenceProduct(listing, point, ZERO_NAT) = ONE_FIELD
+            [using specialize the-zeroth-differences(listing, point)]
+          @the-unit-sum |
+            evalUpTo(monomial(ONE_FIELD, ZERO_NAT), point, succNat(ZERO_NAT)) =
+              coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT)
+            [using specialize aConstantEvaluatesToItsCoefficient(monomial(ONE_FIELD, ZERO_NAT),
+              point)]
+          @the-unit-coefficient |
+            coeff(monomial(ONE_FIELD, ZERO_NAT), ZERO_NAT) = ONE_FIELD
+            [using specialize monomialCoeffAtItsIndex(ONE_FIELD, ZERO_NAT)]
+          @the-unit-sum-is-one |
+            evalUpTo(monomial(ONE_FIELD, ZERO_NAT), point, succNat(ZERO_NAT)) = ONE_FIELD
+            [by rewrite the-unit-sum the-unit-coefficient]
+          @the-unit-value |
+            evaluate(monomial(ONE_FIELD, ZERO_NAT), point) = ONE_FIELD
+            [by rewrite the-unit-degree the-unit-sum-is-one]
+          @the-base-product-is-nonzero |
+            linearProduct(listing, ZERO_NAT) != ZERO_POLY
+            [by rewrite the-zeroth-product-at-listing the-unit-is-nonzero]
+          @the-base-value-is-one |
+            evaluate(linearProduct(listing, ZERO_NAT), point) = ONE_FIELD
+            [by rewrite the-zeroth-product-at-listing the-unit-value]
+          @the-base-value |
+            evaluate(linearProduct(listing, ZERO_NAT), point) =
+              differenceProduct(listing, point, ZERO_NAT)
+            [using simplify the-base-value-is-one the-zeroth-differences-at-listing]
+          @conclusion-the-base-case-at-the-point |
+            linearProduct(listing, ZERO_NAT) != ZERO_POLY and
+            evaluate(linearProduct(listing, ZERO_NAT), point) =
+              differenceProduct(listing, point, ZERO_NAT)
+            [using tautology the-base-product-is-nonzero the-base-value]
+        }
+      @base-case |
+        forall point: Field;
+          linearProduct(listing, ZERO_NAT) != ZERO_POLY and
+          evaluate(linearProduct(listing, ZERO_NAT), point) =
+            differenceProduct(listing, point, ZERO_NAT)
+        [by generalize base-case-proof]
+      @generalize-a |
+        fix a: Field {
+          @base-case-at-a |
+            linearProduct(listing, ZERO_NAT) != ZERO_POLY and
+            evaluate(linearProduct(listing, ZERO_NAT), a) = differenceProduct(listing, a, ZERO_NAT)
+            [using specialize base-case(a)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume linearProduct(listing, k) != ZERO_POLY and
+                  evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k) {
+                  @inductive-hypothesis |
+                    linearProduct(listing, k) != ZERO_POLY and
+                    evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-product-is-nonzero |
+                    linearProduct(listing, k) != ZERO_POLY
+                    [using tautology inductive-hypothesis]
+                  @the-product-value |
+                    evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k)
+                    [using tautology inductive-hypothesis]
+                  @the-successor-is-nonzero |
+                    succNat(k) != ZERO_NAT
+                    [using specialize succNotZeroNat(k)]
+                  @the-predecessor |
+                    prevNat(succNat(k)) = k
+                    [using specialize prevOfSuccIsIdentityNat(k)]
+                  @the-successor-product-arm |
+                    linearProduct(listing, succNat(k)) =
+                      mul(linear(atScalarSeq(listing, prevNat(succNat(k)))),
+                        linearProduct(listing, prevNat(succNat(k))))
+                    [using specialize the-successor-product(listing, succNat(k))
+                      the-successor-is-nonzero]
+                  @the-successor-product-at-k |
+                    linearProduct(listing, succNat(k)) =
+                      mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k))
+                    [by rewrite the-predecessor the-successor-product-arm]
+                  @the-successor-differences-arm |
+                    differenceProduct(listing, a, succNat(k)) =
+                      mulField(addField(a, negField(atScalarSeq(listing, prevNat(succNat(k))))),
+                        differenceProduct(listing, a, prevNat(succNat(k))))
+                    [using specialize the-successor-differences(listing, a, succNat(k))
+                      the-successor-is-nonzero]
+                  @the-successor-differences-at-k |
+                    differenceProduct(listing, a, succNat(k)) =
+                      mulField(addField(a, negField(atScalarSeq(listing, k))),
+                        differenceProduct(listing, a, k))
+                    [by rewrite the-predecessor the-successor-differences-arm]
+                  @the-next-factor-is-nonzero |
+                    linear(atScalarSeq(listing, k)) != ZERO_POLY
+                    [using specialize theLinearPolynomialIsNonzero(atScalarSeq(listing, k))]
+                  @the-product-at-the-successor-is-nonzero |
+                    mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)) != ZERO_POLY
+                    [using specialize aProductOfNonzerosIsNonzero(linear(atScalarSeq(listing, k)),
+                      linearProduct(listing, k)) the-next-factor-is-nonzero the-product-is-nonzero]
+                  @the-successor-product-is-nonzero |
+                    linearProduct(listing, succNat(k)) != ZERO_POLY
+                    [by rewrite the-successor-product-at-k the-product-at-the-successor-is-nonzero]
+                  @the-factor-rule |
+                    evaluate(mul(linear(atScalarSeq(listing, k)), linearProduct(listing, k)), a) =
+                      mulField(addField(a, negField(atScalarSeq(listing, k))),
+                        evaluate(linearProduct(listing, k), a))
+                    [using specialize aLinearFactorMultipliesTheEvaluation(
+                      linearProduct(listing, k), atScalarSeq(listing, k), a) the-product-is-nonzero]
+                  @the-value-at-the-successor |
+                    evaluate(linearProduct(listing, succNat(k)), a) =
+                      mulField(addField(a, negField(atScalarSeq(listing, k))),
+                        evaluate(linearProduct(listing, k), a))
+                    [by rewrite the-successor-product-at-k the-factor-rule]
+                  @the-successor-value-is-the-product |
+                    evaluate(linearProduct(listing, succNat(k)), a) =
+                      differenceProduct(listing, a, succNat(k))
+                    [using simplify the-successor-differences-at-k the-product-value
+                      the-value-at-the-successor]
+                  @conclusion-the-successor-step |
+                    linearProduct(listing, succNat(k)) != ZERO_POLY and
+                    evaluate(linearProduct(listing, succNat(k)), a) =
+                      differenceProduct(listing, a, succNat(k))
+                    [using tautology the-successor-product-is-nonzero
+                      the-successor-value-is-the-product]
+                }
+              @induction-step-at-k |
+                (linearProduct(listing, k) != ZERO_POLY and
+                 evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k)) ->
+                (linearProduct(listing, succNat(k)) != ZERO_POLY and
+                 evaluate(linearProduct(listing, succNat(k)), a) =
+                   differenceProduct(listing, a, succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (linearProduct(listing, k) != ZERO_POLY and
+               evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k)) ->
+              (linearProduct(listing, succNat(k)) != ZERO_POLY and
+               evaluate(linearProduct(listing, succNat(k)), a) =
+                 differenceProduct(listing, a, succNat(k)))
+            [by generalize induction-step]
+          @conclusion-at-every-n |
+            forall n: Nat;
+              linearProduct(listing, n) != ZERO_POLY and
+              evaluate(linearProduct(listing, n), a) = differenceProduct(listing, a, n)
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 linearProduct(listing, k) != ZERO_POLY and
+                 evaluate(linearProduct(listing, k), a) = differenceProduct(listing, a, k)))
+              base-case-at-a induction-step-for-all-k]
+        }
+      @discharge-a |
+        forall a: Field; forall n: Nat;
+          linearProduct(listing, n) != ZERO_POLY and
+          evaluate(linearProduct(listing, n), a) = differenceProduct(listing, a, n)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall listing: ScalarSeq; forall a: Field; forall n: Nat;
+      linearProduct(listing, n) != ZERO_POLY and
+      evaluate(linearProduct(listing, n), a) = differenceProduct(listing, a, n)
+    [by generalize generalize-listing]
+qed
