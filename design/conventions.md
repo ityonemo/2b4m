@@ -58,6 +58,9 @@ outside it and between its own sub-theories:
     right, and its own sub-theories are reached through it by these same rules.
   - **A detailed corner**, which stays on the root's sort but is about one specific result or
     construction: the Chinese Remainder Theorem (`std/integer/chinese-remainder.b4m`).
+- **Exception — an EXAMPLES file.** `<name>-examples.b4m` exists to exercise the theorems of
+  `<name>.b4m` by name, so it imports that one file directly (`std/mat/power-examples.b4m`
+  imports `std/mat/power.b4m`), whether or not the root forwards its names.
 - **Within a domain, cross between sub-theories through the root.** If
   `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
