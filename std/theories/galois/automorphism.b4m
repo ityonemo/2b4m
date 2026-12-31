@@ -1,0 +1,1756 @@
+// std/theories/galois/automorphism.b4m — the AUTOMORPHISMS of a field and the group they form.
+//
+// The field lives on the points `Element` of the self-map theory `std/function/homogeneous.b4m`,
+// so that a self-map of the field is an `Fn` and the maps compose. Its operations `add`, `mul`,
+// `neg`, `recip` and constants `ZERO`, `ONE` satisfy the commutative-field axioms of
+// `std/field.b4m`, and the model `ElementIsACommutativeField` carries every theorem of those
+// files over to it.
+//
+// An AUTOMORPHISM is an invertible self-map preserving addition, multiplication and the one. The
+// automorphisms are the sort `AutomorphismFns`, the invertible ring maps among the self-maps, and
+// under composition they are a group (`AutomorphismFnsAreAGroup`), the identity the identity map
+// and the inverse the guarded inverse of `std/function/homogeneous.b4m`. The whole group theory
+// holds of them.
+//
+// An automorphism preserves zero and negation, and it preserves the reciprocal of a nonzero
+// element: its value at a nonzero element is nonzero, since an invertible map is injective.
+//
+// THE SUBFIELD IS A SET OF POINTS. `inSubfield` is a predicate on the points, and nothing in
+// this file reads it as closed under the operations: the group of automorphisms FIXING it is
+// defined for any set of points. `fixesSubfield` holds of a self-map that is the identity at each
+// point of the set; the automorphisms that fix it are a subgroup
+// (`SubfieldFixingFnsAreAGroup`).
+//
+// THE FIXED FIELD of a set of automorphisms, `inGroup`, is the set of points each of them
+// fixes. The set is any set of automorphisms, and its fixed points hold zero and one and are
+// closed under addition, multiplication, negation and the reciprocal of a nonzero point: they
+// are a subfield.
+
+theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory group <<< "std/group.b4m"
+theory function_invertible <<< "std/function/invertible.b4m"
+
+sort Element = function_invertible.Element
+sort Fn = function_invertible.Fn
+
+const IDENTITY_FN = function_invertible.IDENTITY_FN
+
+oper apply = function_invertible.apply
+oper compose = function_invertible.compose
+oper inverse = function_invertible.inverse
+
+pred invertible = function_invertible.invertible
+
+fact composeApply = function_invertible.composeApply
+fact identityApply = function_invertible.identityApply
+fact inverseLeft = function_invertible.inverseLeft
+fact inverseRight = function_invertible.inverseRight
+fact composeIsAssociative = function_invertible.composeIsAssociative
+fact composeIdentityLeft = function_invertible.composeIdentityLeft
+fact identityInvertible = function_invertible.identityInvertible
+fact inverseInvertible = function_invertible.inverseInvertible
+fact composeInvertible = function_invertible.composeInvertible
+
+// -- the field on the points ----------------------------------------------------------------------
+
+const ZERO: Element
+const ONE: Element
+
+oper add(a: Element, b: Element) => Element
+oper mul(a: Element, b: Element) => Element
+oper neg(a: Element) => Element
+
+pred nonzero(a: Element) iff (not (a = ZERO))
+
+oper recip(a: Element) => Element requires nonzero(a)
+
+axiom addIsAssociative: forall a, b, c: Element; add(add(a, b), c) = add(a, add(b, c))
+
+axiom addZeroLeft: forall a: Element; add(ZERO, a) = a
+
+axiom addNegLeft: forall a: Element; add(neg(a), a) = ZERO
+
+axiom addIsCommutative: forall a, b: Element; add(a, b) = add(b, a)
+
+axiom mulIsAssociative: forall a, b, c: Element; mul(mul(a, b), c) = mul(a, mul(b, c))
+
+axiom mulOneLeft: forall a: Element; mul(ONE, a) = a
+
+axiom mulDistributesOverAddLeft:
+  forall a, b, c: Element; mul(a, add(b, c)) = add(mul(a, b), mul(a, c))
+
+axiom mulIsCommutative: forall a, b: Element; mul(a, b) = mul(b, a)
+
+axiom recipMulLeft: forall a: Element; nonzero(a) -> mul(recip(a), a) = ONE
+
+axiom oneNotZero: ONE != ZERO
+
+// What this file proves:
+
+intheory mulOneRight
+intheory mulDistributesOverAddRight
+intheory anAutomorphismPreservesZero
+intheory anAutomorphismPreservesOne
+intheory anAutomorphismPreservesAddition
+intheory anAutomorphismPreservesMultiplication
+intheory anAutomorphismPreservesNegation
+intheory anAutomorphismPreservesTheReciprocal
+intheory anAutomorphismInvertsUniquely
+intheory aSubfieldFixingAutomorphismInvertsUniquely
+intheory theFixedFieldHoldsZero
+intheory theFixedFieldHoldsOne
+intheory theFixedFieldIsClosedUnderAddition
+intheory theFixedFieldIsClosedUnderMultiplication
+intheory theFixedFieldIsClosedUnderNegation
+intheory theFixedFieldIsClosedUnderTheReciprocal
+intheory negZero
+intheory negAdd
+intheory addZeroRight
+intheory mulNegLeft
+intheory addLeftSwap
+intheory addNegRight
+intheory negNeg
+intheory mulNegRight
+intheory mulLeftSwap
+intheory mulZeroRight
+intheory mulZeroLeft
+intheory theIdentityIsARingMap
+intheory theCompositeOfRingMapsIsARingMap
+intheory theInverseOfARingMapIsARingMap
+intheory theIdentityFixesTheSubfield
+intheory theCompositeOfMapsFixingTheSubfieldFixesIt
+intheory theInverseOfAMapFixingTheSubfieldFixesIt
+
+// The ring axioms are discharged by the axioms and theorems of this file: the right-hand laws
+// `mulOneRight` and `mulDistributesOverAddRight` are axioms of `std/ring.b4m`, and the theorems of
+// the same names below supply them for `Element`.
+model ElementIsACommutativeField {
+  ring.Ring: Element
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: neg
+  ring.addIsAssociative <- addIsAssociative
+  ring.addZeroLeft <- addZeroLeft
+  ring.addNegLeft <- addNegLeft
+  ring.addIsCommutative <- addIsCommutative
+  ring.mulIsAssociative <- mulIsAssociative
+  ring.mulOneLeft <- mulOneLeft
+  ring.mulOneRight <- mulOneRight
+  ring.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulDistributesOverAddRight
+  commutative.mulIsCommutative <- mulIsCommutative
+  field.recip: recip
+  ring.nonzero <- nonzero
+  field.recipMulLeft <- recipMulLeft
+  field.oneNotZero <- oneNotZero
+}
+
+theorem mulOneRight: forall a: Element; mul(a, ONE) = a
+proof
+  @generalize-a |
+    fix a: Element {
+      @a-times-one-swaps |
+        mul(a, ONE) = mul(ONE, a)
+        [using specialize mulIsCommutative(a, ONE)]
+      @one-times-a |
+        mul(ONE, a) = a
+        [using specialize mulOneLeft(a)]
+      @conclusion-a-times-one-is-a |
+        mul(a, ONE) = a
+        [using chain a-times-one-swaps one-times-a]
+    }
+  @conclusion |
+    forall a: Element; mul(a, ONE) = a
+    [by generalize generalize-a]
+qed
+
+theorem mulDistributesOverAddRight:
+  forall a, b, c: Element; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @generalize-c |
+            fix c: Element {
+              @the-sum-times-c-swaps |
+                mul(add(a, b), c) = mul(c, add(a, b))
+                [using specialize mulIsCommutative(add(a, b), c)]
+              @c-times-the-sum |
+                mul(c, add(a, b)) = add(mul(c, a), mul(c, b))
+                [using specialize mulDistributesOverAddLeft(c, a, b)]
+              @c-times-a-swaps |
+                mul(c, a) = mul(a, c)
+                [using specialize mulIsCommutative(c, a)]
+              @c-times-b-swaps |
+                mul(c, b) = mul(b, c)
+                [using specialize mulIsCommutative(c, b)]
+              @conclusion-the-sum-times-c-distributes |
+                mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+                [using simplify the-sum-times-c-swaps c-times-the-sum c-times-a-swaps
+                  c-times-b-swaps]
+            }
+          @discharge-c |
+            forall c: Element; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Element; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Element; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+    [by generalize generalize-a]
+qed
+
+// -- automorphisms --------------------------------------------------------------------------------
+
+// A self-map preserving addition, multiplication and the one.
+
+pred isARingMap(f: Fn) iff
+  (forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) and
+  (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) and
+  apply(f, ONE) = ONE
+
+// The points of the subfield.
+
+pred inSubfield(a: Element)
+
+// A self-map that is the identity at each point of the subfield.
+
+pred fixesSubfield(f: Fn) iff (forall a: Element; inSubfield(a) -> apply(f, a) = a)
+
+// The automorphisms: the invertible ring maps.
+
+sort AutomorphismFns = Fn where invertible and isARingMap
+
+// The automorphisms of the field that are the identity on the subfield.
+
+sort SubfieldFixingFns = Fn where invertible and isARingMap and fixesSubfield
+
+// -- the group -----------------------------------------------------------------------------------
+model AutomorphismFnsAreAGroup {
+  group.Group: AutomorphismFns
+  group.E: IDENTITY_FN(identityInvertible, theIdentityIsARingMap)
+  group.op: compose -| composeInvertible, theCompositeOfRingMapsIsARingMap
+  group.inverse: inverse -| inverseInvertible, theInverseOfARingMapIsARingMap
+  group.opIsAssociative <- composeIsAssociative
+  group.opIdentityLeft <- composeIdentityLeft
+  group.opInverseLeft <- inverseLeft
+}
+
+model SubfieldFixingFnsAreAGroup {
+  group.Group: SubfieldFixingFns
+  group.E: IDENTITY_FN(identityInvertible, theIdentityIsARingMap, theIdentityFixesTheSubfield)
+  group.op: compose -| composeInvertible, theCompositeOfRingMapsIsARingMap, theCompositeOfMapsFixingTheSubfieldFixesIt
+  group.inverse: inverse -| inverseInvertible, theInverseOfARingMapIsARingMap, theInverseOfAMapFixingTheSubfieldFixesIt
+  group.opIsAssociative <- composeIsAssociative
+  group.opIdentityLeft <- composeIdentityLeft
+  group.opInverseLeft <- inverseLeft
+}
+
+// -- reading a ring map ---------------------------------------------------------------------------
+lemma aRingMapPreservesAddition:
+  forall f: Fn;
+    isARingMap(f) -> forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-a-ring-map |
+        assume isARingMap(f) {
+          @f-is-a-ring-map |
+            isARingMap(f)
+            [by hypothesis given-f-is-a-ring-map]
+          @the-definition-at-f |
+            isARingMap(f) iff
+            ((forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) and
+             (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) and
+             apply(f, ONE) = ONE)
+            [using specialize definition(isARingMap)(f)]
+          @conclusion-f-preserves-addition |
+            forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+            [using tautology the-definition-at-f f-is-a-ring-map]
+        }
+      @ring-map-implies-addition |
+        isARingMap(f) -> forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+        [by discharge given-f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: Fn;
+      isARingMap(f) -> forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+    [by generalize generalize-f]
+qed
+
+lemma aRingMapPreservesMultiplication:
+  forall f: Fn;
+    isARingMap(f) -> forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-a-ring-map |
+        assume isARingMap(f) {
+          @f-is-a-ring-map |
+            isARingMap(f)
+            [by hypothesis given-f-is-a-ring-map]
+          @the-definition-at-f |
+            isARingMap(f) iff
+            ((forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) and
+             (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) and
+             apply(f, ONE) = ONE)
+            [using specialize definition(isARingMap)(f)]
+          @conclusion-f-preserves-multiplication |
+            forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+            [using tautology the-definition-at-f f-is-a-ring-map]
+        }
+      @ring-map-implies-multiplication |
+        isARingMap(f) -> forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+        [by discharge given-f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: Fn;
+      isARingMap(f) -> forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+    [by generalize generalize-f]
+qed
+
+lemma aRingMapPreservesOne: forall f: Fn; isARingMap(f) -> apply(f, ONE) = ONE
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-a-ring-map |
+        assume isARingMap(f) {
+          @f-is-a-ring-map |
+            isARingMap(f)
+            [by hypothesis given-f-is-a-ring-map]
+          @the-definition-at-f |
+            isARingMap(f) iff
+            ((forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) and
+             (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) and
+             apply(f, ONE) = ONE)
+            [using specialize definition(isARingMap)(f)]
+          @conclusion-f-preserves-one |
+            apply(f, ONE) = ONE
+            [using tautology the-definition-at-f f-is-a-ring-map]
+        }
+      @ring-map-implies-one |
+        isARingMap(f) -> apply(f, ONE) = ONE
+        [by discharge given-f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: Fn; isARingMap(f) -> apply(f, ONE) = ONE
+    [by generalize generalize-f]
+qed
+
+lemma aSelfMapPreservingTheOperationsIsARingMap:
+  forall f: Fn;
+    (forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) ->
+    (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) ->
+    apply(f, ONE) = ONE ->
+    isARingMap(f)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-addition |
+        assume (forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) {
+          @given-multiplication |
+            assume (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) {
+              @given-one |
+                assume apply(f, ONE) = ONE {
+                  @f-preserves-addition |
+                    forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+                    [by hypothesis given-addition]
+                  @f-preserves-multiplication |
+                    forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+                    [by hypothesis given-multiplication]
+                  @f-preserves-one |
+                    apply(f, ONE) = ONE
+                    [by hypothesis given-one]
+                  @the-definition-at-f |
+                    isARingMap(f) iff
+                    ((forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) and
+                     (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) and
+                     apply(f, ONE) = ONE)
+                    [using specialize definition(isARingMap)(f)]
+                  @conclusion-f-is-a-ring-map |
+                    isARingMap(f)
+                    [using tautology the-definition-at-f f-preserves-addition
+                      f-preserves-multiplication f-preserves-one]
+                }
+              @one-implies-ring-map |
+                apply(f, ONE) = ONE -> isARingMap(f)
+                [by discharge given-one]
+            }
+          @multiplication-implies-ring-map |
+            (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) ->
+            apply(f, ONE) = ONE ->
+            isARingMap(f)
+            [by discharge given-multiplication]
+        }
+      @addition-implies-ring-map |
+        (forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) ->
+        (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) ->
+        apply(f, ONE) = ONE ->
+        isARingMap(f)
+        [by discharge given-addition]
+    }
+  @conclusion |
+    forall f: Fn;
+      (forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))) ->
+      (forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))) ->
+      apply(f, ONE) = ONE ->
+      isARingMap(f)
+    [by generalize generalize-f]
+qed
+
+theorem theIdentityIsARingMap: isARingMap(IDENTITY_FN)
+proof
+  @identity-preserves-addition |
+    forall a, b: Element;
+      apply(IDENTITY_FN, add(a, b)) = add(apply(IDENTITY_FN, a), apply(IDENTITY_FN, b))
+    [using simplify_quantified identityApply]
+  @identity-preserves-multiplication |
+    forall a, b: Element;
+      apply(IDENTITY_FN, mul(a, b)) = mul(apply(IDENTITY_FN, a), apply(IDENTITY_FN, b))
+    [using simplify_quantified identityApply]
+  @identity-preserves-one |
+    apply(IDENTITY_FN, ONE) = ONE
+    [using specialize identityApply(ONE)]
+  @conclusion |
+    isARingMap(IDENTITY_FN)
+    [using specialize aSelfMapPreservingTheOperationsIsARingMap(IDENTITY_FN)
+      identity-preserves-addition identity-preserves-multiplication identity-preserves-one]
+qed
+
+theorem theCompositeOfRingMapsIsARingMap:
+  forall g, f: Fn; isARingMap(g) -> isARingMap(f) -> isARingMap(compose(g, f))
+proof
+  @generalize-g |
+    fix g: Fn {
+      @generalize-f |
+        fix f: Fn {
+          @given-g-is-a-ring-map |
+            assume isARingMap(g) {
+              @given-f-is-a-ring-map |
+                assume isARingMap(f) {
+                  @g-is-a-ring-map |
+                    isARingMap(g)
+                    [by hypothesis given-g-is-a-ring-map]
+                  @f-is-a-ring-map |
+                    isARingMap(f)
+                    [by hypothesis given-f-is-a-ring-map]
+                  @g-adds |
+                    forall a, b: Element; apply(g, add(a, b)) = add(apply(g, a), apply(g, b))
+                    [using specialize aRingMapPreservesAddition(g) g-is-a-ring-map]
+                  @f-adds |
+                    forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+                    [using specialize aRingMapPreservesAddition(f) f-is-a-ring-map]
+                  @g-multiplies |
+                    forall a, b: Element; apply(g, mul(a, b)) = mul(apply(g, a), apply(g, b))
+                    [using specialize aRingMapPreservesMultiplication(g) g-is-a-ring-map]
+                  @f-multiplies |
+                    forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+                    [using specialize aRingMapPreservesMultiplication(f) f-is-a-ring-map]
+                  @g-fixes-one |
+                    apply(g, ONE) = ONE
+                    [using specialize aRingMapPreservesOne(g) g-is-a-ring-map]
+                  @f-fixes-one |
+                    apply(f, ONE) = ONE
+                    [using specialize aRingMapPreservesOne(f) f-is-a-ring-map]
+                  @generalize-a |
+                    fix a: Element {
+                      @generalize-b |
+                        fix b: Element {
+                          @composite-at-the-sum |
+                            apply(compose(g, f), add(a, b)) = apply(g, apply(f, add(a, b)))
+                            [using specialize composeApply(g, f, add(a, b))]
+                          @composite-at-a |
+                            apply(compose(g, f), a) = apply(g, apply(f, a))
+                            [using specialize composeApply(g, f, a)]
+                          @composite-at-b |
+                            apply(compose(g, f), b) = apply(g, apply(f, b))
+                            [using specialize composeApply(g, f, b)]
+                          @f-adds-at-a-b |
+                            apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+                            [using specialize f-adds(a, b)]
+                          @g-adds-at-the-images |
+                            apply(g, add(apply(f, a), apply(f, b))) =
+                              add(apply(g, apply(f, a)), apply(g, apply(f, b)))
+                            [using specialize g-adds(apply(f, a), apply(f, b))]
+                          @conclusion-composite-adds-at-a-b |
+                            apply(compose(g, f), add(a, b)) =
+                              add(apply(compose(g, f), a), apply(compose(g, f), b))
+                            [using simplify composite-at-the-sum composite-at-a composite-at-b
+                              f-adds-at-a-b g-adds-at-the-images]
+                        }
+                      @discharge-b |
+                        forall b: Element;
+                          apply(compose(g, f), add(a, b)) =
+                            add(apply(compose(g, f), a), apply(compose(g, f), b))
+                        [by generalize generalize-b]
+                    }
+                  @discharge-a |
+                    forall a, b: Element;
+                      apply(compose(g, f), add(a, b)) =
+                        add(apply(compose(g, f), a), apply(compose(g, f), b))
+                    [by generalize generalize-a]
+                  @generalize-a2 |
+                    fix a2: Element {
+                      @generalize-b2 |
+                        fix b2: Element {
+                          @composite-at-the-product |
+                            apply(compose(g, f), mul(a2, b2)) = apply(g, apply(f, mul(a2, b2)))
+                            [using specialize composeApply(g, f, mul(a2, b2))]
+                          @composite-at-a2 |
+                            apply(compose(g, f), a2) = apply(g, apply(f, a2))
+                            [using specialize composeApply(g, f, a2)]
+                          @composite-at-b2 |
+                            apply(compose(g, f), b2) = apply(g, apply(f, b2))
+                            [using specialize composeApply(g, f, b2)]
+                          @f-multiplies-at-a2-b2 |
+                            apply(f, mul(a2, b2)) = mul(apply(f, a2), apply(f, b2))
+                            [using specialize f-multiplies(a2, b2)]
+                          @g-multiplies-at-the-images |
+                            apply(g, mul(apply(f, a2), apply(f, b2))) =
+                              mul(apply(g, apply(f, a2)), apply(g, apply(f, b2)))
+                            [using specialize g-multiplies(apply(f, a2), apply(f, b2))]
+                          @conclusion-composite-multiplies-at-a2-b2 |
+                            apply(compose(g, f), mul(a2, b2)) =
+                              mul(apply(compose(g, f), a2), apply(compose(g, f), b2))
+                            [using simplify composite-at-the-product composite-at-a2 composite-at-b2
+                              f-multiplies-at-a2-b2 g-multiplies-at-the-images]
+                        }
+                      @discharge-b2 |
+                        forall b2: Element;
+                          apply(compose(g, f), mul(a2, b2)) =
+                            mul(apply(compose(g, f), a2), apply(compose(g, f), b2))
+                        [by generalize generalize-b2]
+                    }
+                  @discharge-a2 |
+                    forall a, b: Element;
+                      apply(compose(g, f), mul(a, b)) =
+                        mul(apply(compose(g, f), a), apply(compose(g, f), b))
+                    [by generalize generalize-a2]
+                  @composite-fixes-one |
+                    apply(compose(g, f), ONE) = ONE
+                    [using simplify composeApply g-fixes-one f-fixes-one]
+                  @conclusion-the-composite-is-a-ring-map |
+                    isARingMap(compose(g, f))
+                    [using specialize aSelfMapPreservingTheOperationsIsARingMap(compose(g, f))
+                      discharge-a discharge-a2 composite-fixes-one]
+                }
+              @f-ring-map-implies-composite |
+                isARingMap(f) -> isARingMap(compose(g, f))
+                [by discharge given-f-is-a-ring-map]
+            }
+          @g-ring-map-implies-composite |
+            isARingMap(g) -> isARingMap(f) -> isARingMap(compose(g, f))
+            [by discharge given-g-is-a-ring-map]
+        }
+      @discharge-f |
+        forall f: Fn; isARingMap(g) -> isARingMap(f) -> isARingMap(compose(g, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall g, f: Fn; isARingMap(g) -> isARingMap(f) -> isARingMap(compose(g, f))
+    [by generalize generalize-g]
+qed
+
+// -- the inverse of an invertible map -------------------------------------------------------------
+lemma theInverseUndoesTheMap:
+  forall f: Fn; invertible(f) -> forall x: Element; apply(inverse(f), apply(f, x)) = x
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-invertible |
+        assume invertible(f) {
+          @f-is-invertible |
+            invertible(f)
+            [by hypothesis given-f-is-invertible]
+          @the-inverse-composed-with-f-is-the-identity |
+            compose(inverse(f), f) = IDENTITY_FN
+            [using specialize inverseLeft(f) f-is-invertible]
+          @generalize-x |
+            fix x: Element {
+              @composite-at-x |
+                apply(compose(inverse(f), f), x) = apply(inverse(f), apply(f, x))
+                [using specialize composeApply(inverse(f), f, x)]
+              @identity-at-x |
+                apply(IDENTITY_FN, x) = x
+                [using specialize identityApply(x)]
+              @identity-at-the-inverse-image |
+                apply(IDENTITY_FN, x) = apply(inverse(f), apply(f, x))
+                [by rewrite the-inverse-composed-with-f-is-the-identity composite-at-x]
+              @identity-at-the-inverse-image-flipped |
+                apply(inverse(f), apply(f, x)) = apply(IDENTITY_FN, x)
+                [by symmetry identity-at-the-inverse-image]
+              @conclusion-the-inverse-undoes-f-at-x |
+                apply(inverse(f), apply(f, x)) = x
+                [by rewrite identity-at-x identity-at-the-inverse-image-flipped]
+            }
+          @discharge-x |
+            forall x: Element; apply(inverse(f), apply(f, x)) = x
+            [by generalize generalize-x]
+        }
+      @invertible-implies-the-inverse-undoes-f |
+        invertible(f) -> forall x: Element; apply(inverse(f), apply(f, x)) = x
+        [by discharge given-f-is-invertible]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> forall x: Element; apply(inverse(f), apply(f, x)) = x
+    [by generalize generalize-f]
+qed
+
+lemma theMapUndoesItsInverse:
+  forall f: Fn; invertible(f) -> forall y: Element; apply(f, apply(inverse(f), y)) = y
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-invertible |
+        assume invertible(f) {
+          @f-is-invertible |
+            invertible(f)
+            [by hypothesis given-f-is-invertible]
+          @f-composed-with-the-inverse-is-the-identity |
+            compose(f, inverse(f)) = IDENTITY_FN
+            [using specialize inverseRight(f) f-is-invertible]
+          @generalize-y |
+            fix y: Element {
+              @composite-at-y |
+                apply(compose(f, inverse(f)), y) = apply(f, apply(inverse(f), y))
+                [using specialize composeApply(f, inverse(f), y)]
+              @identity-at-y |
+                apply(IDENTITY_FN, y) = y
+                [using specialize identityApply(y)]
+              @identity-at-the-image |
+                apply(IDENTITY_FN, y) = apply(f, apply(inverse(f), y))
+                [by rewrite f-composed-with-the-inverse-is-the-identity composite-at-y]
+              @identity-at-the-image-flipped |
+                apply(f, apply(inverse(f), y)) = apply(IDENTITY_FN, y)
+                [by symmetry identity-at-the-image]
+              @conclusion-f-undoes-the-inverse-at-y |
+                apply(f, apply(inverse(f), y)) = y
+                [by rewrite identity-at-y identity-at-the-image-flipped]
+            }
+          @discharge-y |
+            forall y: Element; apply(f, apply(inverse(f), y)) = y
+            [by generalize generalize-y]
+        }
+      @invertible-implies-f-undoes-the-inverse |
+        invertible(f) -> forall y: Element; apply(f, apply(inverse(f), y)) = y
+        [by discharge given-f-is-invertible]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> forall y: Element; apply(f, apply(inverse(f), y)) = y
+    [by generalize generalize-f]
+qed
+
+theorem theInverseOfARingMapIsARingMap:
+  forall f: Fn; invertible(f) -> isARingMap(f) -> isARingMap(inverse(f))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-invertible |
+        assume invertible(f) {
+          @given-f-is-a-ring-map |
+            assume isARingMap(f) {
+              @f-is-invertible |
+                invertible(f)
+                [by hypothesis given-f-is-invertible]
+              @f-is-a-ring-map |
+                isARingMap(f)
+                [by hypothesis given-f-is-a-ring-map]
+              @f-adds |
+                forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+                [using specialize aRingMapPreservesAddition(f) f-is-a-ring-map]
+              @f-multiplies |
+                forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+                [using specialize aRingMapPreservesMultiplication(f) f-is-a-ring-map]
+              @f-fixes-one |
+                apply(f, ONE) = ONE
+                [using specialize aRingMapPreservesOne(f) f-is-a-ring-map]
+              @the-inverse-undoes-f |
+                forall x: Element; apply(inverse(f), apply(f, x)) = x
+                [using specialize theInverseUndoesTheMap(f) f-is-invertible]
+              @f-undoes-the-inverse |
+                forall y: Element; apply(f, apply(inverse(f), y)) = y
+                [using specialize theMapUndoesItsInverse(f) f-is-invertible]
+              @generalize-a |
+                fix a: Element {
+                  @generalize-b |
+                    fix b: Element {
+                      @f-adds-the-preimages |
+                        apply(f, add(apply(inverse(f), a), apply(inverse(f), b))) =
+                          add(apply(f, apply(inverse(f), a)), apply(f, apply(inverse(f), b)))
+                        [using specialize f-adds(apply(inverse(f), a), apply(inverse(f), b))]
+                      @f-undoes-the-inverse-at-a |
+                        apply(f, apply(inverse(f), a)) = a
+                        [using specialize f-undoes-the-inverse(a)]
+                      @f-undoes-the-inverse-at-b |
+                        apply(f, apply(inverse(f), b)) = b
+                        [using specialize f-undoes-the-inverse(b)]
+                      @f-maps-the-sum-of-preimages-to-the-sum |
+                        apply(f, add(apply(inverse(f), a), apply(inverse(f), b))) = add(a, b)
+                        [using simplify f-adds-the-preimages f-undoes-the-inverse-at-a
+                          f-undoes-the-inverse-at-b]
+                      @the-inverse-undoes-f-at-the-sum-of-preimages |
+                        apply(inverse(f),
+                          apply(f, add(apply(inverse(f), a), apply(inverse(f), b)))) =
+                          add(apply(inverse(f), a), apply(inverse(f), b))
+                        [using specialize the-inverse-undoes-f(
+                          add(apply(inverse(f), a), apply(inverse(f), b)))]
+                      @conclusion-the-inverse-adds-at-a-b |
+                        apply(inverse(f), add(a, b)) =
+                          add(apply(inverse(f), a), apply(inverse(f), b))
+                        [by rewrite f-maps-the-sum-of-preimages-to-the-sum
+                          the-inverse-undoes-f-at-the-sum-of-preimages]
+                    }
+                  @discharge-b |
+                    forall b: Element;
+                      apply(inverse(f), add(a, b)) = add(apply(inverse(f), a), apply(inverse(f), b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Element;
+                  apply(inverse(f), add(a, b)) = add(apply(inverse(f), a), apply(inverse(f), b))
+                [by generalize generalize-a]
+              @generalize-a2 |
+                fix a2: Element {
+                  @generalize-b2 |
+                    fix b2: Element {
+                      @f-multiplies-the-preimages |
+                        apply(f, mul(apply(inverse(f), a2), apply(inverse(f), b2))) =
+                          mul(apply(f, apply(inverse(f), a2)), apply(f, apply(inverse(f), b2)))
+                        [using specialize f-multiplies(apply(inverse(f), a2),
+                          apply(inverse(f), b2))]
+                      @f-undoes-the-inverse-at-a2-again |
+                        apply(f, apply(inverse(f), a2)) = a2
+                        [using specialize f-undoes-the-inverse(a2)]
+                      @f-undoes-the-inverse-at-b2-again |
+                        apply(f, apply(inverse(f), b2)) = b2
+                        [using specialize f-undoes-the-inverse(b2)]
+                      @f-maps-the-product-of-preimages-to-the-product |
+                        apply(f, mul(apply(inverse(f), a2), apply(inverse(f), b2))) = mul(a2, b2)
+                        [using simplify f-multiplies-the-preimages f-undoes-the-inverse-at-a2-again
+                          f-undoes-the-inverse-at-b2-again]
+                      @the-inverse-undoes-f-at-the-product-of-preimages |
+                        apply(inverse(f),
+                          apply(f, mul(apply(inverse(f), a2), apply(inverse(f), b2)))) =
+                          mul(apply(inverse(f), a2), apply(inverse(f), b2))
+                        [using specialize the-inverse-undoes-f(
+                          mul(apply(inverse(f), a2), apply(inverse(f), b2)))]
+                      @conclusion-the-inverse-multiplies-at-a2-b2 |
+                        apply(inverse(f), mul(a2, b2)) =
+                          mul(apply(inverse(f), a2), apply(inverse(f), b2))
+                        [by rewrite f-maps-the-product-of-preimages-to-the-product
+                          the-inverse-undoes-f-at-the-product-of-preimages]
+                    }
+                  @discharge-b2 |
+                    forall b2: Element;
+                      apply(inverse(f), mul(a2, b2)) =
+                        mul(apply(inverse(f), a2), apply(inverse(f), b2))
+                    [by generalize generalize-b2]
+                }
+              @discharge-a2 |
+                forall a, b: Element;
+                  apply(inverse(f), mul(a, b)) = mul(apply(inverse(f), a), apply(inverse(f), b))
+                [by generalize generalize-a2]
+              @the-inverse-undoes-f-at-one |
+                apply(inverse(f), apply(f, ONE)) = ONE
+                [using specialize the-inverse-undoes-f(ONE)]
+              @the-inverse-fixes-one |
+                apply(inverse(f), ONE) = ONE
+                [by rewrite f-fixes-one the-inverse-undoes-f-at-one]
+              @conclusion-the-inverse-is-a-ring-map |
+                isARingMap(inverse(f))
+                [using specialize aSelfMapPreservingTheOperationsIsARingMap(inverse(f)) discharge-a
+                  discharge-a2 the-inverse-fixes-one]
+            }
+          @ring-map-implies-the-inverse-is-a-ring-map |
+            isARingMap(f) -> isARingMap(inverse(f))
+            [by discharge given-f-is-a-ring-map]
+        }
+      @invertible-implies-the-inverse-of-a-ring-map |
+        invertible(f) -> isARingMap(f) -> isARingMap(inverse(f))
+        [by discharge given-f-is-invertible]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> isARingMap(f) -> isARingMap(inverse(f))
+    [by generalize generalize-f]
+qed
+
+// -- what an automorphism preserves ---------------------------------------------------------------
+lemma anInvertibleMapIsInjective:
+  forall f: Fn; invertible(f) -> forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-invertible |
+        assume invertible(f) {
+          @f-is-invertible |
+            invertible(f)
+            [by hypothesis given-f-is-invertible]
+          @the-inverse-undoes-f |
+            forall x: Element; apply(inverse(f), apply(f, x)) = x
+            [using specialize theInverseUndoesTheMap(f) f-is-invertible]
+          @generalize-a |
+            fix a: Element {
+              @generalize-b |
+                fix b: Element {
+                  @given-the-images-agree |
+                    assume apply(f, a) = apply(f, b) {
+                      @the-images-agree |
+                        apply(f, a) = apply(f, b)
+                        [by hypothesis given-the-images-agree]
+                      @the-inverse-undoes-f-at-a |
+                        apply(inverse(f), apply(f, a)) = a
+                        [using specialize the-inverse-undoes-f(a)]
+                      @the-inverse-undoes-f-at-b |
+                        apply(inverse(f), apply(f, b)) = b
+                        [using specialize the-inverse-undoes-f(b)]
+                      @the-inverse-of-the-image-of-b-is-a |
+                        apply(inverse(f), apply(f, b)) = a
+                        [by rewrite the-images-agree the-inverse-undoes-f-at-a]
+                      @conclusion-b-equals-a |
+                        b = a
+                        [by rewrite the-inverse-undoes-f-at-b the-inverse-of-the-image-of-b-is-a]
+                      @conclusion-b-equals-a-flipped |
+                        a = b
+                        [by symmetry conclusion-b-equals-a]
+                    }
+                  @the-images-agreeing-implies-equality |
+                    apply(f, a) = apply(f, b) -> a = b
+                    [by discharge given-the-images-agree]
+                }
+              @discharge-b |
+                forall b: Element; apply(f, a) = apply(f, b) -> a = b
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+            [by generalize generalize-a]
+        }
+      @invertible-implies-injective |
+        invertible(f) -> forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+        [by discharge given-f-is-invertible]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+    [by generalize generalize-f]
+qed
+
+// f(0) = f(0 + 0) = f(0) + f(0), and cancelling f(0) leaves f(0) = 0.
+theorem anAutomorphismPreservesZero: forall f: AutomorphismFns; apply(f, ZERO) = ZERO
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @f-adds |
+        forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+        [using specialize aRingMapPreservesAddition(f) f-is-a-ring-map]
+      @f-adds-zero-and-zero |
+        apply(f, add(ZERO, ZERO)) = add(apply(f, ZERO), apply(f, ZERO))
+        [using specialize f-adds(ZERO, ZERO)]
+      @zero-plus-zero-is-zero |
+        add(ZERO, ZERO) = ZERO
+        [using specialize addZeroLeft(ZERO)]
+      @f-of-zero-is-twice-itself |
+        apply(f, ZERO) = add(apply(f, ZERO), apply(f, ZERO))
+        [by rewrite zero-plus-zero-is-zero f-adds-zero-and-zero]
+      @zero-plus-f-of-zero |
+        add(ZERO, apply(f, ZERO)) = apply(f, ZERO)
+        [using specialize addZeroLeft(apply(f, ZERO))]
+      @f-of-zero-is-twice-itself-flipped |
+        add(apply(f, ZERO), apply(f, ZERO)) = apply(f, ZERO)
+        [by symmetry f-of-zero-is-twice-itself]
+      @zero-plus-f-of-zero-flipped |
+        apply(f, ZERO) = add(ZERO, apply(f, ZERO))
+        [by symmetry zero-plus-f-of-zero]
+      @the-sums-agree |
+        add(apply(f, ZERO), apply(f, ZERO)) = add(ZERO, apply(f, ZERO))
+        [using chain f-of-zero-is-twice-itself-flipped zero-plus-f-of-zero-flipped]
+      @cancellation |
+        forall a, b, c: Element; add(a, c) = add(b, c) -> a = b
+        [using model(ElementIsACommutativeField) ring.addCancelRight]
+      @conclusion-f-of-zero-is-zero |
+        apply(f, ZERO) = ZERO
+        [using specialize cancellation(apply(f, ZERO), ZERO, apply(f, ZERO)) the-sums-agree]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; apply(f, ZERO) = ZERO
+    [by generalize generalize-f]
+qed
+
+// f(a) + f(-a) = f(a + -a) = f(0) = 0, so f(-a) is the negation of f(a).
+theorem anAutomorphismPreservesNegation:
+  forall f: AutomorphismFns; forall a: Element; apply(f, neg(a)) = neg(apply(f, a))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @f-adds |
+        forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+        [using specialize aRingMapPreservesAddition(f) f-is-a-ring-map]
+      @f-of-zero-is-zero |
+        apply(f, ZERO) = ZERO
+        [using specialize anAutomorphismPreservesZero(f)]
+      @a-plus-its-negation-is-zero |
+        forall a: Element; add(a, neg(a)) = ZERO
+        [using model(ElementIsACommutativeField) ring.addNegRight]
+      @a-sum-with-zero-negates |
+        forall a, b: Element; add(a, b) = ZERO -> b = neg(a)
+        [using model(ElementIsACommutativeField) ring.additiveInverseUnique]
+      @generalize-a |
+        fix a: Element {
+          @the-sum-is-zero |
+            add(a, neg(a)) = ZERO
+            [using specialize a-plus-its-negation-is-zero(a)]
+          @f-of-the-sum |
+            apply(f, add(a, neg(a))) = add(apply(f, a), apply(f, neg(a)))
+            [using specialize f-adds(a, neg(a))]
+          @f-of-zero-is-the-sum-of-images |
+            apply(f, ZERO) = add(apply(f, a), apply(f, neg(a)))
+            [by rewrite the-sum-is-zero f-of-the-sum]
+          @f-of-zero-is-the-sum-of-images-flipped |
+            add(apply(f, a), apply(f, neg(a))) = apply(f, ZERO)
+            [by symmetry f-of-zero-is-the-sum-of-images]
+          @the-images-sum-to-zero |
+            add(apply(f, a), apply(f, neg(a))) = ZERO
+            [using chain f-of-zero-is-the-sum-of-images-flipped f-of-zero-is-zero]
+          @conclusion-f-of-the-negation-is-the-negation-of-f |
+            apply(f, neg(a)) = neg(apply(f, a))
+            [using specialize a-sum-with-zero-negates(apply(f, a), apply(f, neg(a)))
+              the-images-sum-to-zero]
+        }
+      @discharge-a |
+        forall a: Element; apply(f, neg(a)) = neg(apply(f, a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a: Element; apply(f, neg(a)) = neg(apply(f, a))
+    [by generalize generalize-f]
+qed
+
+// The value at a nonzero element is nonzero, since the map is injective and sends 0 to 0; then
+// f(1/a) f(a) = f(1) = 1 = (1/f(a)) f(a), and f(a) cancels.
+theorem anAutomorphismPreservesTheReciprocal:
+  forall f: AutomorphismFns; forall a: Element;
+    nonzero(a) -> (nonzero(apply(f, a)) and apply(f, recip(a)) = recip(apply(f, a)))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-invertible |
+        invertible(f)
+        [using tautology f-guards]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @f-multiplies |
+        forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+        [using specialize aRingMapPreservesMultiplication(f) f-is-a-ring-map]
+      @f-fixes-one |
+        apply(f, ONE) = ONE
+        [using specialize aRingMapPreservesOne(f) f-is-a-ring-map]
+      @f-of-zero-is-zero |
+        apply(f, ZERO) = ZERO
+        [using specialize anAutomorphismPreservesZero(f)]
+      @f-is-injective |
+        forall a, b: Element; apply(f, a) = apply(f, b) -> a = b
+        [using specialize anInvertibleMapIsInjective(f) f-is-invertible]
+      @cancelling-a-nonzero-factor |
+        forall a, b, c: Element; (not (a = ZERO)) -> mul(b, a) = mul(c, a) -> b = c
+        [using model(ElementIsACommutativeField) field.cancelMulRight]
+      @generalize-a |
+        fix a: Element {
+          @given-a-is-nonzero |
+            assume nonzero(a) {
+              @a-is-nonzero |
+                nonzero(a)
+                [by hypothesis given-a-is-nonzero]
+              @nonzero-means-not-zero |
+                nonzero(a) iff (not (a = ZERO))
+                [using specialize definition(nonzero)(a)]
+              @a-is-not-zero |
+                not (a = ZERO)
+                [using tautology nonzero-means-not-zero a-is-nonzero]
+              @given-f-of-a-is-zero |
+                assume apply(f, a) = ZERO {
+                  @f-of-a-is-zero |
+                    apply(f, a) = ZERO
+                    [by hypothesis given-f-of-a-is-zero]
+                  @f-of-zero-is-zero-flipped |
+                    ZERO = apply(f, ZERO)
+                    [by symmetry f-of-zero-is-zero]
+                  @the-images-agree |
+                    apply(f, a) = apply(f, ZERO)
+                    [using chain f-of-a-is-zero f-of-zero-is-zero-flipped]
+                  @conclusion-a-is-zero |
+                    a = ZERO
+                    [using specialize f-is-injective(a, ZERO) the-images-agree]
+                }
+              @f-of-a-is-not-zero |
+                not (apply(f, a) = ZERO)
+                [by contradiction given-f-of-a-is-zero conclusion-a-is-zero a-is-not-zero]
+              @f-of-a-nonzero-means-not-zero |
+                nonzero(apply(f, a)) iff (not (apply(f, a) = ZERO))
+                [using specialize definition(nonzero)(apply(f, a))]
+              @f-of-a-is-nonzero |
+                nonzero(apply(f, a))
+                [using tautology f-of-a-nonzero-means-not-zero f-of-a-is-not-zero]
+              @reciprocal-times-a |
+                mul(recip(a), a) = ONE
+                [using specialize recipMulLeft(a) a-is-nonzero]
+              @f-of-the-product |
+                apply(f, mul(recip(a), a)) = mul(apply(f, recip(a)), apply(f, a))
+                [using specialize f-multiplies(recip(a), a)]
+              @f-of-one-is-the-product-of-images |
+                apply(f, ONE) = mul(apply(f, recip(a)), apply(f, a))
+                [by rewrite reciprocal-times-a f-of-the-product]
+              @f-of-one-is-the-product-of-images-flipped |
+                mul(apply(f, recip(a)), apply(f, a)) = apply(f, ONE)
+                [by symmetry f-of-one-is-the-product-of-images]
+              @the-product-of-images-is-one |
+                mul(apply(f, recip(a)), apply(f, a)) = ONE
+                [using chain f-of-one-is-the-product-of-images-flipped f-fixes-one]
+              @reciprocal-of-f-of-a-times-f-of-a |
+                mul(recip(apply(f, a)), apply(f, a)) = ONE
+                [using specialize recipMulLeft(apply(f, a)) f-of-a-is-nonzero]
+              @reciprocal-of-f-of-a-times-f-of-a-flipped |
+                ONE = mul(recip(apply(f, a)), apply(f, a))
+                [by symmetry reciprocal-of-f-of-a-times-f-of-a]
+              @the-products-agree |
+                mul(apply(f, recip(a)), apply(f, a)) = mul(recip(apply(f, a)), apply(f, a))
+                [using chain the-product-of-images-is-one reciprocal-of-f-of-a-times-f-of-a-flipped]
+              @f-of-the-reciprocal |
+                apply(f, recip(a)) = recip(apply(f, a))
+                [using specialize cancelling-a-nonzero-factor(apply(f, a), apply(f, recip(a)),
+                  recip(apply(f, a))) f-of-a-is-not-zero the-products-agree]
+              @conclusion-f-of-a-is-nonzero-and-f-of-the-reciprocal |
+                nonzero(apply(f, a)) and apply(f, recip(a)) = recip(apply(f, a))
+                [by both f-of-a-is-nonzero f-of-the-reciprocal]
+            }
+          @nonzero-implies-f-preserves-the-reciprocal |
+            nonzero(a) -> (nonzero(apply(f, a)) and apply(f, recip(a)) = recip(apply(f, a)))
+            [by discharge given-a-is-nonzero]
+        }
+      @discharge-a |
+        forall a: Element;
+          nonzero(a) -> (nonzero(apply(f, a)) and apply(f, recip(a)) = recip(apply(f, a)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a: Element;
+      nonzero(a) -> (nonzero(apply(f, a)) and apply(f, recip(a)) = recip(apply(f, a)))
+    [by generalize generalize-f]
+qed
+
+theorem anAutomorphismInvertsUniquely:
+  forall f, g: AutomorphismFns; compose(f, g) = IDENTITY_FN -> g = inverse(f)
+proof
+  @conclusion |
+    forall f, g: AutomorphismFns; compose(f, g) = IDENTITY_FN -> g = inverse(f)
+    [using model(AutomorphismFnsAreAGroup) group.inverseUnique]
+qed
+
+// -- the automorphisms fixing a subfield ----------------------------------------------------------
+theorem theIdentityFixesTheSubfield: fixesSubfield(IDENTITY_FN)
+proof
+  @generalize-a |
+    fix a: Element {
+      @given-a-is-in-the-subfield |
+        assume inSubfield(a) {
+          @conclusion-the-identity-fixes-a |
+            apply(IDENTITY_FN, a) = a
+            [using specialize identityApply(a)]
+        }
+      @in-the-subfield-implies-the-identity-fixes-a |
+        inSubfield(a) -> apply(IDENTITY_FN, a) = a
+        [by discharge given-a-is-in-the-subfield]
+    }
+  @discharge-a |
+    forall a: Element; inSubfield(a) -> apply(IDENTITY_FN, a) = a
+    [by generalize generalize-a]
+  @the-definition-at-the-identity |
+    fixesSubfield(IDENTITY_FN) iff (forall a: Element; inSubfield(a) -> apply(IDENTITY_FN, a) = a)
+    [using specialize definition(fixesSubfield)(IDENTITY_FN)]
+  @conclusion |
+    fixesSubfield(IDENTITY_FN)
+    [using tautology the-definition-at-the-identity discharge-a]
+qed
+
+theorem theCompositeOfMapsFixingTheSubfieldFixesIt:
+  forall g, f: Fn; fixesSubfield(g) -> fixesSubfield(f) -> fixesSubfield(compose(g, f))
+proof
+  @generalize-g |
+    fix g: Fn {
+      @generalize-f |
+        fix f: Fn {
+          @given-g-fixes-the-subfield |
+            assume fixesSubfield(g) {
+              @given-f-fixes-the-subfield |
+                assume fixesSubfield(f) {
+                  @g-fixes-the-subfield |
+                    fixesSubfield(g)
+                    [by hypothesis given-g-fixes-the-subfield]
+                  @f-fixes-the-subfield |
+                    fixesSubfield(f)
+                    [by hypothesis given-f-fixes-the-subfield]
+                  @the-definition-at-g |
+                    fixesSubfield(g) iff (forall a: Element; inSubfield(a) -> apply(g, a) = a)
+                    [using specialize definition(fixesSubfield)(g)]
+                  @the-definition-at-f |
+                    fixesSubfield(f) iff (forall a: Element; inSubfield(a) -> apply(f, a) = a)
+                    [using specialize definition(fixesSubfield)(f)]
+                  @the-definition-at-the-composite |
+                    fixesSubfield(compose(g, f)) iff
+                    (forall a: Element; inSubfield(a) -> apply(compose(g, f), a) = a)
+                    [using specialize definition(fixesSubfield)(compose(g, f))]
+                  @g-fixes-each-point |
+                    forall a: Element; inSubfield(a) -> apply(g, a) = a
+                    [using tautology the-definition-at-g g-fixes-the-subfield]
+                  @f-fixes-each-point |
+                    forall a: Element; inSubfield(a) -> apply(f, a) = a
+                    [using tautology the-definition-at-f f-fixes-the-subfield]
+                  @generalize-a |
+                    fix a: Element {
+                      @given-a-is-in-the-subfield |
+                        assume inSubfield(a) {
+                          @a-is-in-the-subfield |
+                            inSubfield(a)
+                            [by hypothesis given-a-is-in-the-subfield]
+                          @f-fixes-a |
+                            apply(f, a) = a
+                            [using specialize f-fixes-each-point(a) a-is-in-the-subfield]
+                          @g-fixes-a |
+                            apply(g, a) = a
+                            [using specialize g-fixes-each-point(a) a-is-in-the-subfield]
+                          @composite-at-a |
+                            apply(compose(g, f), a) = apply(g, apply(f, a))
+                            [using specialize composeApply(g, f, a)]
+                          @g-at-the-image-of-a |
+                            apply(g, apply(f, a)) = a
+                            [by rewrite f-fixes-a g-fixes-a]
+                          @conclusion-the-composite-fixes-a |
+                            apply(compose(g, f), a) = a
+                            [using chain composite-at-a g-at-the-image-of-a]
+                        }
+                      @in-the-subfield-implies-the-composite-fixes-a |
+                        inSubfield(a) -> apply(compose(g, f), a) = a
+                        [by discharge given-a-is-in-the-subfield]
+                    }
+                  @discharge-a |
+                    forall a: Element; inSubfield(a) -> apply(compose(g, f), a) = a
+                    [by generalize generalize-a]
+                  @conclusion-the-composite-fixes-the-subfield |
+                    fixesSubfield(compose(g, f))
+                    [using tautology the-definition-at-the-composite discharge-a]
+                }
+              @f-fixing-implies-the-composite-fixes |
+                fixesSubfield(f) -> fixesSubfield(compose(g, f))
+                [by discharge given-f-fixes-the-subfield]
+            }
+          @g-fixing-implies-the-composite-fixes |
+            fixesSubfield(g) -> fixesSubfield(f) -> fixesSubfield(compose(g, f))
+            [by discharge given-g-fixes-the-subfield]
+        }
+      @discharge-f |
+        forall f: Fn; fixesSubfield(g) -> fixesSubfield(f) -> fixesSubfield(compose(g, f))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall g, f: Fn; fixesSubfield(g) -> fixesSubfield(f) -> fixesSubfield(compose(g, f))
+    [by generalize generalize-g]
+qed
+
+theorem theInverseOfAMapFixingTheSubfieldFixesIt:
+  forall f: Fn; invertible(f) -> fixesSubfield(f) -> fixesSubfield(inverse(f))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @given-f-is-invertible |
+        assume invertible(f) {
+          @given-f-fixes-the-subfield |
+            assume fixesSubfield(f) {
+              @f-is-invertible |
+                invertible(f)
+                [by hypothesis given-f-is-invertible]
+              @f-fixes-the-subfield |
+                fixesSubfield(f)
+                [by hypothesis given-f-fixes-the-subfield]
+              @the-definition-at-f |
+                fixesSubfield(f) iff (forall a: Element; inSubfield(a) -> apply(f, a) = a)
+                [using specialize definition(fixesSubfield)(f)]
+              @the-definition-at-the-inverse |
+                fixesSubfield(inverse(f)) iff
+                (forall a: Element; inSubfield(a) -> apply(inverse(f), a) = a)
+                [using specialize definition(fixesSubfield)(inverse(f))]
+              @f-fixes-each-point |
+                forall a: Element; inSubfield(a) -> apply(f, a) = a
+                [using tautology the-definition-at-f f-fixes-the-subfield]
+              @the-inverse-undoes-f |
+                forall x: Element; apply(inverse(f), apply(f, x)) = x
+                [using specialize theInverseUndoesTheMap(f) f-is-invertible]
+              @generalize-a |
+                fix a: Element {
+                  @given-a-is-in-the-subfield |
+                    assume inSubfield(a) {
+                      @a-is-in-the-subfield |
+                        inSubfield(a)
+                        [by hypothesis given-a-is-in-the-subfield]
+                      @f-fixes-a |
+                        apply(f, a) = a
+                        [using specialize f-fixes-each-point(a) a-is-in-the-subfield]
+                      @the-inverse-undoes-f-at-a |
+                        apply(inverse(f), apply(f, a)) = a
+                        [using specialize the-inverse-undoes-f(a)]
+                      @conclusion-the-inverse-fixes-a |
+                        apply(inverse(f), a) = a
+                        [by rewrite f-fixes-a the-inverse-undoes-f-at-a]
+                    }
+                  @in-the-subfield-implies-the-inverse-fixes-a |
+                    inSubfield(a) -> apply(inverse(f), a) = a
+                    [by discharge given-a-is-in-the-subfield]
+                }
+              @discharge-a |
+                forall a: Element; inSubfield(a) -> apply(inverse(f), a) = a
+                [by generalize generalize-a]
+              @conclusion-the-inverse-fixes-the-subfield |
+                fixesSubfield(inverse(f))
+                [using tautology the-definition-at-the-inverse discharge-a]
+            }
+          @f-fixing-implies-the-inverse-fixes |
+            fixesSubfield(f) -> fixesSubfield(inverse(f))
+            [by discharge given-f-fixes-the-subfield]
+        }
+      @invertible-implies-the-inverse-of-a-fixing-map |
+        invertible(f) -> fixesSubfield(f) -> fixesSubfield(inverse(f))
+        [by discharge given-f-is-invertible]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> fixesSubfield(f) -> fixesSubfield(inverse(f))
+    [by generalize generalize-f]
+qed
+
+theorem aSubfieldFixingAutomorphismInvertsUniquely:
+  forall f, g: SubfieldFixingFns; compose(f, g) = IDENTITY_FN -> g = inverse(f)
+proof
+  @conclusion |
+    forall f, g: SubfieldFixingFns; compose(f, g) = IDENTITY_FN -> g = inverse(f)
+    [using model(SubfieldFixingFnsAreAGroup) group.inverseUnique]
+qed
+
+// -- the operations an automorphism preserves ------------------------------------------------------
+theorem anAutomorphismPreservesAddition:
+  forall f: AutomorphismFns; forall a, b: Element;
+    apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @conclusion-f-preserves-addition |
+        forall a, b: Element; apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+        [using specialize aRingMapPreservesAddition(f) f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a, b: Element;
+      apply(f, add(a, b)) = add(apply(f, a), apply(f, b))
+    [by generalize generalize-f]
+qed
+
+theorem anAutomorphismPreservesMultiplication:
+  forall f: AutomorphismFns; forall a, b: Element;
+    apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @conclusion-f-preserves-multiplication |
+        forall a, b: Element; apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+        [using specialize aRingMapPreservesMultiplication(f) f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall a, b: Element;
+      apply(f, mul(a, b)) = mul(apply(f, a), apply(f, b))
+    [by generalize generalize-f]
+qed
+
+theorem anAutomorphismPreservesOne: forall f: AutomorphismFns; apply(f, ONE) = ONE
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @f-guards |
+        invertible(f) and isARingMap(f)
+        [by predicate generalize-f]
+      @f-is-a-ring-map |
+        isARingMap(f)
+        [using tautology f-guards]
+      @conclusion-f-preserves-one |
+        apply(f, ONE) = ONE
+        [using specialize aRingMapPreservesOne(f) f-is-a-ring-map]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; apply(f, ONE) = ONE
+    [by generalize generalize-f]
+qed
+
+// -- the fixed field of a set of automorphisms ----------------------------------------------------
+
+// The set of automorphisms whose fixed points are taken; the theorems below hold of any such set.
+
+pred inGroup(f: AutomorphismFns)
+
+// The points fixed by every automorphism of the set.
+
+pred inFixedField(a: Element) iff (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a)
+
+lemma aFixedPointIsFixedByEachMember:
+  forall a: Element; inFixedField(a) -> forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+proof
+  @generalize-a |
+    fix a: Element {
+      @given-a-is-fixed |
+        assume inFixedField(a) {
+          @a-is-fixed |
+            inFixedField(a)
+            [by hypothesis given-a-is-fixed]
+          @the-definition-at-a |
+            inFixedField(a) iff (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a)
+            [using specialize definition(inFixedField)(a)]
+          @conclusion-each-member-fixes-a |
+            forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+            [using tautology the-definition-at-a a-is-fixed]
+        }
+      @fixed-implies-each-member-fixes-a |
+        inFixedField(a) -> forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+        [by discharge given-a-is-fixed]
+    }
+  @conclusion |
+    forall a: Element; inFixedField(a) -> forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+    [by generalize generalize-a]
+qed
+
+lemma aPointFixedByEachMemberIsFixed:
+  forall a: Element; (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a) -> inFixedField(a)
+proof
+  @generalize-a |
+    fix a: Element {
+      @given-each-member-fixes-a |
+        assume (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a) {
+          @each-member-fixes-a |
+            forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+            [by hypothesis given-each-member-fixes-a]
+          @the-definition-at-a |
+            inFixedField(a) iff (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a)
+            [using specialize definition(inFixedField)(a)]
+          @conclusion-a-is-fixed |
+            inFixedField(a)
+            [using tautology the-definition-at-a each-member-fixes-a]
+        }
+      @each-member-fixing-implies-fixed |
+        (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a) -> inFixedField(a)
+        [by discharge given-each-member-fixes-a]
+    }
+  @conclusion |
+    forall a: Element; (forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a) -> inFixedField(a)
+    [by generalize generalize-a]
+qed
+
+theorem theFixedFieldHoldsZero: inFixedField(ZERO)
+proof
+  @generalize-g |
+    fix g: AutomorphismFns {
+      @given-g-is-in-the-group |
+        assume inGroup(g) {
+          @conclusion-g-fixes-zero |
+            apply(g, ZERO) = ZERO
+            [using specialize anAutomorphismPreservesZero(g)]
+        }
+      @in-the-group-implies-g-fixes-zero |
+        inGroup(g) -> apply(g, ZERO) = ZERO
+        [by discharge given-g-is-in-the-group]
+    }
+  @discharge-g |
+    forall g: AutomorphismFns; inGroup(g) -> apply(g, ZERO) = ZERO
+    [by generalize generalize-g]
+  @conclusion |
+    inFixedField(ZERO)
+    [using specialize aPointFixedByEachMemberIsFixed(ZERO) discharge-g]
+qed
+
+theorem theFixedFieldHoldsOne: inFixedField(ONE)
+proof
+  @generalize-g |
+    fix g: AutomorphismFns {
+      @given-g-is-in-the-group |
+        assume inGroup(g) {
+          @conclusion-g-fixes-one |
+            apply(g, ONE) = ONE
+            [using specialize anAutomorphismPreservesOne(g)]
+        }
+      @in-the-group-implies-g-fixes-one |
+        inGroup(g) -> apply(g, ONE) = ONE
+        [by discharge given-g-is-in-the-group]
+    }
+  @discharge-g |
+    forall g: AutomorphismFns; inGroup(g) -> apply(g, ONE) = ONE
+    [by generalize generalize-g]
+  @conclusion |
+    inFixedField(ONE)
+    [using specialize aPointFixedByEachMemberIsFixed(ONE) discharge-g]
+qed
+
+theorem theFixedFieldIsClosedUnderAddition:
+  forall a, b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(add(a, b))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @given-a-is-fixed |
+            assume inFixedField(a) {
+              @given-b-is-fixed |
+                assume inFixedField(b) {
+                  @a-is-fixed |
+                    inFixedField(a)
+                    [by hypothesis given-a-is-fixed]
+                  @b-is-fixed |
+                    inFixedField(b)
+                    [by hypothesis given-b-is-fixed]
+                  @each-member-fixes-a |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+                    [using specialize aFixedPointIsFixedByEachMember(a) a-is-fixed]
+                  @each-member-fixes-b |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, b) = b
+                    [using specialize aFixedPointIsFixedByEachMember(b) b-is-fixed]
+                  @generalize-g |
+                    fix g: AutomorphismFns {
+                      @given-g-is-in-the-group |
+                        assume inGroup(g) {
+                          @g-is-in-the-group |
+                            inGroup(g)
+                            [by hypothesis given-g-is-in-the-group]
+                          @g-fixes-a |
+                            apply(g, a) = a
+                            [using specialize each-member-fixes-a(g) g-is-in-the-group]
+                          @g-fixes-b |
+                            apply(g, b) = b
+                            [using specialize each-member-fixes-b(g) g-is-in-the-group]
+                          @g-adds-a-and-b |
+                            apply(g, add(a, b)) = add(apply(g, a), apply(g, b))
+                            [using specialize anAutomorphismPreservesAddition(g, a, b)]
+                          @conclusion-g-fixes-the-sum |
+                            apply(g, add(a, b)) = add(a, b)
+                            [using simplify g-adds-a-and-b g-fixes-a g-fixes-b]
+                        }
+                      @in-the-group-implies-g-fixes-the-sum |
+                        inGroup(g) -> apply(g, add(a, b)) = add(a, b)
+                        [by discharge given-g-is-in-the-group]
+                    }
+                  @discharge-g |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, add(a, b)) = add(a, b)
+                    [by generalize generalize-g]
+                  @conclusion-the-sum-is-fixed |
+                    inFixedField(add(a, b))
+                    [using specialize aPointFixedByEachMemberIsFixed(add(a, b)) discharge-g]
+                }
+              @b-fixed-implies-the-sum-is-fixed |
+                inFixedField(b) -> inFixedField(add(a, b))
+                [by discharge given-b-is-fixed]
+            }
+          @a-fixed-implies-the-sum-is-fixed |
+            inFixedField(a) -> inFixedField(b) -> inFixedField(add(a, b))
+            [by discharge given-a-is-fixed]
+        }
+      @discharge-b |
+        forall b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(add(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(add(a, b))
+    [by generalize generalize-a]
+qed
+
+theorem theFixedFieldIsClosedUnderMultiplication:
+  forall a, b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(mul(a, b))
+proof
+  @generalize-a |
+    fix a: Element {
+      @generalize-b |
+        fix b: Element {
+          @given-a-is-fixed |
+            assume inFixedField(a) {
+              @given-b-is-fixed |
+                assume inFixedField(b) {
+                  @a-is-fixed |
+                    inFixedField(a)
+                    [by hypothesis given-a-is-fixed]
+                  @b-is-fixed |
+                    inFixedField(b)
+                    [by hypothesis given-b-is-fixed]
+                  @each-member-fixes-a |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+                    [using specialize aFixedPointIsFixedByEachMember(a) a-is-fixed]
+                  @each-member-fixes-b |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, b) = b
+                    [using specialize aFixedPointIsFixedByEachMember(b) b-is-fixed]
+                  @generalize-g |
+                    fix g: AutomorphismFns {
+                      @given-g-is-in-the-group |
+                        assume inGroup(g) {
+                          @g-is-in-the-group |
+                            inGroup(g)
+                            [by hypothesis given-g-is-in-the-group]
+                          @g-fixes-a |
+                            apply(g, a) = a
+                            [using specialize each-member-fixes-a(g) g-is-in-the-group]
+                          @g-fixes-b |
+                            apply(g, b) = b
+                            [using specialize each-member-fixes-b(g) g-is-in-the-group]
+                          @g-multiplies-a-and-b |
+                            apply(g, mul(a, b)) = mul(apply(g, a), apply(g, b))
+                            [using specialize anAutomorphismPreservesMultiplication(g, a, b)]
+                          @conclusion-g-fixes-the-product |
+                            apply(g, mul(a, b)) = mul(a, b)
+                            [using simplify g-multiplies-a-and-b g-fixes-a g-fixes-b]
+                        }
+                      @in-the-group-implies-g-fixes-the-product |
+                        inGroup(g) -> apply(g, mul(a, b)) = mul(a, b)
+                        [by discharge given-g-is-in-the-group]
+                    }
+                  @discharge-g |
+                    forall g: AutomorphismFns; inGroup(g) -> apply(g, mul(a, b)) = mul(a, b)
+                    [by generalize generalize-g]
+                  @conclusion-the-product-is-fixed |
+                    inFixedField(mul(a, b))
+                    [using specialize aPointFixedByEachMemberIsFixed(mul(a, b)) discharge-g]
+                }
+              @b-fixed-implies-the-product-is-fixed |
+                inFixedField(b) -> inFixedField(mul(a, b))
+                [by discharge given-b-is-fixed]
+            }
+          @a-fixed-implies-the-product-is-fixed |
+            inFixedField(a) -> inFixedField(b) -> inFixedField(mul(a, b))
+            [by discharge given-a-is-fixed]
+        }
+      @discharge-b |
+        forall b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(mul(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Element; inFixedField(a) -> inFixedField(b) -> inFixedField(mul(a, b))
+    [by generalize generalize-a]
+qed
+
+theorem theFixedFieldIsClosedUnderNegation:
+  forall a: Element; inFixedField(a) -> inFixedField(neg(a))
+proof
+  @generalize-a |
+    fix a: Element {
+      @given-a-is-fixed |
+        assume inFixedField(a) {
+          @a-is-fixed |
+            inFixedField(a)
+            [by hypothesis given-a-is-fixed]
+          @each-member-fixes-a |
+            forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+            [using specialize aFixedPointIsFixedByEachMember(a) a-is-fixed]
+          @generalize-g |
+            fix g: AutomorphismFns {
+              @given-g-is-in-the-group |
+                assume inGroup(g) {
+                  @g-is-in-the-group |
+                    inGroup(g)
+                    [by hypothesis given-g-is-in-the-group]
+                  @g-fixes-a |
+                    apply(g, a) = a
+                    [using specialize each-member-fixes-a(g) g-is-in-the-group]
+                  @g-negates-a |
+                    apply(g, neg(a)) = neg(apply(g, a))
+                    [using specialize anAutomorphismPreservesNegation(g, a)]
+                  @conclusion-g-fixes-the-negation |
+                    apply(g, neg(a)) = neg(a)
+                    [by rewrite g-fixes-a g-negates-a]
+                }
+              @in-the-group-implies-g-fixes-the-negation |
+                inGroup(g) -> apply(g, neg(a)) = neg(a)
+                [by discharge given-g-is-in-the-group]
+            }
+          @discharge-g |
+            forall g: AutomorphismFns; inGroup(g) -> apply(g, neg(a)) = neg(a)
+            [by generalize generalize-g]
+          @conclusion-the-negation-is-fixed |
+            inFixedField(neg(a))
+            [using specialize aPointFixedByEachMemberIsFixed(neg(a)) discharge-g]
+        }
+      @fixed-implies-the-negation-is-fixed |
+        inFixedField(a) -> inFixedField(neg(a))
+        [by discharge given-a-is-fixed]
+    }
+  @conclusion |
+    forall a: Element; inFixedField(a) -> inFixedField(neg(a))
+    [by generalize generalize-a]
+qed
+
+theorem theFixedFieldIsClosedUnderTheReciprocal:
+  forall a: Element; nonzero(a) -> inFixedField(a) -> inFixedField(recip(a))
+proof
+  @generalize-a |
+    fix a: Element {
+      @given-a-is-nonzero |
+        assume nonzero(a) {
+          @given-a-is-fixed |
+            assume inFixedField(a) {
+              @a-is-nonzero |
+                nonzero(a)
+                [by hypothesis given-a-is-nonzero]
+              @a-is-fixed |
+                inFixedField(a)
+                [by hypothesis given-a-is-fixed]
+              @each-member-fixes-a |
+                forall g: AutomorphismFns; inGroup(g) -> apply(g, a) = a
+                [using specialize aFixedPointIsFixedByEachMember(a) a-is-fixed]
+              @generalize-g |
+                fix g: AutomorphismFns {
+                  @given-g-is-in-the-group |
+                    assume inGroup(g) {
+                      @g-is-in-the-group |
+                        inGroup(g)
+                        [by hypothesis given-g-is-in-the-group]
+                      @g-fixes-a |
+                        apply(g, a) = a
+                        [using specialize each-member-fixes-a(g) g-is-in-the-group]
+                      @g-preserves-the-reciprocal-of-a |
+                        nonzero(apply(g, a)) and apply(g, recip(a)) = recip(apply(g, a))
+                        [using specialize anAutomorphismPreservesTheReciprocal(g, a) a-is-nonzero]
+                      @g-of-the-reciprocal |
+                        apply(g, recip(a)) = recip(apply(g, a))
+                        [using tautology g-preserves-the-reciprocal-of-a]
+                      @conclusion-g-fixes-the-reciprocal |
+                        apply(g, recip(a)) = recip(a)
+                        [by rewrite g-fixes-a g-of-the-reciprocal]
+                    }
+                  @in-the-group-implies-g-fixes-the-reciprocal |
+                    inGroup(g) -> apply(g, recip(a)) = recip(a)
+                    [by discharge given-g-is-in-the-group]
+                }
+              @discharge-g |
+                forall g: AutomorphismFns; inGroup(g) -> apply(g, recip(a)) = recip(a)
+                [by generalize generalize-g]
+              @conclusion-the-reciprocal-is-fixed |
+                inFixedField(recip(a))
+                [using specialize aPointFixedByEachMemberIsFixed(recip(a)) discharge-g]
+            }
+          @fixed-implies-the-reciprocal-is-fixed |
+            inFixedField(a) -> inFixedField(recip(a))
+            [by discharge given-a-is-fixed]
+        }
+      @nonzero-implies-the-reciprocal-is-fixed |
+        nonzero(a) -> inFixedField(a) -> inFixedField(recip(a))
+        [by discharge given-a-is-nonzero]
+    }
+  @conclusion |
+    forall a: Element; nonzero(a) -> inFixedField(a) -> inFixedField(recip(a))
+    [by generalize generalize-a]
+qed
+
+theorem negZero: neg(ZERO) = ZERO
+proof
+  @conclusion |
+    neg(ZERO) = ZERO
+    [using model(ElementIsACommutativeField) ring.negZero]
+qed
+
+theorem negAdd: forall a, b: Element; neg(add(a, b)) = add(neg(a), neg(b))
+proof
+  @conclusion |
+    forall a, b: Element; neg(add(a, b)) = add(neg(a), neg(b))
+    [using model(ElementIsACommutativeField) ring.negAdd]
+qed
+
+theorem addZeroRight: forall a: Element; add(a, ZERO) = a
+proof
+  @conclusion |
+    forall a: Element; add(a, ZERO) = a
+    [using model(ElementIsACommutativeField) ring.addZeroRight]
+qed
+
+theorem mulNegLeft: forall a, b: Element; mul(neg(a), b) = neg(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Element; mul(neg(a), b) = neg(mul(a, b))
+    [using model(ElementIsACommutativeField) ring.mulNegLeft]
+qed
+
+theorem addLeftSwap: forall a, b, c: Element; add(a, add(b, c)) = add(b, add(a, c))
+proof
+  @conclusion |
+    forall a, b, c: Element; add(a, add(b, c)) = add(b, add(a, c))
+    [using model(ElementIsACommutativeField) ring.addLeftSwap]
+qed
+
+theorem addNegRight: forall a: Element; add(a, neg(a)) = ZERO
+proof
+  @conclusion |
+    forall a: Element; add(a, neg(a)) = ZERO
+    [using model(ElementIsACommutativeField) ring.addNegRight]
+qed
+
+theorem negNeg: forall a: Element; neg(neg(a)) = a
+proof
+  @conclusion |
+    forall a: Element; neg(neg(a)) = a
+    [using model(ElementIsACommutativeField) ring.negNeg]
+qed
+
+theorem mulNegRight: forall a, b: Element; mul(a, neg(b)) = neg(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Element; mul(a, neg(b)) = neg(mul(a, b))
+    [using model(ElementIsACommutativeField) ring.mulNegRight]
+qed
+
+theorem mulLeftSwap: forall a, b, c: Element; mul(a, mul(b, c)) = mul(b, mul(a, c))
+proof
+  @conclusion |
+    forall a, b, c: Element; mul(a, mul(b, c)) = mul(b, mul(a, c))
+    [using model(ElementIsACommutativeField) commutative.mulLeftSwap]
+qed
+
+theorem mulZeroRight: forall a: Element; mul(a, ZERO) = ZERO
+proof
+  @conclusion |
+    forall a: Element; mul(a, ZERO) = ZERO
+    [using model(ElementIsACommutativeField) ring.mulZeroRight]
+qed
+
+theorem mulZeroLeft: forall a: Element; mul(ZERO, a) = ZERO
+proof
+  @conclusion |
+    forall a: Element; mul(ZERO, a) = ZERO
+    [using model(ElementIsACommutativeField) ring.mulZeroLeft]
+qed

@@ -20,6 +20,8 @@
 # part of Real: `real.mul` and `extended_nonnegative.mul` in one file collide, so Real takes
 # `mulReal`. Their own names are not judged, and they claim target names against the other families
 # only in a file that spells them with the `ExtendedNonnegativeReal` suffix.
+# A theory under `std/theories/<topic>/` is judged in the domain it belongs to (`galois` is field
+# theory), so its names follow that domain's root.
 # The counting theory (`std/peano/sized.b4m`) states sizes of an abstract sort: its names are not
 # Nat's and are not judged.
 #
@@ -32,6 +34,8 @@ use strict; use warnings;
 
 my %SORT = (peano => 'Nat', integer => 'Int', rational => 'Rat', real => 'Real', complex => 'Complex');
 our $DOMAIN = q();
+# the domain a `std/theories/<topic>/` directory is a theory of; a topic of its own stays `theories`
+our %THEORY_DOMAIN = (galois => q(field));
 sub subsort_root {
     my ($root, $path) = @_;
     # the counting theory states sizes of an abstract sort: its names are not Nat's
@@ -133,6 +137,10 @@ for my $file (@files) {
     close $fh;
     my $logical = defined $as ? $as : $file;
     (my $domain = $logical) =~ s{^std/([\w-]+)(?:/.*|\.b4m)$}{$1};
+    # a theory under std/theories is judged in the domain it is a theory of
+    if ($domain eq q(theories) && $logical =~ m{^std/theories/([\w-]+)}) {
+        $domain = $THEORY_DOMAIN{$1} // $domain;
+    }
     $DOMAIN = $domain;
     # the domain root is judged on what it declares: its own aliases are the names under judgement
     my %base = $logical eq "std/$domain.b4m" ? %own : (%own, root_names($domain));

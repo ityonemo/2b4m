@@ -353,7 +353,7 @@ universe `Element`, stated as an injection `embedX : X => Element` and its injec
 `std/peano/sized.b4m` (and `std/set/finite.b4m`) can count a predicate on `X` through a model:
 `codeIsInjective` for ideals (`std/choice/ideal.b4m`), `embedGroupInjective`
 (`std/group/sized-group.b4m`), `embedClassInjective` (`std/ring/ideal/index.b4m`), the one for
-automorphism functions of a field (`embedAutomorphismInjective`, `std/field/automorphism/finite-group/listing.b4m`), `embedFieldInjective` (the labelled zero set of a polynomial, `std/field/polynomial/zero-count/injection.b4m`), `embedRingInjective` (the cardinality of an ideal, `std/ring/ideal/`), and `embedFnInjective` with `embedFn` (the product topology of a family: a family is a function `Fn`, not an `Element`, so the injection lets the product topology be a model of the root topology; `std/embedding/fn/embedding.b4m`); permutations (also `Fn`) reuse `embedFn` for the determinant over the set of all permutations, a consumer of the pattern that adds no seventh axiom. Each file declares its own, with its own prose about why the sort
+automorphism functions of a field (`embedAutomorphismInjective`, `std/theories/galois/automorphism/finite-group/listing.b4m`), `embedFieldInjective` (the labelled zero set of a polynomial, `std/field/polynomial/zero-count/injection.b4m`), `embedRingInjective` (the cardinality of an ideal, `std/ring/ideal/`), and `embedFnInjective` with `embedFn` (the product topology of a family: a family is a function `Fn`, not an `Element`, so the injection lets the product topology be a model of the root topology; `std/embedding/fn/embedding.b4m`); permutations (also `Fn`) reuse `embedFn` for the determinant over the set of all permutations, a consumer of the pattern that adds no seventh axiom. Each file declares its own, with its own prose about why the sort
 is small.
 
 Wanted: one place that states the pattern, and a uniform way to reach it, so a reader of `--axioms`
@@ -411,16 +411,20 @@ A directory for theories that are deep in one topic and only occasionally called
 domain. A generic tool every domain uses stays bare in `std` (`std/embedding.b4m` is one); a theory
 belongs in `std/theories` when it is a capstone of its own subject.
 
-Residents, each named for its subject and not its author where a subject name exists:
+Residents:
 
-- Galois theory, with the field-automorphism material it rests on (`std/field/automorphism`,
-  `std/field/cyclotomic-character`);
-- Tychonoff theory, the product of compact spaces (`std/topology/tychonoff`);
-- p-adic numbers (`std/theories/padic`), already scheduled in QUEUE wave 3, so it is built there and
+- Dirichlet theory (`std/theories/dirichlet`: characters, L-series);
+- Galois theory (`std/theories/galois`: the automorphism group of a field and the correspondence,
+  infinite Galois groups, the cyclotomic character), a theory of fields judged in the `field`
+  domain by `agents/suffix-check.pl`;
+- p-adic numbers (`std/theories/padic`), scheduled in QUEUE wave 3, so it is built there and
   never moved;
-- character theory: characters of a finite abelian group, orthogonality, the dual group. No file
-  exists yet; the L-series and GRH work need it;
+- character theory of a finite abelian group in general (orthogonality, the dual group), if it
+  grows beyond the Dirichlet characters;
 - C-star theory, expected only if the analysis grows that far.
+
+Tychonoff theory, the separation hierarchy `std/topology/tychonoff` and the product-compactness
+theorem `std/choice/ultrafilter/tychonoff.b4m`, is the trunk of point-set topology, which nearly everything else in `std/topology` calls on, and stays where it is.
 
 Eponyms stay the names of headline theorems (`tychonoffsTheorem`); the directory names a subject.
 The move rewrites the importers of every moved file, so each resident moves as one change that

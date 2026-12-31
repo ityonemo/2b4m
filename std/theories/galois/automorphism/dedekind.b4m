@@ -1,0 +1,1767 @@
+// std/theories/galois/automorphism/dedekind.b4m — DEDEKIND'S INDEPENDENCE of automorphisms: distinct
+// automorphisms of a field are linearly independent over the field.
+//
+// The field and its automorphisms are those of `std/theories/galois/automorphism.b4m`. A LISTING of
+// automorphisms and a listing of coefficients are read by index: `atAutomorphismSeq` and
+// `atElementSeq`. The combination `c_0·σ_0(x) + … + c_{k-1}·σ_{k-1}(x)` of the first k entries is
+// the oper `combination`, recursive on k.
+//
+// WHAT THIS FILE ASSUMES. One listing-building axiom: a specification picking exactly one
+// coefficient per index is realized by a coefficient listing (`elementSeqFromSpec`). It is the
+// shape of `scalarSeqFromSpec` of `std/field/extension/degree.b4m`, stated over the points of the
+// field. Coefficient listings are not asserted to be determined by their entries, and no axiom
+// builds a listing of automorphisms: a listing is a hypothesis.
+//
+// WHAT THIS FILE PROVIDES. `hasDistinctEntries(listing, n)` says the first n entries of a
+// listing are pairwise different, and `hasAutomorphismEntries(listing, n)` that they are
+// automorphisms: the entries are plain self-maps, with that membership a hypothesis, because an
+// application at an entry of a refined sort cannot discharge its own guard. If both hold, and the
+// combination of the first n entries vanishes at every point of the field, then every coefficient
+// is zero (`distinctAutomorphismsAreIndependent`).
+
+theory automorphism <<< "std/theories/galois/automorphism.b4m"
+theory field <<< "std/field.b4m"
+theory function_invertible <<< "std/function/invertible.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succNat = peano.succ
+oper prevNat = peano.prev
+
+pred lessThanNat = peano.lessThan
+
+fact lessThanSuccSplitNat = peano.lessThanSuccSplit
+fact notLessThanZeroNat = peano.notLessThanZero
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact lessThanIrreflexiveNat = peano.lessThanIrreflexive
+fact prevOfSuccIsIdentityNat = peano.prevOfSuccIsIdentity
+fact zeroIsNotSuccNat = peano.zeroIsNotSucc
+
+sort Element = automorphism.Element
+sort Fn = automorphism.Fn
+
+const ZERO = automorphism.ZERO
+const ONE = automorphism.ONE
+
+oper add = automorphism.add
+oper mul = automorphism.mul
+oper neg = automorphism.neg
+oper apply = automorphism.apply
+
+pred invertible = automorphism.invertible
+pred isARingMap = automorphism.isARingMap
+
+fact funcExtensionality = function_invertible.funcExtensionality
+fact anAutomorphismPreservesMultiplication = automorphism.anAutomorphismPreservesMultiplication
+fact anAutomorphismPreservesOne = automorphism.anAutomorphismPreservesOne
+
+// -- the listings ---------------------------------------------------------------------------
+
+sort ElementSeq
+sort AutomorphismSeq
+
+oper atElementSeq(coefficients: ElementSeq, i: Nat) => Element
+oper atAutomorphismSeq(listing: AutomorphismSeq, i: Nat) => Fn
+
+// The combination of the first k entries: the sum of c_i·σ_i(x) over the indices below k.
+
+oper combination(k: Nat, coefficients: ElementSeq, listing: AutomorphismSeq, x: Element) => Element:
+  combination(ZERO_NAT, coefficients, listing, x) = ZERO;
+  combination(k, coefficients, listing, x) =
+      add(combination(prevNat(k), coefficients, listing, x),
+        mul(atElementSeq(coefficients, prevNat(k)),
+          apply(atAutomorphismSeq(listing, prevNat(k)), x)))
+    when k != ZERO_NAT.
+  termination(peano): _, {combinationIsGrounded, combinationGrounded}
+
+// The first n entries of a listing are pairwise different.
+
+pred hasDistinctEntries(listing: AutomorphismSeq, n: Nat) iff
+  forall i, j: Nat;
+    lessThanNat(i, n) ->
+    lessThanNat(j, n) ->
+    i != j ->
+    atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+
+// The first n entries of a listing are automorphisms: invertible maps preserving the operations.
+
+pred hasAutomorphismEntries(listing: AutomorphismSeq, n: Nat) iff
+  forall i: Nat;
+    lessThanNat(i, n) ->
+    (invertible(atAutomorphismSeq(listing, i)) and isARingMap(atAutomorphismSeq(listing, i)))
+
+// A specification picking exactly one coefficient per index is realized by a coefficient listing.
+axiom elementSeqFromSpec(spec(Nat, Element)):
+  (forall i: Nat; exists a: Element; spec(i, a) and (forall a2: Element; spec(i, a2) -> a = a2)) ->
+  (exists coefficients: ElementSeq; forall i: Nat; spec(i, atElementSeq(coefficients, i)))
+
+// What this file proves:
+
+intheory distinctAutomorphismsAreIndependent
+intheory combinationOfNoEntries
+intheory combinationAddsTheLastEntry
+intheory anEntryBelowTheLengthIsAnAutomorphism
+
+lemma combinationIsGrounded:
+  forall k: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+  forall x: Element; k != ZERO_NAT -> combinationGrounded(k)
+proof
+  @combination-is-grounded-below-the-predecessor |
+    forall k: Nat;
+      combinationGrounded(k) iff (combinationGrounded(prevNat(k)) or prevNat(k) = ZERO_NAT)
+    [by definition combinationGrounded]
+  @grounded |
+    forall k: Nat; k != ZERO_NAT -> combinationGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => combinationGrounded(index))) combination-is-grounded-below-the-predecessor]
+  @generalize-k |
+    fix k: Nat {
+      @generalize-coefficients |
+        fix coefficients: ElementSeq {
+          @generalize-listing |
+            fix listing: AutomorphismSeq {
+              @generalize-x |
+                fix x: Element {
+                  @conclusion-grounded-at-k |
+                    k != ZERO_NAT -> combinationGrounded(k)
+                    [using specialize grounded(k)]
+                }
+              @discharge-x |
+                forall x: Element; k != ZERO_NAT -> combinationGrounded(k)
+                [by generalize generalize-x]
+            }
+          @discharge-listing |
+            forall listing: AutomorphismSeq; forall x: Element;
+              k != ZERO_NAT -> combinationGrounded(k)
+            [by generalize generalize-listing]
+        }
+      @discharge-coefficients |
+        forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+          k != ZERO_NAT -> combinationGrounded(k)
+        [by generalize generalize-coefficients]
+    }
+  @conclusion |
+    forall k: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    forall x: Element; k != ZERO_NAT -> combinationGrounded(k)
+    [by generalize generalize-k]
+qed
+
+theorem combinationOfNoEntries:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+    combination(ZERO_NAT, coefficients, listing, x) = ZERO
+proof
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+      combination(ZERO_NAT, coefficients, listing, x) = ZERO
+    [by definition(0) combination]
+qed
+
+theorem combinationAddsTheLastEntry:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+  forall k: Nat;
+    combination(succNat(k), coefficients, listing, x) =
+      add(combination(k, coefficients, listing, x),
+        mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+proof
+  @the-combination-adds-its-last-entry-when-nonzero |
+    forall k: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    forall x: Element;
+      k != ZERO_NAT ->
+      combination(k, coefficients, listing, x) =
+        add(combination(prevNat(k), coefficients, listing, x),
+          mul(atElementSeq(coefficients, prevNat(k)),
+            apply(atAutomorphismSeq(listing, prevNat(k)), x)))
+    [by definition(1) combination]
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-listing |
+        fix listing: AutomorphismSeq {
+          @generalize-x |
+            fix x: Element {
+              @generalize-k |
+                fix k: Nat {
+                  @zero-is-not-the-successor |
+                    ZERO_NAT != succNat(k)
+                    [using specialize zeroIsNotSuccNat(k)]
+                  @successor-is-nonzero |
+                    succNat(k) != ZERO_NAT
+                    [using disequality_symmetry zero-is-not-the-successor]
+                  @the-clause-at-the-successor |
+                    combination(succNat(k), coefficients, listing, x) =
+                      add(combination(prevNat(succNat(k)), coefficients, listing, x),
+                        mul(atElementSeq(coefficients, prevNat(succNat(k))),
+                          apply(atAutomorphismSeq(listing, prevNat(succNat(k))), x)))
+                    [using specialize the-combination-adds-its-last-entry-when-nonzero(succNat(k),
+                      coefficients, listing, x) successor-is-nonzero]
+                  @the-predecessor-undoes-the-successor |
+                    prevNat(succNat(k)) = k
+                    [using specialize prevOfSuccIsIdentityNat(k)]
+                  @conclusion-the-last-entry-is-added |
+                    combination(succNat(k), coefficients, listing, x) =
+                      add(combination(k, coefficients, listing, x),
+                        mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+                    [by rewrite the-predecessor-undoes-the-successor the-clause-at-the-successor]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  combination(succNat(k), coefficients, listing, x) =
+                    add(combination(k, coefficients, listing, x),
+                      mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+                [by generalize generalize-k]
+            }
+          @discharge-x |
+            forall x: Element; forall k: Nat;
+              combination(succNat(k), coefficients, listing, x) =
+                add(combination(k, coefficients, listing, x),
+                  mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+            [by generalize generalize-x]
+        }
+      @discharge-listing |
+        forall listing: AutomorphismSeq; forall x: Element; forall k: Nat;
+          combination(succNat(k), coefficients, listing, x) =
+            add(combination(k, coefficients, listing, x),
+              mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+    forall k: Nat;
+      combination(succNat(k), coefficients, listing, x) =
+        add(combination(k, coefficients, listing, x),
+          mul(atElementSeq(coefficients, k), apply(atAutomorphismSeq(listing, k), x)))
+    [by generalize generalize-coefficients]
+qed
+
+lemma aCombinationOfVanishingCoefficientsVanishes:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+  forall k: Nat;
+    (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+    combination(k, coefficients, listing, x) = ZERO
+proof
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-listing |
+        fix listing: AutomorphismSeq {
+          @generalize-x |
+            fix x: Element {
+              @the-empty-combination-vanishes |
+                combination(ZERO_NAT, coefficients, listing, x) = ZERO
+                [using specialize combinationOfNoEntries(coefficients, listing, x)]
+              @base-case |
+                (forall i: Nat; lessThanNat(i, ZERO_NAT) -> atElementSeq(coefficients, i) = ZERO) ->
+                combination(ZERO_NAT, coefficients, listing, x) = ZERO
+                [using tautology the-empty-combination-vanishes]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume ((forall i: Nat;
+                          lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                       combination(k, coefficients, listing, x) = ZERO) {
+                      @inductive-hypothesis |
+                        (forall i: Nat;
+                           lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                        combination(k, coefficients, listing, x) = ZERO
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-vanishes |
+                        assume (forall i: Nat;
+                             lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO) {
+                          @successor-vanishes |
+                            forall i: Nat;
+                              lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                            [by hypothesis given-the-successor-vanishes]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-is-below-k |
+                                assume lessThanNat(i, k) {
+                                  @i-is-below-k |
+                                    lessThanNat(i, k)
+                                    [by hypothesis given-i-is-below-k]
+                                  @i-is-below-the-successor |
+                                    lessThanNat(i, succNat(k))
+                                    [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                                  @conclusion-the-coefficient-vanishes |
+                                    atElementSeq(coefficients, i) = ZERO
+                                    [using specialize successor-vanishes(i)
+                                      i-is-below-the-successor]
+                                }
+                              @below-k-implies-the-coefficient-vanishes |
+                                lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                                [by discharge given-i-is-below-k]
+                            }
+                          @discharge-i |
+                            forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                            [by generalize generalize-i]
+                          @the-first-k-entries-vanish |
+                            combination(k, coefficients, listing, x) = ZERO
+                            [by modus_ponens inductive-hypothesis discharge-i]
+                          @k-is-below-its-successor |
+                            lessThanNat(k, succNat(k))
+                            [using specialize lessThanSelfNat(k)]
+                          @the-last-coefficient-vanishes |
+                            atElementSeq(coefficients, k) = ZERO
+                            [using specialize successor-vanishes(k) k-is-below-its-successor]
+                          @the-last-entry-is-added |
+                            combination(succNat(k), coefficients, listing, x) =
+                              add(combination(k, coefficients, listing, x),
+                                mul(atElementSeq(coefficients, k),
+                                  apply(atAutomorphismSeq(listing, k), x)))
+                            [using specialize combinationAddsTheLastEntry(coefficients, listing, x,
+                              k)]
+                          @conclusion-the-successor-combination-vanishes |
+                            combination(succNat(k), coefficients, listing, x) = ZERO
+                            [using linear_combination(automorphism) the-last-entry-is-added
+                              the-first-k-entries-vanish the-last-coefficient-vanishes]
+                        }
+                      @successor-vanishing-implies-the-combination-vanishes |
+                        (forall i: Nat;
+                           lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO) ->
+                        combination(succNat(k), coefficients, listing, x) = ZERO
+                        [by discharge given-the-successor-vanishes]
+                    }
+                  @induction-step-at-k |
+                    ((forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                     combination(k, coefficients, listing, x) = ZERO) ->
+                    ((forall i: Nat;
+                        lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO) ->
+                     combination(succNat(k), coefficients, listing, x) = ZERO)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  ((forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                   combination(k, coefficients, listing, x) = ZERO) ->
+                  ((forall i: Nat;
+                      lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO) ->
+                   combination(succNat(k), coefficients, listing, x) = ZERO)
+                [by generalize induction-step]
+              @conclusion-for-every-length |
+                forall k: Nat;
+                  (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                  combination(k, coefficients, listing, x) = ZERO
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+                     combination(k, coefficients, listing, x) = ZERO)) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-x |
+            forall x: Element; forall k: Nat;
+              (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+              combination(k, coefficients, listing, x) = ZERO
+            [by generalize generalize-x]
+        }
+      @discharge-listing |
+        forall listing: AutomorphismSeq; forall x: Element; forall k: Nat;
+          (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+          combination(k, coefficients, listing, x) = ZERO
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall x: Element;
+    forall k: Nat;
+      (forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO) ->
+      combination(k, coefficients, listing, x) = ZERO
+    [by generalize generalize-coefficients]
+qed
+
+// Scaling each coefficient by the difference of the entry's value at y and a fixed value gives a
+// coefficient listing.
+lemma aTwistedCoefficientListingExists:
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq; forall y, target_value: Element;
+  exists twisted_coefficients: ElementSeq; forall j: Nat;
+    atElementSeq(twisted_coefficients, j) =
+      mul(atElementSeq(coefficients, j),
+        add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+proof
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-listing |
+        fix listing: AutomorphismSeq {
+          @generalize-y |
+            fix y: Element {
+              @generalize-target-value |
+                fix target_value: Element {
+                  @generalize-j |
+                    fix j: Nat {
+                      @the-value-agrees-with-itself |
+                        mul(atElementSeq(coefficients, j),
+                          add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                          mul(atElementSeq(coefficients, j),
+                            add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+                        [by reflexivity]
+                      @generalize-rival |
+                        fix rival: Element {
+                          @given-rival-is-the-value |
+                            assume rival =
+                                mul(atElementSeq(coefficients, j),
+                                  add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) {
+                              @rival-is-the-value |
+                                rival =
+                                  mul(atElementSeq(coefficients, j),
+                                    add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+                                [by hypothesis given-rival-is-the-value]
+                              @conclusion-the-value-is-the-rival-flipped |
+                                mul(atElementSeq(coefficients, j),
+                                  add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                                  rival
+                                [by symmetry rival-is-the-value]
+                            }
+                          @rival-is-the-value-implies-agreement |
+                            rival =
+                              mul(atElementSeq(coefficients, j),
+                                add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) ->
+                            mul(atElementSeq(coefficients, j),
+                              add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                              rival
+                            [by discharge given-rival-is-the-value]
+                        }
+                      @discharge-rival |
+                        forall rival: Element;
+                          rival =
+                            mul(atElementSeq(coefficients, j),
+                              add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) ->
+                          mul(atElementSeq(coefficients, j),
+                            add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                            rival
+                        [by generalize generalize-rival]
+                      @the-value-meets-the-specification |
+                        mul(atElementSeq(coefficients, j),
+                          add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                          mul(atElementSeq(coefficients, j),
+                            add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) and
+                        (forall rival: Element;
+                           rival =
+                             mul(atElementSeq(coefficients, j),
+                               add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) ->
+                           mul(atElementSeq(coefficients, j),
+                             add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) =
+                             rival)
+                        [by both the-value-agrees-with-itself discharge-rival]
+                      @conclusion-one-coefficient-meets-the-specification |
+                        exists a: Element;
+                          a =
+                            mul(atElementSeq(coefficients, j),
+                              add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) and
+                          (forall a2: Element;
+                             a2 =
+                               mul(atElementSeq(coefficients, j),
+                                 add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) ->
+                             a = a2)
+                        [by witness(
+                          mul(atElementSeq(coefficients, j),
+                            add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))))
+                          the-value-meets-the-specification]
+                    }
+                  @discharge-j |
+                    forall j: Nat; exists a: Element;
+                      a =
+                        mul(atElementSeq(coefficients, j),
+                          add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) and
+                      (forall a2: Element;
+                         a2 =
+                           mul(atElementSeq(coefficients, j),
+                             add(apply(atAutomorphismSeq(listing, j), y), neg(target_value))) ->
+                         a = a2)
+                    [by generalize generalize-j]
+                  @conclusion-the-listing-exists |
+                    exists twisted_coefficients: ElementSeq; forall j: Nat;
+                      atElementSeq(twisted_coefficients, j) =
+                        mul(atElementSeq(coefficients, j),
+                          add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+                    [using instantiation elementSeqFromSpec(
+                      (fun index: Nat, value: Element =>
+                         value =
+                           mul(atElementSeq(coefficients, index),
+                             add(apply(atAutomorphismSeq(listing, index), y), neg(target_value)))))
+                      discharge-j]
+                }
+              @discharge-target-value |
+                forall target_value: Element; exists twisted_coefficients: ElementSeq;
+                forall j: Nat;
+                  atElementSeq(twisted_coefficients, j) =
+                    mul(atElementSeq(coefficients, j),
+                      add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+                [by generalize generalize-target-value]
+            }
+          @discharge-y |
+            forall y, target_value: Element; exists twisted_coefficients: ElementSeq; forall j: Nat;
+              atElementSeq(twisted_coefficients, j) =
+                mul(atElementSeq(coefficients, j),
+                  add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+            [by generalize generalize-y]
+        }
+      @discharge-listing |
+        forall listing: AutomorphismSeq; forall y, target_value: Element;
+        exists twisted_coefficients: ElementSeq; forall j: Nat;
+          atElementSeq(twisted_coefficients, j) =
+            mul(atElementSeq(coefficients, j),
+              add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+        [by generalize generalize-listing]
+    }
+  @conclusion |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    forall y, target_value: Element; exists twisted_coefficients: ElementSeq; forall j: Nat;
+      atElementSeq(twisted_coefficients, j) =
+        mul(atElementSeq(coefficients, j),
+          add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+    [by generalize generalize-coefficients]
+qed
+
+// A coefficient listing scaled entry by entry by (σ_j(y) − t) has the combination at x equal to
+// the combination of the original at y·x, less t times the combination of the original at x.
+lemma aTwistedCombinationIsTheCombinationAtTheProductLessTheTargetMultiple:
+  forall coefficients, twisted_coefficients: ElementSeq; forall listing: AutomorphismSeq;
+  forall y, target_value: Element;
+    (forall j: Nat;
+       atElementSeq(twisted_coefficients, j) =
+         mul(atElementSeq(coefficients, j),
+           add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+    forall x: Element; forall k: Nat;
+      hasAutomorphismEntries(listing, k) ->
+      combination(k, twisted_coefficients, listing, x) =
+        add(combination(k, coefficients, listing, mul(y, x)),
+          neg(mul(target_value, combination(k, coefficients, listing, x))))
+proof
+  @generalize-coefficients |
+    fix coefficients: ElementSeq {
+      @generalize-twisted-coefficients |
+        fix twisted_coefficients: ElementSeq {
+          @generalize-listing |
+            fix listing: AutomorphismSeq {
+              @generalize-y |
+                fix y: Element {
+                  @generalize-target-value |
+                    fix target_value: Element {
+                      @given-the-coefficients-are-twisted |
+                        assume (forall j: Nat;
+                             atElementSeq(twisted_coefficients, j) =
+                               mul(atElementSeq(coefficients, j),
+                                 add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) {
+                          @the-coefficients-are-twisted |
+                            forall j: Nat;
+                              atElementSeq(twisted_coefficients, j) =
+                                mul(atElementSeq(coefficients, j),
+                                  add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))
+                            [by hypothesis given-the-coefficients-are-twisted]
+                          @generalize-x |
+                            fix x: Element {
+                              @the-empty-twisted-combination |
+                                combination(ZERO_NAT, twisted_coefficients, listing, x) = ZERO
+                                [using specialize combinationOfNoEntries(twisted_coefficients,
+                                  listing, x)]
+                              @the-empty-combination-at-the-product |
+                                combination(ZERO_NAT, coefficients, listing, mul(y, x)) = ZERO
+                                [using specialize combinationOfNoEntries(coefficients, listing,
+                                  mul(y, x))]
+                              @the-empty-combination |
+                                combination(ZERO_NAT, coefficients, listing, x) = ZERO
+                                [using specialize combinationOfNoEntries(coefficients, listing, x)]
+                              @the-empty-case |
+                                combination(ZERO_NAT, twisted_coefficients, listing, x) =
+                                  add(combination(ZERO_NAT, coefficients, listing, mul(y, x)),
+                                    neg(
+                                      mul(target_value,
+                                        combination(ZERO_NAT, coefficients, listing, x))))
+                                [using linear_combination(automorphism)
+                                  the-empty-twisted-combination the-empty-combination-at-the-product
+                                  the-empty-combination]
+                              @base-case |
+                                hasAutomorphismEntries(listing, ZERO_NAT) ->
+                                combination(ZERO_NAT, twisted_coefficients, listing, x) =
+                                  add(combination(ZERO_NAT, coefficients, listing, mul(y, x)),
+                                    neg(
+                                      mul(target_value,
+                                        combination(ZERO_NAT, coefficients, listing, x))))
+                                [using tautology the-empty-case]
+                              @induction-step |
+                                fix k: Nat {
+                                  @given-inductive-hypothesis |
+                                    assume (hasAutomorphismEntries(listing, k) ->
+                                       combination(k, twisted_coefficients, listing, x) =
+                                         add(combination(k, coefficients, listing, mul(y, x)),
+                                           neg(
+                                             mul(target_value,
+                                               combination(k, coefficients, listing, x))))) {
+                                      @inductive-hypothesis |
+                                        hasAutomorphismEntries(listing, k) ->
+                                        combination(k, twisted_coefficients, listing, x) =
+                                          add(combination(k, coefficients, listing, mul(y, x)),
+                                            neg(
+                                              mul(target_value,
+                                                combination(k, coefficients, listing, x))))
+                                        [by hypothesis given-inductive-hypothesis]
+                                      @given-the-successor-entries-are-automorphisms |
+                                        assume hasAutomorphismEntries(listing, succNat(k)) {
+                                          @the-successor-entries-are-automorphisms |
+                                            hasAutomorphismEntries(listing, succNat(k))
+                                            [by hypothesis
+                                              given-the-successor-entries-are-automorphisms]
+                                          @the-earlier-entries-are-automorphisms |
+                                            hasAutomorphismEntries(listing, k)
+                                            [using specialize theEarlierEntriesAreAutomorphisms(listing,
+                                              k) the-successor-entries-are-automorphisms]
+                                          @k-is-below-its-successor |
+                                            lessThanNat(k, succNat(k))
+                                            [using specialize lessThanSelfNat(k)]
+                                          @the-last-entry-is-an-automorphism |
+                                            invertible(atAutomorphismSeq(listing, k)) and
+                                            isARingMap(atAutomorphismSeq(listing, k))
+                                            [using specialize anEntryBelowTheLengthIsAnAutomorphism(
+                                              listing, succNat(k), k)
+                                              the-successor-entries-are-automorphisms
+                                              k-is-below-its-successor]
+                                          @the-earlier-combination |
+                                            combination(k, twisted_coefficients, listing, x) =
+                                              add(combination(k, coefficients, listing, mul(y, x)),
+                                                neg(
+                                                  mul(target_value,
+                                                    combination(k, coefficients, listing, x))))
+                                            [by modus_ponens inductive-hypothesis
+                                              the-earlier-entries-are-automorphisms]
+                                          @the-twisted-successor |
+                                            combination(succNat(k), twisted_coefficients, listing, x) =
+                                              add(combination(k, twisted_coefficients, listing, x),
+                                                mul(atElementSeq(twisted_coefficients, k),
+                                                  apply(atAutomorphismSeq(listing, k), x)))
+                                            [using specialize combinationAddsTheLastEntry(
+                                              twisted_coefficients, listing, x, k)]
+                                          @the-successor-at-the-product |
+                                            combination(succNat(k), coefficients, listing, mul(y, x)) =
+                                              add(combination(k, coefficients, listing, mul(y, x)),
+                                                mul(atElementSeq(coefficients, k),
+                                                  apply(atAutomorphismSeq(listing, k), mul(y, x))))
+                                            [using specialize combinationAddsTheLastEntry(coefficients,
+                                              listing, mul(y, x), k)]
+                                          @the-successor |
+                                            combination(succNat(k), coefficients, listing, x) =
+                                              add(combination(k, coefficients, listing, x),
+                                                mul(atElementSeq(coefficients, k),
+                                                  apply(atAutomorphismSeq(listing, k), x)))
+                                            [using specialize combinationAddsTheLastEntry(coefficients,
+                                              listing, x, k)]
+                                          @the-entry-multiplies |
+                                            apply(atAutomorphismSeq(listing, k), mul(y, x)) =
+                                              mul(apply(atAutomorphismSeq(listing, k), y),
+                                                apply(atAutomorphismSeq(listing, k), x))
+                                            [using specialize anAutomorphismPreservesMultiplication(
+                                              atAutomorphismSeq(listing, k), y, x)
+                                              the-last-entry-is-an-automorphism]
+                                          @the-twisted-coefficient |
+                                            atElementSeq(twisted_coefficients, k) =
+                                              mul(atElementSeq(coefficients, k),
+                                                add(apply(atAutomorphismSeq(listing, k), y),
+                                                  neg(target_value)))
+                                            [using specialize the-coefficients-are-twisted(k)]
+                                          @conclusion-the-successor-case |
+                                            combination(succNat(k), twisted_coefficients, listing, x) =
+                                              add(
+                                                combination(succNat(k), coefficients, listing, mul(y, x)),
+                                                neg(
+                                                  mul(target_value,
+                                                    combination(succNat(k), coefficients, listing, x))))
+                                            [using linear_combination(automorphism)
+                                              the-twisted-successor the-successor-at-the-product
+                                              the-successor the-entry-multiplies the-twisted-coefficient
+                                              the-earlier-combination]
+                                        }
+                                      @successor-entries-implies-the-successor-case |
+                                        hasAutomorphismEntries(listing, succNat(k)) ->
+                                        combination(succNat(k), twisted_coefficients, listing, x) =
+                                          add(
+                                            combination(succNat(k), coefficients, listing, mul(y, x)),
+                                            neg(
+                                              mul(target_value,
+                                                combination(succNat(k), coefficients, listing, x))))
+                                        [by discharge given-the-successor-entries-are-automorphisms]
+                                    }
+                                  @induction-step-at-k |
+                                    (hasAutomorphismEntries(listing, k) ->
+                                     combination(k, twisted_coefficients, listing, x) =
+                                       add(combination(k, coefficients, listing, mul(y, x)),
+                                         neg(
+                                           mul(target_value,
+                                             combination(k, coefficients, listing, x))))) ->
+                                    (hasAutomorphismEntries(listing, succNat(k)) ->
+                                     combination(succNat(k), twisted_coefficients, listing, x) =
+                                       add(
+                                         combination(succNat(k), coefficients, listing, mul(y, x)),
+                                         neg(
+                                           mul(target_value,
+                                             combination(succNat(k), coefficients, listing, x)))))
+                                    [by discharge given-inductive-hypothesis]
+                                }
+                              @induction-step-for-all-k |
+                                forall k: Nat;
+                                  (hasAutomorphismEntries(listing, k) ->
+                                   combination(k, twisted_coefficients, listing, x) =
+                                     add(combination(k, coefficients, listing, mul(y, x)),
+                                       neg(
+                                         mul(target_value,
+                                           combination(k, coefficients, listing, x))))) ->
+                                  (hasAutomorphismEntries(listing, succNat(k)) ->
+                                   combination(succNat(k), twisted_coefficients, listing, x) =
+                                     add(combination(succNat(k), coefficients, listing, mul(y, x)),
+                                       neg(
+                                         mul(target_value,
+                                           combination(succNat(k), coefficients, listing, x)))))
+                                [by generalize induction-step]
+                              @conclusion-for-every-length |
+                                forall k: Nat;
+                                  hasAutomorphismEntries(listing, k) ->
+                                  combination(k, twisted_coefficients, listing, x) =
+                                    add(combination(k, coefficients, listing, mul(y, x)),
+                                      neg(
+                                        mul(target_value,
+                                          combination(k, coefficients, listing, x))))
+                                [using instantiation peano.induction(
+                                  (fun k: Nat =>
+                                     hasAutomorphismEntries(listing, k) ->
+                                     combination(k, twisted_coefficients, listing, x) =
+                                       add(combination(k, coefficients, listing, mul(y, x)),
+                                         neg(
+                                           mul(target_value,
+                                             combination(k, coefficients, listing, x)))))) base-case
+                                  induction-step-for-all-k]
+                            }
+                          @discharge-x |
+                            forall x: Element; forall k: Nat;
+                              hasAutomorphismEntries(listing, k) ->
+                              combination(k, twisted_coefficients, listing, x) =
+                                add(combination(k, coefficients, listing, mul(y, x)),
+                                  neg(mul(target_value, combination(k, coefficients, listing, x))))
+                            [by generalize generalize-x]
+                        }
+                      @twisted-implies-the-combination-formula |
+                        (forall j: Nat;
+                           atElementSeq(twisted_coefficients, j) =
+                             mul(atElementSeq(coefficients, j),
+                               add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+                        forall x: Element; forall k: Nat;
+                          hasAutomorphismEntries(listing, k) ->
+                          combination(k, twisted_coefficients, listing, x) =
+                            add(combination(k, coefficients, listing, mul(y, x)),
+                              neg(mul(target_value, combination(k, coefficients, listing, x))))
+                        [by discharge given-the-coefficients-are-twisted]
+                    }
+                  @discharge-target-value |
+                    forall target_value: Element;
+                      (forall j: Nat;
+                         atElementSeq(twisted_coefficients, j) =
+                           mul(atElementSeq(coefficients, j),
+                             add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+                      forall x: Element; forall k: Nat;
+                        hasAutomorphismEntries(listing, k) ->
+                        combination(k, twisted_coefficients, listing, x) =
+                          add(combination(k, coefficients, listing, mul(y, x)),
+                            neg(mul(target_value, combination(k, coefficients, listing, x))))
+                    [by generalize generalize-target-value]
+                }
+              @discharge-y |
+                forall y, target_value: Element;
+                  (forall j: Nat;
+                     atElementSeq(twisted_coefficients, j) =
+                       mul(atElementSeq(coefficients, j),
+                         add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+                  forall x: Element; forall k: Nat;
+                    hasAutomorphismEntries(listing, k) ->
+                    combination(k, twisted_coefficients, listing, x) =
+                      add(combination(k, coefficients, listing, mul(y, x)),
+                        neg(mul(target_value, combination(k, coefficients, listing, x))))
+                [by generalize generalize-y]
+            }
+          @discharge-listing |
+            forall listing: AutomorphismSeq; forall y, target_value: Element;
+              (forall j: Nat;
+                 atElementSeq(twisted_coefficients, j) =
+                   mul(atElementSeq(coefficients, j),
+                     add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+              forall x: Element; forall k: Nat;
+                hasAutomorphismEntries(listing, k) ->
+                combination(k, twisted_coefficients, listing, x) =
+                  add(combination(k, coefficients, listing, mul(y, x)),
+                    neg(mul(target_value, combination(k, coefficients, listing, x))))
+            [by generalize generalize-listing]
+        }
+      @discharge-twisted-coefficients |
+        forall twisted_coefficients: ElementSeq; forall listing: AutomorphismSeq;
+        forall y, target_value: Element;
+          (forall j: Nat;
+             atElementSeq(twisted_coefficients, j) =
+               mul(atElementSeq(coefficients, j),
+                 add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+          forall x: Element; forall k: Nat;
+            hasAutomorphismEntries(listing, k) ->
+            combination(k, twisted_coefficients, listing, x) =
+              add(combination(k, coefficients, listing, mul(y, x)),
+                neg(mul(target_value, combination(k, coefficients, listing, x))))
+        [by generalize generalize-twisted-coefficients]
+    }
+  @conclusion |
+    forall coefficients, twisted_coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    forall y, target_value: Element;
+      (forall j: Nat;
+         atElementSeq(twisted_coefficients, j) =
+           mul(atElementSeq(coefficients, j),
+             add(apply(atAutomorphismSeq(listing, j), y), neg(target_value)))) ->
+      forall x: Element; forall k: Nat;
+        hasAutomorphismEntries(listing, k) ->
+        combination(k, twisted_coefficients, listing, x) =
+          add(combination(k, coefficients, listing, mul(y, x)),
+            neg(mul(target_value, combination(k, coefficients, listing, x))))
+    [by generalize generalize-coefficients]
+qed
+
+// A product of two points of the field is zero only when a factor is.
+lemma aProductIsZeroOnlyWithAZeroFactor:
+  forall a, b: Element; mul(a, b) = ZERO -> (a = ZERO or b = ZERO)
+proof
+  @conclusion |
+    forall a, b: Element; mul(a, b) = ZERO -> (a = ZERO or b = ZERO)
+    [using model(automorphism.ElementIsACommutativeField) field.noZeroDivisors]
+qed
+
+// An entry below the length of a listing of automorphisms is an automorphism.
+theorem anEntryBelowTheLengthIsAnAutomorphism:
+  forall listing: AutomorphismSeq; forall n, i: Nat;
+    hasAutomorphismEntries(listing, n) ->
+    lessThanNat(i, n) ->
+    (invertible(atAutomorphismSeq(listing, i)) and isARingMap(atAutomorphismSeq(listing, i)))
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-the-entries-are-automorphisms |
+                assume hasAutomorphismEntries(listing, n) {
+                  @the-entries-are-automorphisms |
+                    hasAutomorphismEntries(listing, n)
+                    [by hypothesis given-the-entries-are-automorphisms]
+                  @the-entries-are-automorphisms-unfolded |
+                    hasAutomorphismEntries(listing, n) iff
+                    (forall j: Nat;
+                       lessThanNat(j, n) ->
+                       (invertible(atAutomorphismSeq(listing, j)) and
+                        isARingMap(atAutomorphismSeq(listing, j))))
+                    [using specialize definition(hasAutomorphismEntries)(listing, n)]
+                  @every-entry-below-n-is-an-automorphism |
+                    forall j: Nat;
+                      lessThanNat(j, n) ->
+                      (invertible(atAutomorphismSeq(listing, j)) and
+                       isARingMap(atAutomorphismSeq(listing, j)))
+                    [using tautology the-entries-are-automorphisms-unfolded
+                      the-entries-are-automorphisms]
+                  @conclusion-the-entry-is-an-automorphism |
+                    lessThanNat(i, n) ->
+                    (invertible(atAutomorphismSeq(listing, i)) and
+                     isARingMap(atAutomorphismSeq(listing, i)))
+                    [using specialize every-entry-below-n-is-an-automorphism(i)]
+                }
+              @automorphisms-implies-the-entry-is-one |
+                hasAutomorphismEntries(listing, n) ->
+                lessThanNat(i, n) ->
+                (invertible(atAutomorphismSeq(listing, i)) and
+                 isARingMap(atAutomorphismSeq(listing, i)))
+                [by discharge given-the-entries-are-automorphisms]
+            }
+          @discharge-i |
+            forall i: Nat;
+              hasAutomorphismEntries(listing, n) ->
+              lessThanNat(i, n) ->
+              (invertible(atAutomorphismSeq(listing, i)) and
+               isARingMap(atAutomorphismSeq(listing, i)))
+            [by generalize generalize-i]
+        }
+      @discharge-n |
+        forall n, i: Nat;
+          hasAutomorphismEntries(listing, n) ->
+          lessThanNat(i, n) ->
+          (invertible(atAutomorphismSeq(listing, i)) and isARingMap(atAutomorphismSeq(listing, i)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall n, i: Nat;
+      hasAutomorphismEntries(listing, n) ->
+      lessThanNat(i, n) ->
+      (invertible(atAutomorphismSeq(listing, i)) and isARingMap(atAutomorphismSeq(listing, i)))
+    [by generalize generalize-listing]
+qed
+
+// The first k entries of a listing of k + 1 automorphisms are automorphisms.
+lemma theEarlierEntriesAreAutomorphisms:
+  forall listing: AutomorphismSeq; forall k: Nat;
+    hasAutomorphismEntries(listing, succNat(k)) -> hasAutomorphismEntries(listing, k)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-k |
+        fix k: Nat {
+          @given-the-successor-entries-are-automorphisms |
+            assume hasAutomorphismEntries(listing, succNat(k)) {
+              @the-successor-entries-are-automorphisms |
+                hasAutomorphismEntries(listing, succNat(k))
+                [by hypothesis given-the-successor-entries-are-automorphisms]
+              @generalize-i |
+                fix i: Nat {
+                  @given-i-is-below-k |
+                    assume lessThanNat(i, k) {
+                      @i-is-below-k |
+                        lessThanNat(i, k)
+                        [by hypothesis given-i-is-below-k]
+                      @i-is-below-the-successor |
+                        lessThanNat(i, succNat(k))
+                        [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                      @conclusion-the-entry-is-an-automorphism |
+                        (invertible(atAutomorphismSeq(listing, i)) and
+                         isARingMap(atAutomorphismSeq(listing, i)))
+                        [using specialize anEntryBelowTheLengthIsAnAutomorphism(listing, succNat(k),
+                          i) the-successor-entries-are-automorphisms i-is-below-the-successor]
+                    }
+                  @below-k-implies-the-entry-is-an-automorphism |
+                    lessThanNat(i, k) ->
+                    (invertible(atAutomorphismSeq(listing, i)) and
+                     isARingMap(atAutomorphismSeq(listing, i)))
+                    [by discharge given-i-is-below-k]
+                }
+              @discharge-i |
+                forall i: Nat;
+                  lessThanNat(i, k) ->
+                  (invertible(atAutomorphismSeq(listing, i)) and
+                   isARingMap(atAutomorphismSeq(listing, i)))
+                [by generalize generalize-i]
+              @the-shorter-entries-are-automorphisms-unfolded |
+                hasAutomorphismEntries(listing, k) iff
+                (forall i: Nat;
+                   lessThanNat(i, k) ->
+                   (invertible(atAutomorphismSeq(listing, i)) and
+                    isARingMap(atAutomorphismSeq(listing, i))))
+                [using specialize definition(hasAutomorphismEntries)(listing, k)]
+              @conclusion-the-earlier-entries-are-automorphisms |
+                hasAutomorphismEntries(listing, k)
+                [using tautology the-shorter-entries-are-automorphisms-unfolded discharge-i]
+            }
+          @successor-entries-implies-the-earlier-entries |
+            hasAutomorphismEntries(listing, succNat(k)) -> hasAutomorphismEntries(listing, k)
+            [by discharge given-the-successor-entries-are-automorphisms]
+        }
+      @discharge-k |
+        forall k: Nat;
+          hasAutomorphismEntries(listing, succNat(k)) -> hasAutomorphismEntries(listing, k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall k: Nat;
+      hasAutomorphismEntries(listing, succNat(k)) -> hasAutomorphismEntries(listing, k)
+    [by generalize generalize-listing]
+qed
+
+// A listing whose first k + 1 entries are pairwise different has its first k entries pairwise
+// different.
+lemma theEarlierEntriesAreDistinct:
+  forall listing: AutomorphismSeq; forall k: Nat;
+    hasDistinctEntries(listing, succNat(k)) -> hasDistinctEntries(listing, k)
+proof
+  @generalize-listing |
+    fix listing: AutomorphismSeq {
+      @generalize-k |
+        fix k: Nat {
+          @given-the-longer-listing-is-distinct |
+            assume hasDistinctEntries(listing, succNat(k)) {
+              @the-longer-listing-is-distinct |
+                hasDistinctEntries(listing, succNat(k))
+                [by hypothesis given-the-longer-listing-is-distinct]
+              @the-longer-definition |
+                hasDistinctEntries(listing, succNat(k)) iff
+                (forall i, j: Nat;
+                   lessThanNat(i, succNat(k)) ->
+                   lessThanNat(j, succNat(k)) ->
+                   i != j ->
+                   atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j))
+                [using specialize definition(hasDistinctEntries)(listing, succNat(k))]
+              @the-longer-entries-differ |
+                forall i, j: Nat;
+                  lessThanNat(i, succNat(k)) ->
+                  lessThanNat(j, succNat(k)) ->
+                  i != j ->
+                  atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                [using tautology the-longer-definition the-longer-listing-is-distinct]
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-i-is-below-k |
+                        assume lessThanNat(i, k) {
+                          @i-is-below-k |
+                            lessThanNat(i, k)
+                            [by hypothesis given-i-is-below-k]
+                          @i-is-below-the-successor |
+                            lessThanNat(i, succNat(k))
+                            [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                          @given-j-is-below-k |
+                            assume lessThanNat(j, k) {
+                              @j-is-below-k |
+                                lessThanNat(j, k)
+                                [by hypothesis given-j-is-below-k]
+                              @j-is-below-the-successor |
+                                lessThanNat(j, succNat(k))
+                                [using specialize lessThanSuccRightNat(j, k) j-is-below-k]
+                              @conclusion-the-entries-differ-when-the-indices-do |
+                                i != j ->
+                                atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                                [using specialize the-longer-entries-differ(i, j)
+                                  i-is-below-the-successor j-is-below-the-successor]
+                            }
+                          @j-below-k-implies-the-entries-differ |
+                            lessThanNat(j, k) ->
+                            i != j ->
+                            atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                            [by discharge given-j-is-below-k]
+                        }
+                      @i-below-k-implies-the-entries-differ |
+                        lessThanNat(i, k) ->
+                        lessThanNat(j, k) ->
+                        i != j ->
+                        atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                        [by discharge given-i-is-below-k]
+                    }
+                  @discharge-j |
+                    forall j: Nat;
+                      lessThanNat(i, k) ->
+                      lessThanNat(j, k) ->
+                      i != j ->
+                      atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i, j: Nat;
+                  lessThanNat(i, k) ->
+                  lessThanNat(j, k) ->
+                  i != j ->
+                  atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                [by generalize generalize-i]
+              @the-shorter-definition |
+                hasDistinctEntries(listing, k) iff
+                (forall i, j: Nat;
+                   lessThanNat(i, k) ->
+                   lessThanNat(j, k) ->
+                   i != j ->
+                   atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j))
+                [using specialize definition(hasDistinctEntries)(listing, k)]
+              @conclusion-the-shorter-listing-is-distinct |
+                hasDistinctEntries(listing, k)
+                [using tautology the-shorter-definition discharge-i]
+            }
+          @longer-distinct-implies-shorter-distinct |
+            hasDistinctEntries(listing, succNat(k)) -> hasDistinctEntries(listing, k)
+            [by discharge given-the-longer-listing-is-distinct]
+        }
+      @discharge-k |
+        forall k: Nat; hasDistinctEntries(listing, succNat(k)) -> hasDistinctEntries(listing, k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall listing: AutomorphismSeq; forall k: Nat;
+      hasDistinctEntries(listing, succNat(k)) -> hasDistinctEntries(listing, k)
+    [by generalize generalize-listing]
+qed
+
+// The statement of independence for the first n entries, as the induction on n carries it.
+
+pred isIndependentUpTo(n: Nat) iff
+  forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    hasDistinctEntries(listing, n) ->
+    hasAutomorphismEntries(listing, n) ->
+    (forall x: Element; combination(n, coefficients, listing, x) = ZERO) ->
+    forall i: Nat; lessThanNat(i, n) -> atElementSeq(coefficients, i) = ZERO
+
+// If independence holds for k entries, then a vanishing combination of k + 1 distinct entries
+// has its first k coefficients zero. The argument evaluates the relation at y·x and at x, and
+// subtracts, which removes the last entry and leaves a vanishing combination of k entries.
+lemma theEarlierCoefficientsVanish:
+  forall k: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    isIndependentUpTo(k) ->
+    hasDistinctEntries(listing, succNat(k)) ->
+    hasAutomorphismEntries(listing, succNat(k)) ->
+    (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+    forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+proof
+  @generalize-k |
+    fix k: Nat {
+      @generalize-coefficients |
+        fix coefficients: ElementSeq {
+          @generalize-listing |
+            fix listing: AutomorphismSeq {
+              @given-independence-up-to-k |
+                assume isIndependentUpTo(k) {
+                  @independence-up-to-k |
+                    isIndependentUpTo(k)
+                    [by hypothesis given-independence-up-to-k]
+                  @given-the-entries-are-distinct |
+                    assume hasDistinctEntries(listing, succNat(k)) {
+                      @the-entries-are-distinct |
+                        hasDistinctEntries(listing, succNat(k))
+                        [by hypothesis given-the-entries-are-distinct]
+                      @given-the-entries-are-automorphisms |
+                        assume hasAutomorphismEntries(listing, succNat(k)) {
+                          @the-entries-are-automorphisms |
+                            hasAutomorphismEntries(listing, succNat(k))
+                            [by hypothesis given-the-entries-are-automorphisms]
+                          @the-earlier-entries-are-automorphisms |
+                            hasAutomorphismEntries(listing, k)
+                            [using specialize theEarlierEntriesAreAutomorphisms(listing, k)
+                              the-entries-are-automorphisms]
+                          @given-the-combination-vanishes |
+                            assume (forall x: Element;
+                                 combination(succNat(k), coefficients, listing, x) = ZERO) {
+                              @the-combination-vanishes |
+                                forall x: Element;
+                                  combination(succNat(k), coefficients, listing, x) = ZERO
+                                [by hypothesis given-the-combination-vanishes]
+                              @the-shorter-entries-are-distinct |
+                                hasDistinctEntries(listing, k)
+                                [using specialize theEarlierEntriesAreDistinct(listing, k)
+                                  the-entries-are-distinct]
+                              @the-independence-definition |
+                                isIndependentUpTo(k) iff
+                                (forall other_coefficients: ElementSeq;
+                                 forall other_listing: AutomorphismSeq;
+                                   hasDistinctEntries(other_listing, k) ->
+                                   hasAutomorphismEntries(other_listing, k) ->
+                                   (forall x: Element;
+                                      combination(k, other_coefficients, other_listing, x) =
+                                        ZERO) ->
+                                   forall i: Nat;
+                                     lessThanNat(i, k) ->
+                                     atElementSeq(other_coefficients, i) = ZERO)
+                                [using specialize definition(isIndependentUpTo)(k)]
+                              @independence-for-k-entries |
+                                forall other_coefficients: ElementSeq;
+                                forall other_listing: AutomorphismSeq;
+                                  hasDistinctEntries(other_listing, k) ->
+                                  hasAutomorphismEntries(other_listing, k) ->
+                                  (forall x: Element;
+                                     combination(k, other_coefficients, other_listing, x) = ZERO) ->
+                                  forall i: Nat;
+                                    lessThanNat(i, k) -> atElementSeq(other_coefficients, i) = ZERO
+                                [using tautology the-independence-definition independence-up-to-k]
+                              @the-distinct-entries-unfolded |
+                                hasDistinctEntries(listing, succNat(k)) iff
+                                (forall i, j: Nat;
+                                   lessThanNat(i, succNat(k)) ->
+                                   lessThanNat(j, succNat(k)) ->
+                                   i != j ->
+                                   atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j))
+                                [using specialize definition(hasDistinctEntries)(listing,
+                                  succNat(k))]
+                              @the-entries-differ |
+                                forall i, j: Nat;
+                                  lessThanNat(i, succNat(k)) ->
+                                  lessThanNat(j, succNat(k)) ->
+                                  i != j ->
+                                  atAutomorphismSeq(listing, i) != atAutomorphismSeq(listing, j)
+                                [using tautology the-distinct-entries-unfolded
+                                  the-entries-are-distinct]
+                              @k-is-below-its-successor |
+                                lessThanNat(k, succNat(k))
+                                [using specialize lessThanSelfNat(k)]
+                              @the-last-entry-is-an-automorphism |
+                                (invertible(atAutomorphismSeq(listing, k)) and
+                                 isARingMap(atAutomorphismSeq(listing, k)))
+                                [using specialize anEntryBelowTheLengthIsAnAutomorphism(listing,
+                                  succNat(k), k) the-entries-are-automorphisms
+                                  k-is-below-its-successor]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @given-i-is-below-k |
+                                    assume lessThanNat(i, k) {
+                                      @i-is-below-k |
+                                        lessThanNat(i, k)
+                                        [by hypothesis given-i-is-below-k]
+                                      @i-is-below-the-successor |
+                                        lessThanNat(i, succNat(k))
+                                        [using specialize lessThanSuccRightNat(i, k) i-is-below-k]
+                                      @given-i-is-k |
+                                        assume i = k {
+                                          @i-is-k |
+                                            i = k
+                                            [by hypothesis given-i-is-k]
+                                          @conclusion-k-is-below-k |
+                                            lessThanNat(k, k)
+                                            [by rewrite i-is-k i-is-below-k]
+                                        }
+                                      @k-is-not-below-k |
+                                        not lessThanNat(k, k)
+                                        [using specialize lessThanIrreflexiveNat(k)]
+                                      @i-is-not-k |
+                                        not (i = k)
+                                        [by contradiction given-i-is-k conclusion-k-is-below-k
+                                          k-is-not-below-k]
+                                      @i-differs-from-k |
+                                        i != k
+                                        [using tautology i-is-not-k]
+                                      @the-entries-at-i-and-k-differ |
+                                        atAutomorphismSeq(listing, i) !=
+                                          atAutomorphismSeq(listing, k)
+                                        [using specialize the-entries-differ(i, k)
+                                          i-is-below-the-successor k-is-below-its-successor
+                                          i-differs-from-k]
+                                      @agreeing-everywhere-means-equal |
+                                        (forall a: Element;
+                                           apply(atAutomorphismSeq(listing, i), a) =
+                                             apply(atAutomorphismSeq(listing, k), a)) ->
+                                        atAutomorphismSeq(listing, i) =
+                                          atAutomorphismSeq(listing, k)
+                                        [using specialize funcExtensionality(
+                                          atAutomorphismSeq(listing, i),
+                                          atAutomorphismSeq(listing, k))]
+                                      @the-entries-do-not-agree-everywhere |
+                                        not (forall a: Element;
+                                           apply(atAutomorphismSeq(listing, i), a) =
+                                             apply(atAutomorphismSeq(listing, k), a))
+                                        [using tautology agreeing-everywhere-means-equal
+                                          the-entries-at-i-and-k-differ]
+                                      @a-disagreeing-point-exists |
+                                        exists y: Element;
+                                          not (apply(atAutomorphismSeq(listing, i), y) =
+                                             apply(atAutomorphismSeq(listing, k), y))
+                                        [using quantifier_negation
+                                          the-entries-do-not-agree-everywhere]
+                                      @with-witness-disagreeing-point |
+                                        unpack disagreeing_point: Element from a-disagreeing-point-exists {
+                                          @the-entries-disagree-at-y |
+                                            not (apply(atAutomorphismSeq(listing, i),
+                                               disagreeing_point) =
+                                               apply(atAutomorphismSeq(listing, k), disagreeing_point))
+                                            [by hypothesis with-witness-disagreeing-point]
+                                          @the-twisted-listing-exists |
+                                            exists twisted_coefficients: ElementSeq; forall j: Nat;
+                                              atElementSeq(twisted_coefficients, j) =
+                                                mul(atElementSeq(coefficients, j),
+                                                  add(apply(atAutomorphismSeq(listing, j), disagreeing_point),
+                                                    neg(
+                                                      apply(atAutomorphismSeq(listing, k), disagreeing_point))))
+                                            [using specialize aTwistedCoefficientListingExists(
+                                              coefficients, listing, disagreeing_point,
+                                              apply(atAutomorphismSeq(listing, k), disagreeing_point))]
+                                          @with-twisted-coefficients |
+                                            unpack twisted_coefficients: ElementSeq from the-twisted-listing-exists {
+                                              @the-coefficients-are-twisted |
+                                                forall j: Nat;
+                                                  atElementSeq(twisted_coefficients, j) =
+                                                    mul(atElementSeq(coefficients, j),
+                                                      add(apply(atAutomorphismSeq(listing, j), disagreeing_point),
+                                                        neg(
+                                                          apply(atAutomorphismSeq(listing, k), disagreeing_point))))
+                                                [by hypothesis with-twisted-coefficients]
+                                              @the-twisted-combinations |
+                                                forall x: Element; forall k2: Nat;
+                                                  hasAutomorphismEntries(listing, k2) ->
+                                                  combination(k2, twisted_coefficients, listing, x) =
+                                                    add(
+                                                      combination(k2, coefficients, listing,
+                                                        mul(disagreeing_point, x)),
+                                                      neg(
+                                                        mul(apply(atAutomorphismSeq(listing, k), disagreeing_point),
+                                                          combination(k2, coefficients, listing, x))))
+                                                [using specialize aTwistedCombinationIsTheCombinationAtTheProductLessTheTargetMultiple(
+                                                  coefficients, twisted_coefficients, listing,
+                                                  disagreeing_point,
+                                                  apply(atAutomorphismSeq(listing, k), disagreeing_point))
+                                                  the-coefficients-are-twisted]
+                                              @generalize-x |
+                                                fix x: Element {
+                                                  @the-twisted-combination-at-x |
+                                                    combination(k, twisted_coefficients, listing, x) =
+                                                      add(
+                                                        combination(k, coefficients, listing,
+                                                          mul(disagreeing_point, x)),
+                                                        neg(
+                                                          mul(apply(atAutomorphismSeq(listing, k), disagreeing_point),
+                                                            combination(k, coefficients, listing, x))))
+                                                    [using specialize the-twisted-combinations(x, k)
+                                                      the-earlier-entries-are-automorphisms]
+                                                  @the-combination-vanishes-at-x |
+                                                    combination(succNat(k), coefficients, listing, x) = ZERO
+                                                    [using specialize the-combination-vanishes(x)]
+                                                  @the-combination-vanishes-at-the-product |
+                                                    combination(succNat(k), coefficients, listing,
+                                                      mul(disagreeing_point, x)) =
+                                                      ZERO
+                                                    [using specialize the-combination-vanishes(
+                                                      mul(disagreeing_point, x))]
+                                                  @the-successor-at-x |
+                                                    combination(succNat(k), coefficients, listing, x) =
+                                                      add(combination(k, coefficients, listing, x),
+                                                        mul(atElementSeq(coefficients, k),
+                                                          apply(atAutomorphismSeq(listing, k), x)))
+                                                    [using specialize combinationAddsTheLastEntry(coefficients,
+                                                      listing, x, k)]
+                                                  @the-successor-at-the-product |
+                                                    combination(succNat(k), coefficients, listing,
+                                                      mul(disagreeing_point, x)) =
+                                                      add(
+                                                        combination(k, coefficients, listing,
+                                                          mul(disagreeing_point, x)),
+                                                        mul(atElementSeq(coefficients, k),
+                                                          apply(atAutomorphismSeq(listing, k),
+                                                            mul(disagreeing_point, x))))
+                                                    [using specialize combinationAddsTheLastEntry(coefficients,
+                                                      listing, mul(disagreeing_point, x), k)]
+                                                  @the-last-entry-multiplies |
+                                                    apply(atAutomorphismSeq(listing, k),
+                                                      mul(disagreeing_point, x)) =
+                                                      mul(apply(atAutomorphismSeq(listing, k), disagreeing_point),
+                                                        apply(atAutomorphismSeq(listing, k), x))
+                                                    [using specialize anAutomorphismPreservesMultiplication(
+                                                      atAutomorphismSeq(listing, k), disagreeing_point, x)
+                                                      the-last-entry-is-an-automorphism]
+                                                  @conclusion-the-twisted-combination-vanishes |
+                                                    combination(k, twisted_coefficients, listing, x) = ZERO
+                                                    [using linear_combination(automorphism)
+                                                      the-twisted-combination-at-x the-combination-vanishes-at-x
+                                                      the-combination-vanishes-at-the-product the-successor-at-x
+                                                      the-successor-at-the-product the-last-entry-multiplies]
+                                                }
+                                              @discharge-x |
+                                                forall x: Element;
+                                                  combination(k, twisted_coefficients, listing, x) = ZERO
+                                                [by generalize generalize-x]
+                                              @the-twisted-coefficients-vanish |
+                                                forall i2: Nat;
+                                                  lessThanNat(i2, k) ->
+                                                  atElementSeq(twisted_coefficients, i2) = ZERO
+                                                [using specialize independence-for-k-entries(
+                                                  twisted_coefficients, listing)
+                                                  the-shorter-entries-are-distinct
+                                                  the-earlier-entries-are-automorphisms discharge-x]
+                                              @the-twisted-coefficient-at-i-vanishes |
+                                                atElementSeq(twisted_coefficients, i) = ZERO
+                                                [using specialize the-twisted-coefficients-vanish(i)
+                                                  i-is-below-k]
+                                              @the-twisted-coefficient-at-i |
+                                                atElementSeq(twisted_coefficients, i) =
+                                                  mul(atElementSeq(coefficients, i),
+                                                    add(apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                      neg(
+                                                        apply(atAutomorphismSeq(listing, k), disagreeing_point))))
+                                                [using specialize the-coefficients-are-twisted(i)]
+                                              @the-product-vanishes |
+                                                mul(atElementSeq(coefficients, i),
+                                                  add(apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                    neg(
+                                                      apply(atAutomorphismSeq(listing, k), disagreeing_point)))) =
+                                                  ZERO
+                                                [using linear_combination(automorphism)
+                                                  the-twisted-coefficient-at-i
+                                                  the-twisted-coefficient-at-i-vanishes]
+                                              @a-factor-vanishes |
+                                                atElementSeq(coefficients, i) = ZERO or
+                                                add(apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                  neg(
+                                                    apply(atAutomorphismSeq(listing, k), disagreeing_point))) =
+                                                  ZERO
+                                                [using specialize aProductIsZeroOnlyWithAZeroFactor(
+                                                  atElementSeq(coefficients, i),
+                                                  add(apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                    neg(
+                                                      apply(atAutomorphismSeq(listing, k), disagreeing_point))))
+                                                  the-product-vanishes]
+                                              @given-the-difference-vanishes |
+                                                assume add(
+                                                    apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                    neg(
+                                                      apply(atAutomorphismSeq(listing, k), disagreeing_point))) =
+                                                    ZERO {
+                                                  @the-difference-vanishes |
+                                                    add(apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                      neg(
+                                                        apply(atAutomorphismSeq(listing, k), disagreeing_point))) =
+                                                      ZERO
+                                                    [by hypothesis given-the-difference-vanishes]
+                                                  @conclusion-the-values-agree |
+                                                    apply(atAutomorphismSeq(listing, i), disagreeing_point) =
+                                                      apply(atAutomorphismSeq(listing, k), disagreeing_point)
+                                                    [using linear_combination(automorphism)
+                                                      the-difference-vanishes]
+                                                }
+                                              @the-difference-does-not-vanish |
+                                                not (add(
+                                                   apply(atAutomorphismSeq(listing, i), disagreeing_point),
+                                                   neg(
+                                                     apply(atAutomorphismSeq(listing, k), disagreeing_point))) =
+                                                   ZERO)
+                                                [by contradiction given-the-difference-vanishes
+                                                  conclusion-the-values-agree the-entries-disagree-at-y]
+                                              @conclusion-the-coefficient-vanishes |
+                                                atElementSeq(coefficients, i) = ZERO
+                                                [using tautology a-factor-vanishes
+                                                  the-difference-does-not-vanish]
+                                            }
+                                          @conclusion-the-coefficient-at-i-vanishes |
+                                            atElementSeq(coefficients, i) = ZERO
+                                            [by unpacked with-twisted-coefficients]
+                                        }
+                                      @conclusion-the-coefficient-vanishes-below-k |
+                                        atElementSeq(coefficients, i) = ZERO
+                                        [by unpacked with-witness-disagreeing-point]
+                                    }
+                                  @below-k-implies-the-coefficient-vanishes |
+                                    lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                                    [by discharge given-i-is-below-k]
+                                }
+                              @discharge-i |
+                                forall i: Nat;
+                                  lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                                [by generalize generalize-i]
+                            }
+                          @vanishing-implies-the-earlier-coefficients-vanish |
+                            (forall x: Element;
+                               combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                            forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                            [by discharge given-the-combination-vanishes]
+                        }
+                      @automorphisms-implies-the-earlier-coefficients-vanish |
+                        hasAutomorphismEntries(listing, succNat(k)) ->
+                        (forall x: Element;
+                           combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                        forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                        [by discharge given-the-entries-are-automorphisms]
+                    }
+                  @distinct-implies-the-earlier-coefficients-vanish |
+                    hasDistinctEntries(listing, succNat(k)) ->
+                    hasAutomorphismEntries(listing, succNat(k)) ->
+                    (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                    forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                    [by discharge given-the-entries-are-distinct]
+                }
+              @independence-implies-the-earlier-coefficients-vanish |
+                isIndependentUpTo(k) ->
+                hasDistinctEntries(listing, succNat(k)) ->
+                hasAutomorphismEntries(listing, succNat(k)) ->
+                (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                [by discharge given-independence-up-to-k]
+            }
+          @discharge-listing |
+            forall listing: AutomorphismSeq;
+              isIndependentUpTo(k) ->
+              hasDistinctEntries(listing, succNat(k)) ->
+              hasAutomorphismEntries(listing, succNat(k)) ->
+              (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+              forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+            [by generalize generalize-listing]
+        }
+      @discharge-coefficients |
+        forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+          isIndependentUpTo(k) ->
+          hasDistinctEntries(listing, succNat(k)) ->
+          hasAutomorphismEntries(listing, succNat(k)) ->
+          (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+          forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+        [by generalize generalize-coefficients]
+    }
+  @conclusion |
+    forall k: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+      isIndependentUpTo(k) ->
+      hasDistinctEntries(listing, succNat(k)) ->
+      hasAutomorphismEntries(listing, succNat(k)) ->
+      (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+      forall i: Nat; lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+    [by generalize generalize-k]
+qed
+
+// Strategy: induction on the number of entries. Given k + 1 distinct entries with a vanishing
+// combination, the first k coefficients vanish by `theEarlierCoefficientsVanish`; the last
+// then multiplies the entry's value at one, which is one.
+theorem distinctAutomorphismsAreIndependent:
+  forall n: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+    hasDistinctEntries(listing, n) ->
+    hasAutomorphismEntries(listing, n) ->
+    (forall x: Element; combination(n, coefficients, listing, x) = ZERO) ->
+    forall i: Nat; lessThanNat(i, n) -> atElementSeq(coefficients, i) = ZERO
+proof
+  @base-definition |
+    isIndependentUpTo(ZERO_NAT) iff
+    (forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+       hasDistinctEntries(listing, ZERO_NAT) ->
+       hasAutomorphismEntries(listing, ZERO_NAT) ->
+       (forall x: Element; combination(ZERO_NAT, coefficients, listing, x) = ZERO) ->
+       forall i: Nat; lessThanNat(i, ZERO_NAT) -> atElementSeq(coefficients, i) = ZERO)
+    [using specialize definition(isIndependentUpTo)(ZERO_NAT)]
+  @generalize-coefficients2 |
+    fix coefficients2: ElementSeq {
+      @generalize-listing2 |
+        fix listing2: AutomorphismSeq {
+          @given-the-empty-entries-are-distinct |
+            assume hasDistinctEntries(listing2, ZERO_NAT) {
+              @given-the-empty-entries-are-automorphisms |
+                assume hasAutomorphismEntries(listing2, ZERO_NAT) {
+                  @given-the-empty-combination-vanishes |
+                    assume (forall x: Element;
+                         combination(ZERO_NAT, coefficients2, listing2, x) = ZERO) {
+                      @generalize-i2 |
+                        fix i2: Nat {
+                          @given-i-is-below-zero |
+                            assume lessThanNat(i2, ZERO_NAT) {
+                              @i-is-below-zero |
+                                lessThanNat(i2, ZERO_NAT)
+                                [by hypothesis given-i-is-below-zero]
+                              @nothing-is-below-zero |
+                                not lessThanNat(i2, ZERO_NAT)
+                                [using specialize notLessThanZeroNat(i2)]
+                              @conclusion-the-coefficient-vanishes-vacuously |
+                                atElementSeq(coefficients2, i2) = ZERO
+                                [by ex_falso i-is-below-zero nothing-is-below-zero]
+                            }
+                          @below-zero-implies-the-coefficient-vanishes |
+                            lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+                            [by discharge given-i-is-below-zero]
+                        }
+                      @discharge-i2 |
+                        forall i2: Nat;
+                          lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+                        [by generalize generalize-i2]
+                    }
+                  @empty-vanishing-implies-every-coefficient-vanishes |
+                    (forall x: Element; combination(ZERO_NAT, coefficients2, listing2, x) = ZERO) ->
+                    forall i2: Nat;
+                      lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+                    [by discharge given-the-empty-combination-vanishes]
+                }
+              @empty-automorphisms-implies-every-coefficient-vanishes |
+                hasAutomorphismEntries(listing2, ZERO_NAT) ->
+                (forall x: Element; combination(ZERO_NAT, coefficients2, listing2, x) = ZERO) ->
+                forall i2: Nat; lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+                [by discharge given-the-empty-entries-are-automorphisms]
+            }
+          @empty-distinct-implies-every-coefficient-vanishes |
+            hasDistinctEntries(listing2, ZERO_NAT) ->
+            hasAutomorphismEntries(listing2, ZERO_NAT) ->
+            (forall x: Element; combination(ZERO_NAT, coefficients2, listing2, x) = ZERO) ->
+            forall i2: Nat; lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+            [by discharge given-the-empty-entries-are-distinct]
+        }
+      @discharge-listing2 |
+        forall listing2: AutomorphismSeq;
+          hasDistinctEntries(listing2, ZERO_NAT) ->
+          hasAutomorphismEntries(listing2, ZERO_NAT) ->
+          (forall x: Element; combination(ZERO_NAT, coefficients2, listing2, x) = ZERO) ->
+          forall i2: Nat; lessThanNat(i2, ZERO_NAT) -> atElementSeq(coefficients2, i2) = ZERO
+        [by generalize generalize-listing2]
+    }
+  @discharge-coefficients2 |
+    forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+      hasDistinctEntries(listing, ZERO_NAT) ->
+      hasAutomorphismEntries(listing, ZERO_NAT) ->
+      (forall x: Element; combination(ZERO_NAT, coefficients, listing, x) = ZERO) ->
+      forall i: Nat; lessThanNat(i, ZERO_NAT) -> atElementSeq(coefficients, i) = ZERO
+    [by generalize generalize-coefficients2]
+  @base-case |
+    isIndependentUpTo(ZERO_NAT)
+    [using tautology base-definition discharge-coefficients2]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume isIndependentUpTo(k) {
+          @inductive-hypothesis |
+            isIndependentUpTo(k)
+            [by hypothesis given-inductive-hypothesis]
+          @successor-definition |
+            isIndependentUpTo(succNat(k)) iff
+            (forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+               hasDistinctEntries(listing, succNat(k)) ->
+               hasAutomorphismEntries(listing, succNat(k)) ->
+               (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+               forall i: Nat; lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO)
+            [using specialize definition(isIndependentUpTo)(succNat(k))]
+          @generalize-coefficients |
+            fix coefficients: ElementSeq {
+              @generalize-listing |
+                fix listing: AutomorphismSeq {
+                  @given-the-entries-are-distinct |
+                    assume hasDistinctEntries(listing, succNat(k)) {
+                      @the-entries-are-distinct |
+                        hasDistinctEntries(listing, succNat(k))
+                        [by hypothesis given-the-entries-are-distinct]
+                      @given-the-entries-are-automorphisms |
+                        assume hasAutomorphismEntries(listing, succNat(k)) {
+                          @the-entries-are-automorphisms |
+                            hasAutomorphismEntries(listing, succNat(k))
+                            [by hypothesis given-the-entries-are-automorphisms]
+                          @given-the-combination-vanishes |
+                            assume (forall x: Element;
+                                 combination(succNat(k), coefficients, listing, x) = ZERO) {
+                              @the-combination-vanishes |
+                                forall x: Element;
+                                  combination(succNat(k), coefficients, listing, x) = ZERO
+                                [by hypothesis given-the-combination-vanishes]
+                              @the-earlier-coefficients-vanish |
+                                forall i: Nat;
+                                  lessThanNat(i, k) -> atElementSeq(coefficients, i) = ZERO
+                                [using specialize theEarlierCoefficientsVanish(k, coefficients,
+                                  listing) inductive-hypothesis the-entries-are-distinct
+                                  the-combination-vanishes]
+                              @the-first-k-entries-vanish-at-one |
+                                combination(k, coefficients, listing, ONE) = ZERO
+                                [using specialize aCombinationOfVanishingCoefficientsVanishes(
+                                  coefficients, listing, ONE, k) the-earlier-coefficients-vanish]
+                              @the-combination-vanishes-at-one |
+                                combination(succNat(k), coefficients, listing, ONE) = ZERO
+                                [using specialize the-combination-vanishes(ONE)]
+                              @the-successor-at-one |
+                                combination(succNat(k), coefficients, listing, ONE) =
+                                  add(combination(k, coefficients, listing, ONE),
+                                    mul(atElementSeq(coefficients, k),
+                                      apply(atAutomorphismSeq(listing, k), ONE)))
+                                [using specialize combinationAddsTheLastEntry(coefficients, listing,
+                                  ONE, k)]
+                              @k-is-below-its-successor |
+                                lessThanNat(k, succNat(k))
+                                [using specialize lessThanSelfNat(k)]
+                              @the-last-entry-is-an-automorphism |
+                                (invertible(atAutomorphismSeq(listing, k)) and
+                                 isARingMap(atAutomorphismSeq(listing, k)))
+                                [using specialize anEntryBelowTheLengthIsAnAutomorphism(listing,
+                                  succNat(k), k) the-entries-are-automorphisms
+                                  k-is-below-its-successor]
+                              @the-last-entry-fixes-one |
+                                apply(atAutomorphismSeq(listing, k), ONE) = ONE
+                                [using specialize anAutomorphismPreservesOne(
+                                  atAutomorphismSeq(listing, k)) the-last-entry-is-an-automorphism]
+                              @the-last-coefficient-vanishes |
+                                atElementSeq(coefficients, k) = ZERO
+                                [using linear_combination(automorphism) the-successor-at-one
+                                  the-combination-vanishes-at-one the-first-k-entries-vanish-at-one
+                                  the-last-entry-fixes-one]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @given-i-is-below-the-successor |
+                                    assume lessThanNat(i, succNat(k)) {
+                                      @i-is-below-the-successor |
+                                        lessThanNat(i, succNat(k))
+                                        [by hypothesis given-i-is-below-the-successor]
+                                      @i-is-below-k-or-is-k |
+                                        lessThanNat(i, k) or i = k
+                                        [using specialize lessThanSuccSplitNat(i, k)
+                                          i-is-below-the-successor]
+                                      @when-i-is-below-k |
+                                        assume lessThanNat(i, k) {
+                                          @i-is-below-k |
+                                            lessThanNat(i, k)
+                                            [by hypothesis when-i-is-below-k]
+                                          @conclusion-an-earlier-coefficient-vanishes |
+                                            atElementSeq(coefficients, i) = ZERO
+                                            [using specialize the-earlier-coefficients-vanish(i)
+                                              i-is-below-k]
+                                        }
+                                      @when-i-is-k |
+                                        assume i = k {
+                                          @i-is-k |
+                                            i = k
+                                            [by hypothesis when-i-is-k]
+                                          @conclusion-the-last-coefficient-vanishes |
+                                            atElementSeq(coefficients, i) = ZERO
+                                            [by rewrite i-is-k the-last-coefficient-vanishes]
+                                        }
+                                      @conclusion-the-coefficient-vanishes |
+                                        atElementSeq(coefficients, i) = ZERO
+                                        [by common_conclusion i-is-below-k-or-is-k when-i-is-below-k
+                                          when-i-is-k]
+                                    }
+                                  @below-the-successor-implies-the-coefficient-vanishes |
+                                    lessThanNat(i, succNat(k)) ->
+                                    atElementSeq(coefficients, i) = ZERO
+                                    [by discharge given-i-is-below-the-successor]
+                                }
+                              @discharge-i |
+                                forall i: Nat;
+                                  lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                                [by generalize generalize-i]
+                            }
+                          @vanishing-implies-every-coefficient-vanishes |
+                            (forall x: Element;
+                               combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                            forall i: Nat;
+                              lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                            [by discharge given-the-combination-vanishes]
+                        }
+                      @automorphisms-implies-every-coefficient-vanishes |
+                        hasAutomorphismEntries(listing, succNat(k)) ->
+                        (forall x: Element;
+                           combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                        forall i: Nat;
+                          lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                        [by discharge given-the-entries-are-automorphisms]
+                    }
+                  @distinct-implies-every-coefficient-vanishes |
+                    hasDistinctEntries(listing, succNat(k)) ->
+                    hasAutomorphismEntries(listing, succNat(k)) ->
+                    (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                    forall i: Nat;
+                      lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                    [by discharge given-the-entries-are-distinct]
+                }
+              @discharge-listing |
+                forall listing: AutomorphismSeq;
+                  hasDistinctEntries(listing, succNat(k)) ->
+                  hasAutomorphismEntries(listing, succNat(k)) ->
+                  (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+                  forall i: Nat; lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+                [by generalize generalize-listing]
+            }
+          @discharge-coefficients |
+            forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+              hasDistinctEntries(listing, succNat(k)) ->
+              hasAutomorphismEntries(listing, succNat(k)) ->
+              (forall x: Element; combination(succNat(k), coefficients, listing, x) = ZERO) ->
+              forall i: Nat; lessThanNat(i, succNat(k)) -> atElementSeq(coefficients, i) = ZERO
+            [by generalize generalize-coefficients]
+          @conclusion-independent-up-to-the-successor |
+            isIndependentUpTo(succNat(k))
+            [using tautology successor-definition discharge-coefficients]
+        }
+      @induction-step-at-k |
+        isIndependentUpTo(k) -> isIndependentUpTo(succNat(k))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat; isIndependentUpTo(k) -> isIndependentUpTo(succNat(k))
+    [by generalize induction-step]
+  @independent-up-to-every-length |
+    forall n: Nat; isIndependentUpTo(n)
+    [using instantiation peano.induction((fun k: Nat => isIndependentUpTo(k))) base-case
+      induction-step-for-all-k]
+  @generalize-n |
+    fix n: Nat {
+      @independent-up-to-n |
+        isIndependentUpTo(n)
+        [using specialize independent-up-to-every-length(n)]
+      @the-definition-at-n |
+        isIndependentUpTo(n) iff
+        (forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+           hasDistinctEntries(listing, n) ->
+           hasAutomorphismEntries(listing, n) ->
+           (forall x: Element; combination(n, coefficients, listing, x) = ZERO) ->
+           forall i: Nat; lessThanNat(i, n) -> atElementSeq(coefficients, i) = ZERO)
+        [using specialize definition(isIndependentUpTo)(n)]
+      @conclusion-independence-at-n |
+        forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+          hasDistinctEntries(listing, n) ->
+          hasAutomorphismEntries(listing, n) ->
+          (forall x: Element; combination(n, coefficients, listing, x) = ZERO) ->
+          forall i: Nat; lessThanNat(i, n) -> atElementSeq(coefficients, i) = ZERO
+        [using tautology the-definition-at-n independent-up-to-n]
+    }
+  @conclusion |
+    forall n: Nat; forall coefficients: ElementSeq; forall listing: AutomorphismSeq;
+      hasDistinctEntries(listing, n) ->
+      hasAutomorphismEntries(listing, n) ->
+      (forall x: Element; combination(n, coefficients, listing, x) = ZERO) ->
+      forall i: Nat; lessThanNat(i, n) -> atElementSeq(coefficients, i) = ZERO
+    [by generalize generalize-n]
+qed
