@@ -114,7 +114,7 @@ but it is UNMEASURED.
 
 After the naming sweep. The wave-0 triage restatement left macros weaker than their Lean statement; each carries a `// lost:` line. Read every `// lost:` line in `examples/grh-lean/2b4m/mathlib-*.b4m` against the Mathlib statement it cites, one agent per group of files. The ones to settle first: T1 stated as Hausdorff (`mathlib-k3`), the dropped conjunct of `aLimitOfAFilterOnAHausdorffSpaceIsUnique` (the infimum of filters, `mathlib-d7`), the double-sum exchange dropped from the reindexing macro (`mathlib-d7`), the two-piece restriction of the disjoint-union sum (`mathlib-d7`), and every macro in `mathlib-e6`, `mathlib-g1`, `mathlib-k4` and `mathlib-m4`, whose author could not check against Mathlib. Restate each in full where std can, or leave it opaque with the missing construct named. A product topology goes into `std/topology/product.b4m`. The Tychonoff theory is `std/topology/tychonoff/`, which builds the separation axioms T0 to T5 one file each (`t0.b4m`, `t1.b4m`, up to `t5.b4m`), with the theorems that relate them, and the theorem that a product of compact spaces is compact, for the rows that need it (`mathlib-h3`).
 
-Left: compactness at an index, the bridge between the family topology and `std/topology.b4m`, and the product theorem.
+Left: relating the restricted product over `FnSet` to the coded product topology, for the profinite rows.
 
 ## Then: an audit of every recursion system, then recursion as definition blocks
 
@@ -129,8 +129,7 @@ Wave 1, partly built. Depends on: general topology and filters. Unlocks: one top
 Remaining:
 
 - the consumers (Heine–Borel, the extreme and intermediate value theorems, contour integration, holomorphic functions) citing the topology's facts, with the theorems the refactor makes redundant deleted (`std/real/metric/{open,compact}.b4m`, `std/complex/contour.b4m`);
-- the root `std/real.b4m` forwarding `aFunctionWithPrescribedValuesExists` (`absOfAProduct` and `absOfOneIsOne` are forwarded), which would be an import cycle because `std/real/function.b4m` imports the root; moving the function theory into the root is a design decision, and `std/real/continuity/{negation,intermediate-value}.b4m` also import `std/real/function.b4m` directly;
-- the restricted product of a FAMILY of spaces (its open sets are built over the sort of families `FnSet`, `std/topology/restricted-product/family/topology.b4m`): compactness of a profinite group by a product over a family and the closed subgroup of a profinite group being profinite, which need a Tychonoff-style theorem and a topological-group layer over `FnSet`; the maps `interior`, `closure`, `WHOLE_SPACE` and `isClosed` are not mapped by the model;
+- profinite: compactness of a profinite group by the product theorem (`std/choice/ultrafilter/tychonoff/compact.b4m`; needs the `FnSet` bridge and a topological-group layer), and the closed subgroup of a profinite group being profinite; the maps `interior`, `closure`, `WHOLE_SPACE` and `isClosed` are not mapped by the `FnSet` model;
 - a model of `std/topology/map.b4m`, so that the uniform topology's continuity is `map.isContinuousMap` itself (it needs the filter theory at two sorts);
 - the third space of a quotient as a model of the root, if a consumer needs laws on it; std's compactness for metric spaces is still the separate metric one.
 
@@ -147,7 +146,7 @@ Remaining:
 
 Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character, stated at the exponent level (user, 2026-12-30): for an automorphism `f` there is a `j` coprime to `n`, unique modulo `n`, with `f(root) = root^j`. Route (user, 2026-12-30): a model of `Element` onto `field_poly.Field`, which first needs an integer `power` on `Element` discharging `field_power`'s three laws and an `Element[x]` polynomial sort with its coefficient axioms (`std/theories/galois/cyclotomic-character/{power,polynomial}.b4m`); then the model and the character. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
+Left: the cyclotomic character, stated at the exponent level (user, 2026-12-30): for an automorphism `f` there is a `j` coprime to `n`, unique modulo `n`, with `f(root) = root^j`. Route (user, 2026-12-30): a model of `Element` onto `field_poly.Field`, which needs an `Element[x]` polynomial sort with its coefficient axioms (`std/theories/galois/cyclotomic-character/polynomial.b4m`; the integer `power` on `Element` is built); then the model and the character. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
 
 ## Then: std: residue classes that carry their modulus
 
