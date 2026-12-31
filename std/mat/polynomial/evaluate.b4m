@@ -1,0 +1,735 @@
+// std/mat/polynomial/evaluate.b4m — THE EVALUATION OF A POLYNOMIAL AT A SQUARE MATRIX, AS AN
+// OPERATION.
+//
+// `isTheEvaluation(polynomial, matrix, k, value)` of `std/mat/polynomial/evaluation.b4m` is the sum
+// of the multiples of the powers of the matrix up to the exponent `k`. That sum depends on `k`
+// only below the degree of the polynomial: above a degree bound every further term is the zero
+// multiple of a power, so the evaluation at every exponent bounding the degree is one matrix.
+// `evaluate(polynomial, matrix)` is that matrix. It is defined implicitly, as the matrix that is
+// the evaluation at every exponent bounding the degree, and it is guarded on the matrix being
+// square. Its existence and uniqueness are the theorems below; the exponent the predicate asks for
+// is not a parameter of the operation, because the value does not depend on which degree bound is
+// chosen.
+//
+// `aSquareMatrixIsARootOfItsCharacteristicPolynomial` restates the Cayley-Hamilton theorem as an
+// equation between matrices.
+
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory cayley_hamilton <<< "std/mat/polynomial/cayley-hamilton.b4m" // a file above the root, which cannot forward it
+theory mat <<< "std/mat.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Poly = ring_poly.Poly
+sort Mat = mat.Mat
+
+oper addNat = peano.add
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper zeroMat = mat.zero
+oper characteristicPolynomial = polynomial.characteristicPolynomial
+
+pred lessOrEqualNat = peano.lessOrEqual
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+pred isTheEvaluation = polynomial.isTheEvaluation
+
+fact lessOrEqualTotalNat = peano.lessOrEqualTotal
+fact lessOrEqualIsGapExistentialNat = peano.lessOrEqualIsGapExistential
+fact aPolynomialHasADegreeBound = polynomial.aPolynomialHasADegreeBound
+fact anEvaluationExists = polynomial.anEvaluationExists
+fact anEvaluationIsUnique = polynomial.anEvaluationIsUnique
+fact cayleyHamiltonTheorem = cayley_hamilton.cayleyHamiltonTheorem
+fact aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent = cayley_hamilton.aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent
+
+intheory anEvaluationAtEveryDegreeBoundExists
+intheory anEvaluationAtEveryDegreeBoundIsUnique
+intheory aSquareMatrixIsARootOfItsCharacteristicPolynomial
+
+// The matrix is the evaluation of the polynomial at every exponent bounding its degree.
+
+pred isTheEvaluationAtEveryDegreeBound(evaluated: Poly, matrix: Mat, the_evaluation: Mat) iff
+  rowsMat(matrix) = colsMat(matrix) and
+  (forall bound: Nat;
+     hasDegreeAtMost(evaluated, bound) -> isTheEvaluation(evaluated, matrix, bound, the_evaluation))
+
+// Strategy: compare the two bounds. Above the first bound the evaluation does not change. Below
+// it, the evaluation at the lower bound is the evaluation at the first bound by the same
+// argument, and the evaluations at one exponent are equal.
+lemma anEvaluationAtOneDegreeBoundIsTheEvaluationAtEveryDegreeBound:
+  forall evaluated: Poly; forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    forall first_bound: Nat; forall the_evaluation: Mat;
+      hasDegreeAtMost(evaluated, first_bound) ->
+      ((rowsMat(the_evaluation) = rowsMat(matrix) and colsMat(the_evaluation) = rowsMat(matrix)) ->
+       (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+        forall bound: Nat;
+          hasDegreeAtMost(evaluated, bound) ->
+          isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+proof
+  @generalize-evaluated |
+    fix evaluated: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-matrix-is-square |
+            assume rowsMat(matrix) = colsMat(matrix) {
+              @matrix-is-square |
+                rowsMat(matrix) = colsMat(matrix)
+                [by hypothesis given-matrix-is-square]
+              @generalize-first-bound |
+                fix first_bound: Nat {
+                  @generalize-the-evaluation |
+                    fix the_evaluation: Mat {
+                      @given-first-bound-bounds-the-degree |
+                        assume hasDegreeAtMost(evaluated, first_bound) {
+                          @first-bound-bounds-the-degree |
+                            hasDegreeAtMost(evaluated, first_bound)
+                            [by hypothesis given-first-bound-bounds-the-degree]
+                          @given-the-evaluation-has-the-shape |
+                            assume (rowsMat(the_evaluation) = rowsMat(matrix) and
+                               colsMat(the_evaluation) = rowsMat(matrix)) {
+                              @the-evaluation-has-the-shape |
+                                rowsMat(the_evaluation) = rowsMat(matrix) and
+                                colsMat(the_evaluation) = rowsMat(matrix)
+                                [by hypothesis given-the-evaluation-has-the-shape]
+                              @given-the-evaluation-is-related |
+                                assume isTheEvaluation(evaluated, matrix, first_bound,
+                                    the_evaluation) {
+                                  @the-evaluation-is-related |
+                                    isTheEvaluation(evaluated, matrix, first_bound, the_evaluation)
+                                    [by hypothesis given-the-evaluation-is-related]
+                                  @generalize-bound |
+                                    fix bound: Nat {
+                                      @given-bound-bounds-the-degree |
+                                        assume hasDegreeAtMost(evaluated, bound) {
+                                          @bound-bounds-the-degree |
+                                            hasDegreeAtMost(evaluated, bound)
+                                            [by hypothesis given-bound-bounds-the-degree]
+                                          @the-bounds-are-comparable |
+                                            lessOrEqualNat(first_bound, bound) or
+                                            lessOrEqualNat(bound, first_bound)
+                                            [using specialize lessOrEqualTotalNat(first_bound, bound)]
+                                          @when-the-first-bound-is-lower |
+                                            assume lessOrEqualNat(first_bound, bound) {
+                                              @first-bound-is-lower |
+                                                lessOrEqualNat(first_bound, bound)
+                                                [by hypothesis when-the-first-bound-is-lower]
+                                              @the-gap-law |
+                                                lessOrEqualNat(first_bound, bound) iff
+                                                (exists gap: Nat; addNat(first_bound, gap) = bound)
+                                                [using specialize lessOrEqualIsGapExistentialNat(
+                                                  first_bound, bound)]
+                                              @the-gap-exists |
+                                                exists gap: Nat; addNat(first_bound, gap) = bound
+                                                [using tautology the-gap-law first-bound-is-lower]
+                                              @with-witness-upper-gap |
+                                                unpack upper_gap: Nat from the-gap-exists {
+                                                  @the-gap-reaches-the-bound |
+                                                    addNat(first_bound, upper_gap) = bound
+                                                    [by hypothesis with-witness-upper-gap]
+                                                  @the-evaluation-is-the-same-above |
+                                                    forall k: Nat;
+                                                      isTheEvaluation(evaluated, matrix, addNat(first_bound, k),
+                                                        the_evaluation)
+                                                    [using specialize aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent(
+                                                      evaluated, matrix, first_bound, the_evaluation)
+                                                      matrix-is-square first-bound-bounds-the-degree
+                                                      the-evaluation-has-the-shape the-evaluation-is-related]
+                                                  @the-evaluation-at-the-gap |
+                                                    isTheEvaluation(evaluated, matrix,
+                                                      addNat(first_bound, upper_gap), the_evaluation)
+                                                    [using specialize the-evaluation-is-the-same-above(
+                                                      upper_gap)]
+                                                  @conclusion-the-evaluation-at-the-bound-above |
+                                                    isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                                    [by rewrite the-gap-reaches-the-bound
+                                                      the-evaluation-at-the-gap]
+                                                }
+                                              @conclusion-the-evaluation-at-the-bound-when-above |
+                                                isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                                [by unpacked with-witness-upper-gap]
+                                            }
+                                          @when-the-bound-is-lower |
+                                            assume lessOrEqualNat(bound, first_bound) {
+                                              @bound-is-lower |
+                                                lessOrEqualNat(bound, first_bound)
+                                                [by hypothesis when-the-bound-is-lower]
+                                              @the-lower-gap-law |
+                                                lessOrEqualNat(bound, first_bound) iff
+                                                (exists gap: Nat; addNat(bound, gap) = first_bound)
+                                                [using specialize lessOrEqualIsGapExistentialNat(bound,
+                                                  first_bound)]
+                                              @the-lower-gap-exists |
+                                                exists gap: Nat; addNat(bound, gap) = first_bound
+                                                [using tautology the-lower-gap-law bound-is-lower]
+                                              @with-witness-lower-gap |
+                                                unpack lower_gap: Nat from the-lower-gap-exists {
+                                                  @the-lower-gap-reaches-the-first-bound |
+                                                    addNat(bound, lower_gap) = first_bound
+                                                    [by hypothesis with-witness-lower-gap]
+                                                  @the-evaluations-at-the-bound-exist |
+                                                    forall k: Nat; exists some_evaluation: Mat;
+                                                      isTheEvaluation(evaluated, matrix, k, some_evaluation) and
+                                                      (rowsMat(some_evaluation) = rowsMat(matrix) and
+                                                       colsMat(some_evaluation) = rowsMat(matrix))
+                                                    [using specialize anEvaluationExists(evaluated, matrix)
+                                                      matrix-is-square]
+                                                  @an-evaluation-at-the-bound-exists |
+                                                    exists lower_evaluation: Mat;
+                                                      isTheEvaluation(evaluated, matrix, bound,
+                                                        lower_evaluation) and
+                                                      (rowsMat(lower_evaluation) = rowsMat(matrix) and
+                                                       colsMat(lower_evaluation) = rowsMat(matrix))
+                                                    [using specialize the-evaluations-at-the-bound-exist(bound)]
+                                                  @with-bound-lower-evaluation |
+                                                    unpack lower_evaluation: Mat from an-evaluation-at-the-bound-exists {
+                                                      @the-lower-evaluation-facts |
+                                                        isTheEvaluation(evaluated, matrix, bound,
+                                                          lower_evaluation) and
+                                                        (rowsMat(lower_evaluation) = rowsMat(matrix) and
+                                                         colsMat(lower_evaluation) = rowsMat(matrix))
+                                                        [by hypothesis with-bound-lower-evaluation]
+                                                      @the-lower-evaluation-is-related |
+                                                        isTheEvaluation(evaluated, matrix, bound, lower_evaluation)
+                                                        [using tautology the-lower-evaluation-facts]
+                                                      @the-lower-evaluation-has-the-shape |
+                                                        rowsMat(lower_evaluation) = rowsMat(matrix) and
+                                                        colsMat(lower_evaluation) = rowsMat(matrix)
+                                                        [using tautology the-lower-evaluation-facts]
+                                                      @the-lower-evaluation-is-the-same-above |
+                                                        forall k: Nat;
+                                                          isTheEvaluation(evaluated, matrix, addNat(bound, k),
+                                                            lower_evaluation)
+                                                        [using specialize aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent(
+                                                          evaluated, matrix, bound, lower_evaluation) matrix-is-square
+                                                          bound-bounds-the-degree the-lower-evaluation-has-the-shape
+                                                          the-lower-evaluation-is-related]
+                                                      @the-lower-evaluation-at-the-gap |
+                                                        isTheEvaluation(evaluated, matrix, addNat(bound, lower_gap),
+                                                          lower_evaluation)
+                                                        [using specialize the-lower-evaluation-is-the-same-above(
+                                                          lower_gap)]
+                                                      @the-lower-evaluation-at-the-first-bound |
+                                                        isTheEvaluation(evaluated, matrix, first_bound,
+                                                          lower_evaluation)
+                                                        [by rewrite the-lower-gap-reaches-the-first-bound
+                                                          the-lower-evaluation-at-the-gap]
+                                                      @the-evaluations-agree |
+                                                        lower_evaluation = the_evaluation
+                                                        [using specialize anEvaluationIsUnique(evaluated, matrix,
+                                                          first_bound, lower_evaluation, the_evaluation)
+                                                          matrix-is-square the-lower-evaluation-at-the-first-bound
+                                                          the-evaluation-is-related]
+                                                      @conclusion-the-evaluation-at-the-bound-below |
+                                                        isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                                        [by rewrite the-evaluations-agree
+                                                          the-lower-evaluation-is-related]
+                                                    }
+                                                  @conclusion-the-evaluation-at-the-bound-below-the-first |
+                                                    isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                                    [by unpacked with-bound-lower-evaluation]
+                                                }
+                                              @conclusion-the-evaluation-at-the-bound-when-below |
+                                                isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                                [by unpacked with-witness-lower-gap]
+                                            }
+                                          @conclusion-the-evaluation-at-the-bound |
+                                            isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                            [by common_conclusion the-bounds-are-comparable
+                                              when-the-first-bound-is-lower when-the-bound-is-lower]
+                                        }
+                                      @bound-bounds-the-degree-implies-the-evaluation-at-the-bound |
+                                        hasDegreeAtMost(evaluated, bound) ->
+                                        isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                        [by discharge given-bound-bounds-the-degree]
+                                    }
+                                  @discharge-bound |
+                                    forall bound: Nat;
+                                      hasDegreeAtMost(evaluated, bound) ->
+                                      isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                    [by generalize generalize-bound]
+                                }
+                              @the-evaluation-is-related-implies-the-evaluation-at-every-bound |
+                                isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                                forall bound: Nat;
+                                  hasDegreeAtMost(evaluated, bound) ->
+                                  isTheEvaluation(evaluated, matrix, bound, the_evaluation)
+                                [by discharge given-the-evaluation-is-related]
+                            }
+                          @the-shape-implies-the-evaluation-at-every-bound |
+                            (rowsMat(the_evaluation) = rowsMat(matrix) and
+                             colsMat(the_evaluation) = rowsMat(matrix)) ->
+                            (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                             forall bound: Nat;
+                               hasDegreeAtMost(evaluated, bound) ->
+                               isTheEvaluation(evaluated, matrix, bound, the_evaluation))
+                            [by discharge given-the-evaluation-has-the-shape]
+                        }
+                      @first-bound-implies-the-evaluation-at-every-bound |
+                        hasDegreeAtMost(evaluated, first_bound) ->
+                        ((rowsMat(the_evaluation) = rowsMat(matrix) and
+                          colsMat(the_evaluation) = rowsMat(matrix)) ->
+                         (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                          forall bound: Nat;
+                            hasDegreeAtMost(evaluated, bound) ->
+                            isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+                        [by discharge given-first-bound-bounds-the-degree]
+                    }
+                  @discharge-the-evaluation |
+                    forall the_evaluation: Mat;
+                      hasDegreeAtMost(evaluated, first_bound) ->
+                      ((rowsMat(the_evaluation) = rowsMat(matrix) and
+                        colsMat(the_evaluation) = rowsMat(matrix)) ->
+                       (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                        forall bound: Nat;
+                          hasDegreeAtMost(evaluated, bound) ->
+                          isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+                    [by generalize generalize-the-evaluation]
+                }
+              @discharge-first-bound |
+                forall first_bound: Nat; forall the_evaluation: Mat;
+                  hasDegreeAtMost(evaluated, first_bound) ->
+                  ((rowsMat(the_evaluation) = rowsMat(matrix) and
+                    colsMat(the_evaluation) = rowsMat(matrix)) ->
+                   (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                    forall bound: Nat;
+                      hasDegreeAtMost(evaluated, bound) ->
+                      isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+                [by generalize generalize-first-bound]
+            }
+          @matrix-is-square-implies-the-evaluation-at-every-bound |
+            rowsMat(matrix) = colsMat(matrix) ->
+            forall first_bound: Nat; forall the_evaluation: Mat;
+              hasDegreeAtMost(evaluated, first_bound) ->
+              ((rowsMat(the_evaluation) = rowsMat(matrix) and
+                colsMat(the_evaluation) = rowsMat(matrix)) ->
+               (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+                forall bound: Nat;
+                  hasDegreeAtMost(evaluated, bound) ->
+                  isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          rowsMat(matrix) = colsMat(matrix) ->
+          forall first_bound: Nat; forall the_evaluation: Mat;
+            hasDegreeAtMost(evaluated, first_bound) ->
+            ((rowsMat(the_evaluation) = rowsMat(matrix) and
+              colsMat(the_evaluation) = rowsMat(matrix)) ->
+             (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+              forall bound: Nat;
+                hasDegreeAtMost(evaluated, bound) ->
+                isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall evaluated: Poly; forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      forall first_bound: Nat; forall the_evaluation: Mat;
+        hasDegreeAtMost(evaluated, first_bound) ->
+        ((rowsMat(the_evaluation) = rowsMat(matrix) and
+          colsMat(the_evaluation) = rowsMat(matrix)) ->
+         (isTheEvaluation(evaluated, matrix, first_bound, the_evaluation) ->
+          forall bound: Nat;
+            hasDegreeAtMost(evaluated, bound) ->
+            isTheEvaluation(evaluated, matrix, bound, the_evaluation)))
+    [by generalize generalize-evaluated]
+qed
+
+// Strategy: a degree bound and an evaluation at it exist, and the evaluation at the one bound is
+// the evaluation at every bound.
+theorem anEvaluationAtEveryDegreeBoundExists:
+  forall evaluated: Poly; forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    exists the_evaluation: Mat; isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+proof
+  @the-predicate-unfolds |
+    forall other_polynomial: Poly; forall other_matrix: Mat; forall other_evaluation: Mat;
+      isTheEvaluationAtEveryDegreeBound(other_polynomial, other_matrix, other_evaluation) iff
+      (rowsMat(other_matrix) = colsMat(other_matrix) and
+       (forall other_bound: Nat;
+          hasDegreeAtMost(other_polynomial, other_bound) ->
+          isTheEvaluation(other_polynomial, other_matrix, other_bound, other_evaluation)))
+    [by definition isTheEvaluationAtEveryDegreeBound]
+  @generalize-evaluated |
+    fix evaluated: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-matrix-is-square |
+            assume rowsMat(matrix) = colsMat(matrix) {
+              @matrix-is-square |
+                rowsMat(matrix) = colsMat(matrix)
+                [by hypothesis given-matrix-is-square]
+              @a-degree-bound-exists |
+                exists degree_bound: Nat; hasDegreeAtMost(evaluated, degree_bound)
+                [using specialize aPolynomialHasADegreeBound(evaluated)]
+              @with-bound-degree-bound |
+                unpack degree_bound: Nat from a-degree-bound-exists {
+                  @degree-bound-bounds-the-degree |
+                    hasDegreeAtMost(evaluated, degree_bound)
+                    [by hypothesis with-bound-degree-bound]
+                  @the-evaluations-exist |
+                    forall k: Nat; exists the_evaluation: Mat;
+                      isTheEvaluation(evaluated, matrix, k, the_evaluation) and
+                      (rowsMat(the_evaluation) = rowsMat(matrix) and
+                       colsMat(the_evaluation) = rowsMat(matrix))
+                    [using specialize anEvaluationExists(evaluated, matrix) matrix-is-square]
+                  @an-evaluation-at-the-degree-bound-exists |
+                    exists the_evaluation: Mat;
+                      isTheEvaluation(evaluated, matrix, degree_bound, the_evaluation) and
+                      (rowsMat(the_evaluation) = rowsMat(matrix) and
+                       colsMat(the_evaluation) = rowsMat(matrix))
+                    [using specialize the-evaluations-exist(degree_bound)]
+                  @with-evaluation-evaluation-at-the-degree-bound |
+                    unpack evaluation_at_the_degree_bound: Mat from an-evaluation-at-the-degree-bound-exists {
+                      @the-evaluation-facts |
+                        isTheEvaluation(evaluated, matrix, degree_bound,
+                          evaluation_at_the_degree_bound) and
+                        (rowsMat(evaluation_at_the_degree_bound) = rowsMat(matrix) and
+                         colsMat(evaluation_at_the_degree_bound) = rowsMat(matrix))
+                        [by hypothesis with-evaluation-evaluation-at-the-degree-bound]
+                      @the-evaluation-is-related |
+                        isTheEvaluation(evaluated, matrix, degree_bound,
+                          evaluation_at_the_degree_bound)
+                        [using tautology the-evaluation-facts]
+                      @the-evaluation-has-the-shape |
+                        rowsMat(evaluation_at_the_degree_bound) = rowsMat(matrix) and
+                        colsMat(evaluation_at_the_degree_bound) = rowsMat(matrix)
+                        [using tautology the-evaluation-facts]
+                      @the-evaluation-at-every-bound |
+                        forall bound: Nat;
+                          hasDegreeAtMost(evaluated, bound) ->
+                          isTheEvaluation(evaluated, matrix, bound, evaluation_at_the_degree_bound)
+                        [using specialize anEvaluationAtOneDegreeBoundIsTheEvaluationAtEveryDegreeBound(
+                          evaluated, matrix, degree_bound, evaluation_at_the_degree_bound)
+                          matrix-is-square degree-bound-bounds-the-degree
+                          the-evaluation-has-the-shape the-evaluation-is-related]
+                      @the-predicate-at-the-evaluation |
+                        isTheEvaluationAtEveryDegreeBound(evaluated, matrix,
+                          evaluation_at_the_degree_bound) iff
+                        (rowsMat(matrix) = colsMat(matrix) and
+                         (forall bound: Nat;
+                            hasDegreeAtMost(evaluated, bound) ->
+                            isTheEvaluation(evaluated, matrix, bound,
+                              evaluation_at_the_degree_bound)))
+                        [using specialize the-predicate-unfolds(evaluated, matrix,
+                          evaluation_at_the_degree_bound)]
+                      @the-evaluation-is-at-every-degree-bound |
+                        isTheEvaluationAtEveryDegreeBound(evaluated, matrix,
+                          evaluation_at_the_degree_bound)
+                        [using tautology the-predicate-at-the-evaluation matrix-is-square
+                          the-evaluation-at-every-bound]
+                      @conclusion-the-evaluation-at-every-degree-bound-exists |
+                        exists the_evaluation: Mat;
+                          isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+                        [by witness(evaluation_at_the_degree_bound)
+                          the-evaluation-is-at-every-degree-bound]
+                    }
+                  @conclusion-the-evaluation-exists-at-the-degree-bound |
+                    exists the_evaluation: Mat;
+                      isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+                    [by unpacked with-evaluation-evaluation-at-the-degree-bound]
+                }
+              @conclusion-the-evaluation-exists |
+                exists the_evaluation: Mat;
+                  isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+                [by unpacked with-bound-degree-bound]
+            }
+          @matrix-is-square-implies-the-evaluation-exists |
+            rowsMat(matrix) = colsMat(matrix) ->
+            exists the_evaluation: Mat;
+              isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          rowsMat(matrix) = colsMat(matrix) ->
+          exists the_evaluation: Mat;
+            isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall evaluated: Poly; forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      exists the_evaluation: Mat;
+        isTheEvaluationAtEveryDegreeBound(evaluated, matrix, the_evaluation)
+    [by generalize generalize-evaluated]
+qed
+
+// Strategy: both matrices are the evaluation at a degree bound, which exists, and the evaluation at
+// one exponent is unique.
+theorem anEvaluationAtEveryDegreeBoundIsUnique:
+  forall evaluated: Poly; forall matrix: Mat; forall first_evaluation: Mat;
+  forall second_evaluation: Mat;
+    isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+    isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+    first_evaluation = second_evaluation
+proof
+  @the-predicate-unfolds |
+    forall other_polynomial: Poly; forall other_matrix: Mat; forall other_evaluation: Mat;
+      isTheEvaluationAtEveryDegreeBound(other_polynomial, other_matrix, other_evaluation) iff
+      (rowsMat(other_matrix) = colsMat(other_matrix) and
+       (forall other_bound: Nat;
+          hasDegreeAtMost(other_polynomial, other_bound) ->
+          isTheEvaluation(other_polynomial, other_matrix, other_bound, other_evaluation)))
+    [by definition isTheEvaluationAtEveryDegreeBound]
+  @generalize-evaluated |
+    fix evaluated: Poly {
+      @a-degree-bound-exists |
+        exists degree_bound: Nat; hasDegreeAtMost(evaluated, degree_bound)
+        [using specialize aPolynomialHasADegreeBound(evaluated)]
+      @generalize-matrix |
+        fix matrix: Mat {
+          @generalize-first-evaluation |
+            fix first_evaluation: Mat {
+              @generalize-second-evaluation |
+                fix second_evaluation: Mat {
+                  @given-first-is-at-every-bound |
+                    assume isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) {
+                      @first-is-at-every-degree-bound |
+                        isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation)
+                        [by hypothesis given-first-is-at-every-bound]
+                      @given-second-is-at-every-bound |
+                        assume isTheEvaluationAtEveryDegreeBound(evaluated, matrix,
+                            second_evaluation) {
+                          @second-is-at-every-degree-bound |
+                            isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation)
+                            [by hypothesis given-second-is-at-every-bound]
+                          @the-predicate-at-the-first |
+                            isTheEvaluationAtEveryDegreeBound(evaluated, matrix,
+                              first_evaluation) iff
+                            (rowsMat(matrix) = colsMat(matrix) and
+                             (forall bound: Nat;
+                                hasDegreeAtMost(evaluated, bound) ->
+                                isTheEvaluation(evaluated, matrix, bound, first_evaluation)))
+                            [using specialize the-predicate-unfolds(evaluated, matrix,
+                              first_evaluation)]
+                          @the-predicate-at-the-second |
+                            isTheEvaluationAtEveryDegreeBound(evaluated, matrix,
+                              second_evaluation) iff
+                            (rowsMat(matrix) = colsMat(matrix) and
+                             (forall bound: Nat;
+                                hasDegreeAtMost(evaluated, bound) ->
+                                isTheEvaluation(evaluated, matrix, bound, second_evaluation)))
+                            [using specialize the-predicate-unfolds(evaluated, matrix,
+                              second_evaluation)]
+                          @matrix-is-square |
+                            rowsMat(matrix) = colsMat(matrix)
+                            [using tautology the-predicate-at-the-first
+                              first-is-at-every-degree-bound]
+                          @the-first-at-every-bound |
+                            forall bound: Nat;
+                              hasDegreeAtMost(evaluated, bound) ->
+                              isTheEvaluation(evaluated, matrix, bound, first_evaluation)
+                            [using tautology the-predicate-at-the-first
+                              first-is-at-every-degree-bound]
+                          @the-second-at-every-bound |
+                            forall bound: Nat;
+                              hasDegreeAtMost(evaluated, bound) ->
+                              isTheEvaluation(evaluated, matrix, bound, second_evaluation)
+                            [using tautology the-predicate-at-the-second
+                              second-is-at-every-degree-bound]
+                          @with-bound-degree-bound |
+                            unpack degree_bound: Nat from a-degree-bound-exists {
+                              @degree-bound-bounds-the-degree |
+                                hasDegreeAtMost(evaluated, degree_bound)
+                                [by hypothesis with-bound-degree-bound]
+                              @the-first-at-the-degree-bound |
+                                isTheEvaluation(evaluated, matrix, degree_bound, first_evaluation)
+                                [using specialize the-first-at-every-bound(degree_bound)
+                                  degree-bound-bounds-the-degree]
+                              @the-second-at-the-degree-bound |
+                                isTheEvaluation(evaluated, matrix, degree_bound, second_evaluation)
+                                [using specialize the-second-at-every-bound(degree_bound)
+                                  degree-bound-bounds-the-degree]
+                              @conclusion-the-evaluations-agree-at-the-degree-bound |
+                                first_evaluation = second_evaluation
+                                [using specialize anEvaluationIsUnique(evaluated, matrix,
+                                  degree_bound, first_evaluation, second_evaluation)
+                                  matrix-is-square the-first-at-the-degree-bound
+                                  the-second-at-the-degree-bound]
+                            }
+                          @conclusion-the-evaluations-agree |
+                            first_evaluation = second_evaluation
+                            [by unpacked with-bound-degree-bound]
+                        }
+                      @second-is-at-every-bound-implies-the-evaluations-agree |
+                        isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+                        first_evaluation = second_evaluation
+                        [by discharge given-second-is-at-every-bound]
+                    }
+                  @first-is-at-every-bound-implies-the-evaluations-agree |
+                    isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+                    isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+                    first_evaluation = second_evaluation
+                    [by discharge given-first-is-at-every-bound]
+                }
+              @discharge-second-evaluation |
+                forall second_evaluation: Mat;
+                  isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+                  isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+                  first_evaluation = second_evaluation
+                [by generalize generalize-second-evaluation]
+            }
+          @discharge-first-evaluation |
+            forall first_evaluation: Mat; forall second_evaluation: Mat;
+              isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+              isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+              first_evaluation = second_evaluation
+            [by generalize generalize-first-evaluation]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall first_evaluation: Mat; forall second_evaluation: Mat;
+          isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+          isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+          first_evaluation = second_evaluation
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall evaluated: Poly; forall matrix: Mat; forall first_evaluation: Mat;
+    forall second_evaluation: Mat;
+      isTheEvaluationAtEveryDegreeBound(evaluated, matrix, first_evaluation) ->
+      isTheEvaluationAtEveryDegreeBound(evaluated, matrix, second_evaluation) ->
+      first_evaluation = second_evaluation
+    [by generalize generalize-evaluated]
+qed
+
+// The evaluation of a polynomial at a square matrix.
+
+oper evaluate(evaluated: Poly, matrix: Mat) => Mat requires rowsMat(matrix) = colsMat(matrix):
+  isTheEvaluationAtEveryDegreeBound(evaluated, matrix, evaluate(evaluated, matrix)).
+  existence: anEvaluationAtEveryDegreeBoundExists,
+  uniqueness: anEvaluationAtEveryDegreeBoundIsUnique
+
+// Strategy: the evaluation of the characteristic polynomial is the evaluation at a degree bound of
+// the polynomial, and that evaluation is zero.
+theorem aSquareMatrixIsARootOfItsCharacteristicPolynomial:
+  forall ring_matrix: Mat;
+    rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+    evaluate(characteristicPolynomial(ring_matrix), ring_matrix) =
+      zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+proof
+  @the-evaluate-law |
+    forall other_polynomial: Poly; forall other_matrix: Mat;
+      isTheEvaluationAtEveryDegreeBound(other_polynomial, other_matrix,
+        evaluate(other_polynomial, other_matrix))
+    [by definition evaluate]
+  @the-predicate-unfolds |
+    forall other_polynomial: Poly; forall other_matrix: Mat; forall other_evaluation: Mat;
+      isTheEvaluationAtEveryDegreeBound(other_polynomial, other_matrix, other_evaluation) iff
+      (rowsMat(other_matrix) = colsMat(other_matrix) and
+       (forall other_bound: Nat;
+          hasDegreeAtMost(other_polynomial, other_bound) ->
+          isTheEvaluation(other_polynomial, other_matrix, other_bound, other_evaluation)))
+    [by definition isTheEvaluationAtEveryDegreeBound]
+  @a-degree-bound-law |
+    forall other_polynomial: Poly; exists other_bound: Nat;
+      hasDegreeAtMost(other_polynomial, other_bound)
+    [by cite aPolynomialHasADegreeBound]
+  @the-cayley-hamilton-law |
+    forall other_matrix: Mat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      forall other_bound: Nat;
+        hasDegreeAtMost(characteristicPolynomial(other_matrix), other_bound) ->
+        forall other_evaluation: Mat;
+          isTheEvaluation(characteristicPolynomial(other_matrix), other_matrix, other_bound,
+            other_evaluation) ->
+          other_evaluation = zeroMat(rowsMat(other_matrix), rowsMat(other_matrix))
+    [by cite cayleyHamiltonTheorem]
+  @generalize-ring-matrix |
+    fix ring_matrix: Mat {
+      @given-matrix-is-square |
+        assume rowsMat(ring_matrix) = colsMat(ring_matrix) {
+          @matrix-is-square |
+            rowsMat(ring_matrix) = colsMat(ring_matrix)
+            [by hypothesis given-matrix-is-square]
+          @the-evaluate-law-at-the-characteristic-polynomial |
+            isTheEvaluationAtEveryDegreeBound(characteristicPolynomial(ring_matrix), ring_matrix,
+              evaluate(characteristicPolynomial(ring_matrix), ring_matrix))
+            [by apply_at(characteristicPolynomial(ring_matrix), ring_matrix) the-evaluate-law]
+          @the-predicate-at-the-evaluation |
+            isTheEvaluationAtEveryDegreeBound(characteristicPolynomial(ring_matrix), ring_matrix,
+              evaluate(characteristicPolynomial(ring_matrix), ring_matrix)) iff
+            (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+             (forall bound: Nat;
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+                isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                  evaluate(characteristicPolynomial(ring_matrix), ring_matrix))))
+            [by apply_at(characteristicPolynomial(ring_matrix), ring_matrix,
+              evaluate(characteristicPolynomial(ring_matrix), ring_matrix)) the-predicate-unfolds]
+          @the-evaluation-at-every-bound-implication |
+            isTheEvaluationAtEveryDegreeBound(characteristicPolynomial(ring_matrix), ring_matrix,
+              evaluate(characteristicPolynomial(ring_matrix), ring_matrix)) ->
+            (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+             (forall bound: Nat;
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+                isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                  evaluate(characteristicPolynomial(ring_matrix), ring_matrix))))
+            [by equiv_forward the-predicate-at-the-evaluation]
+          @the-evaluation-at-every-bound-and-square |
+            rowsMat(ring_matrix) = colsMat(ring_matrix) and
+            (forall bound: Nat;
+               hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+               isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                 evaluate(characteristicPolynomial(ring_matrix), ring_matrix)))
+            [by modus_ponens the-evaluation-at-every-bound-implication
+              the-evaluate-law-at-the-characteristic-polynomial]
+          @the-evaluation-at-every-bound |
+            forall bound: Nat;
+              hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+              isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                evaluate(characteristicPolynomial(ring_matrix), ring_matrix))
+            [by and_rhs the-evaluation-at-every-bound-and-square]
+          @a-degree-bound-exists |
+            exists degree_bound: Nat;
+              hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound)
+            [by apply_at(characteristicPolynomial(ring_matrix)) a-degree-bound-law]
+          @with-bound-degree-bound |
+            unpack degree_bound: Nat from a-degree-bound-exists {
+              @degree-bound-bounds-the-degree |
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound)
+                [by hypothesis with-bound-degree-bound]
+              @the-evaluation-at-the-degree-bound-implication |
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) ->
+                isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+                  evaluate(characteristicPolynomial(ring_matrix), ring_matrix))
+                [by apply_at(degree_bound) the-evaluation-at-every-bound]
+              @the-evaluation-at-the-degree-bound |
+                isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+                  evaluate(characteristicPolynomial(ring_matrix), ring_matrix))
+                [by modus_ponens the-evaluation-at-the-degree-bound-implication
+                  degree-bound-bounds-the-degree]
+              @the-cayley-hamilton-at-the-matrix |
+                rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+                forall bound: Nat;
+                  hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+                  forall the_evaluation: Mat;
+                    isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                      the_evaluation) ->
+                    the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                [by apply_at(ring_matrix) the-cayley-hamilton-law]
+              @conclusion-the-evaluation-is-zero |
+                evaluate(characteristicPolynomial(ring_matrix), ring_matrix) =
+                  zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                [using specialize the-cayley-hamilton-at-the-matrix(degree_bound,
+                  evaluate(characteristicPolynomial(ring_matrix), ring_matrix)) matrix-is-square
+                  degree-bound-bounds-the-degree the-evaluation-at-the-degree-bound]
+            }
+          @conclusion-the-evaluation-is-zero-at-the-matrix |
+            evaluate(characteristicPolynomial(ring_matrix), ring_matrix) =
+              zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+            [by unpacked with-bound-degree-bound]
+        }
+      @matrix-is-square-implies-the-evaluation-is-zero |
+        rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+        evaluate(characteristicPolynomial(ring_matrix), ring_matrix) =
+          zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+        [by discharge given-matrix-is-square]
+    }
+  @conclusion |
+    forall ring_matrix: Mat;
+      rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+      evaluate(characteristicPolynomial(ring_matrix), ring_matrix) =
+        zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+    [by generalize generalize-ring-matrix]
+qed
