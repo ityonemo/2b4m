@@ -1,0 +1,921 @@
+// std/mat/power.b4m — THE POWERS OF A SQUARE MATRIX.
+//
+// A power of a square matrix A is the identity matrix of its order at the exponent zero and the
+// product of A with the power one below at a successor. The product of matrices is guarded by the
+// meeting of the inner sizes, so the recursion cannot be written as a bare recursive operation: a
+// recursive call would owe a shape that only the operation's own theorems provide. The recursion is
+// carried by the predicate `isThePower(matrix, k, the_power)`, and `matrixPower` is the operation
+// that names the one matrix it relates to a matrix and an exponent, so the shape, zero and
+// successor theorems are proved by induction on the exponent.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Mat = mat.Mat
+sort Nat = peano.Nat
+
+const ZERO = peano.ZERO
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper mul = mat.mul
+oper identity = mat.identity
+oper prev = peano.prev
+oper succ = peano.succ
+
+// What this file proves:
+
+intheory aMatrixPowerHasTheShapeOfItsMatrix
+intheory theZeroPowerOfAMatrixIsTheIdentity
+intheory theSuccessorPowerOfAMatrixIsTheMatrixTimesThePower
+
+// The matrix at a power: the identity at zero, and at a successor the product of the power one below
+// with the matrix, whose inner sizes meet.
+
+pred isThePower(matrix: Mat, k: Nat, the_power: Mat):
+  isThePower(matrix, ZERO, the_power) iff the_power = identity(rows(matrix));
+  isThePower(matrix, k, the_power) iff
+    (exists lower: Mat;
+       isThePower(matrix, prev(k), lower) and
+       (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+    when k != ZERO.
+  consistency(peano): _
+  termination(peano): _, {isThePowerIsGrounded, isThePowerGrounded}
+
+lemma isThePowerIsGrounded:
+  forall matrix: Mat; forall k: Nat; forall the_power: Mat; k != ZERO -> isThePowerGrounded(k)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      isThePowerGrounded(n) iff (isThePowerGrounded(peano.prev(n)) or peano.prev(n) = ZERO)
+    [by definition isThePowerGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO -> isThePowerGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => isThePowerGrounded(k)))
+      the-generated-clause]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-the-power |
+            fix the_power: Mat {
+              @conclusion-grounded |
+                k != ZERO -> isThePowerGrounded(k)
+                [using specialize grounded(k)]
+            }
+          @discharge-the-power |
+            forall the_power: Mat; k != ZERO -> isThePowerGrounded(k)
+            [by generalize generalize-the-power]
+        }
+      @discharge-k |
+        forall k: Nat; forall the_power: Mat; k != ZERO -> isThePowerGrounded(k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall matrix: Mat; forall k: Nat; forall the_power: Mat; k != ZERO -> isThePowerGrounded(k)
+    [by generalize generalize-matrix]
+qed
+
+lemma aRelatedZeroPowerIsTheIdentity:
+  forall matrix: Mat; forall the_power: Mat;
+    isThePower(matrix, ZERO, the_power) iff the_power = identity(rows(matrix))
+proof
+  @conclusion |
+    forall matrix: Mat; forall the_power: Mat;
+      isThePower(matrix, ZERO, the_power) iff the_power = identity(rows(matrix))
+    [by definition(0) isThePower]
+qed
+
+lemma aRelatedSuccessorPowerIsAProductOfARelatedPower:
+  forall matrix: Mat; forall j: Nat; forall the_power: Mat;
+    isThePower(matrix, succ(j), the_power) iff
+    (exists lower: Mat;
+       isThePower(matrix, j, lower) and
+       (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+proof
+  @the-recursive-clause |
+    forall matrix: Mat; forall k: Nat; forall the_power: Mat;
+      k != ZERO ->
+      (isThePower(matrix, k, the_power) iff
+       (exists lower: Mat;
+          isThePower(matrix, prev(k), lower) and
+          (cols(matrix) = rows(lower) and the_power = mul(matrix, lower))))
+    [by definition(1) isThePower]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-the-power |
+            fix the_power: Mat {
+              @successor-is-nonzero |
+                succ(j) != ZERO
+                [using specialize peano.succNotZero(j)]
+              @clause-at-the-successor |
+                isThePower(matrix, succ(j), the_power) iff
+                (exists lower: Mat;
+                   isThePower(matrix, prev(succ(j)), lower) and
+                   (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+                [using specialize the-recursive-clause(matrix, succ(j), the_power)
+                  successor-is-nonzero]
+              @prev-of-successor |
+                prev(succ(j)) = j
+                [using specialize peano.prevOfSuccIsIdentity(j)]
+              @conclusion-clause |
+                isThePower(matrix, succ(j), the_power) iff
+                (exists lower: Mat;
+                   isThePower(matrix, j, lower) and
+                   (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+                [by rewrite prev-of-successor clause-at-the-successor]
+            }
+          @discharge-the-power |
+            forall the_power: Mat;
+              isThePower(matrix, succ(j), the_power) iff
+              (exists lower: Mat;
+                 isThePower(matrix, j, lower) and
+                 (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+            [by generalize generalize-the-power]
+        }
+      @discharge-j |
+        forall j: Nat; forall the_power: Mat;
+          isThePower(matrix, succ(j), the_power) iff
+          (exists lower: Mat;
+             isThePower(matrix, j, lower) and
+             (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall matrix: Mat; forall j: Nat; forall the_power: Mat;
+      isThePower(matrix, succ(j), the_power) iff
+      (exists lower: Mat;
+         isThePower(matrix, j, lower) and
+         (cols(matrix) = rows(lower) and the_power = mul(matrix, lower)))
+    [by generalize generalize-matrix]
+qed
+
+lemma aPowerHasTheShapeOfItsMatrix:
+  forall matrix: Mat;
+    rows(matrix) = cols(matrix) ->
+    forall k: Nat; forall the_power: Mat;
+      isThePower(matrix, k, the_power) ->
+      (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-matrix-is-square |
+        assume rows(matrix) = cols(matrix) {
+          @base-case |
+            forall the_power: Mat;
+              isThePower(matrix, ZERO, the_power) ->
+              (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+            [using specialize aRelatedZeroPowerHasTheShapeOfItsMatrix(matrix)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall the_power: Mat;
+                     isThePower(matrix, k, the_power) ->
+                     (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))) {
+                  @inductive-hypothesis |
+                    forall the_power: Mat;
+                      isThePower(matrix, k, the_power) ->
+                      (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+                    [by hypothesis given-inductive-hypothesis]
+                  @generalize-the-power |
+                    fix the_power: Mat {
+                      @given-successor-power |
+                        assume isThePower(matrix, succ(k), the_power) {
+                          @successor-power |
+                            isThePower(matrix, succ(k), the_power)
+                            [by hypothesis given-successor-power]
+                          @unfolding |
+                            isThePower(matrix, succ(k), the_power) iff
+                            (exists unfolded_power: Mat;
+                               isThePower(matrix, k, unfolded_power) and
+                               (cols(matrix) = rows(unfolded_power) and
+                                the_power = mul(matrix, unfolded_power)))
+                            [using specialize aRelatedSuccessorPowerIsAProductOfARelatedPower(
+                              matrix, k, the_power)]
+                          @lower-exists |
+                            exists shorter_power: Mat;
+                              isThePower(matrix, k, shorter_power) and
+                              (cols(matrix) = rows(shorter_power) and
+                               the_power = mul(matrix, shorter_power))
+                            [using tautology unfolding successor-power]
+                          @with-witness-shorter-power |
+                            unpack shorter_power: Mat from lower-exists {
+                              @lower-facts |
+                                isThePower(matrix, k, shorter_power) and
+                                (cols(matrix) = rows(shorter_power) and
+                                 the_power = mul(matrix, shorter_power))
+                                [by hypothesis with-witness-shorter-power]
+                              @lower-is-a-power |
+                                isThePower(matrix, k, shorter_power)
+                                [using tautology lower-facts]
+                              @lower-meets-the-matrix |
+                                cols(matrix) = rows(shorter_power)
+                                [using tautology lower-facts]
+                              @the-power-is-the-product |
+                                the_power = mul(matrix, shorter_power)
+                                [using tautology lower-facts]
+                              @inductive-hypothesis-at-shorter-power |
+                                isThePower(matrix, k, shorter_power) ->
+                                (rows(shorter_power) = rows(matrix) and
+                                 cols(shorter_power) = rows(matrix))
+                                [by apply_at(shorter_power) inductive-hypothesis]
+                              @lower-shape |
+                                rows(shorter_power) = rows(matrix) and
+                                cols(shorter_power) = rows(matrix)
+                                [by modus_ponens inductive-hypothesis-at-shorter-power
+                                  lower-is-a-power]
+                              @lower-columns |
+                                cols(shorter_power) = rows(matrix)
+                                [by and_rhs lower-shape]
+                              @product-shape |
+                                rows(mul(matrix, shorter_power)) = rows(matrix) and
+                                cols(mul(matrix, shorter_power)) = cols(shorter_power)
+                                [using specialize mat.aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                                  matrix, shorter_power) lower-meets-the-matrix]
+                              @product-rows-of-the-product |
+                                rows(mul(matrix, shorter_power)) = rows(matrix)
+                                [by and_lhs product-shape]
+                              @product-columns-of-the-product |
+                                cols(mul(matrix, shorter_power)) = cols(shorter_power)
+                                [by and_rhs product-shape]
+                              @product-rows |
+                                rows(the_power) = rows(matrix)
+                                [using simplify product-rows-of-the-product
+                                  the-power-is-the-product]
+                              @product-columns |
+                                cols(the_power) = rows(matrix)
+                                [using simplify product-columns-of-the-product
+                                  the-power-is-the-product lower-columns]
+                              @conclusion-shape |
+                                rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)
+                                [by both product-rows product-columns]
+                            }
+                          @conclusion-shape-of-the-successor-power |
+                            rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)
+                            [by unpacked with-witness-shorter-power]
+                        }
+                      @successor-power-implies-shape |
+                        isThePower(matrix, succ(k), the_power) ->
+                        (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+                        [by discharge given-successor-power]
+                    }
+                  @discharge-the-power |
+                    forall the_power: Mat;
+                      isThePower(matrix, succ(k), the_power) ->
+                      (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+                    [by generalize generalize-the-power]
+                }
+              @induction-step-at-k |
+                (forall the_power: Mat;
+                   isThePower(matrix, k, the_power) ->
+                   (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))) ->
+                (forall the_power: Mat;
+                   isThePower(matrix, succ(k), the_power) ->
+                   (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (forall the_power: Mat;
+                 isThePower(matrix, k, the_power) ->
+                 (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))) ->
+              (forall the_power: Mat;
+                 isThePower(matrix, succ(k), the_power) ->
+                 (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)))
+            [by generalize induction-step]
+          @conclusion-shapes |
+            forall k: Nat; forall the_power: Mat;
+              isThePower(matrix, k, the_power) ->
+              (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+            [using instantiation peano.induction(
+              (fun k: Nat => forall the_power: Mat;
+                 isThePower(matrix, k, the_power) ->
+                 (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)))) base-case
+              induction-step-for-all-k]
+        }
+      @matrix-is-square-implies-shapes |
+        rows(matrix) = cols(matrix) ->
+        forall k: Nat; forall the_power: Mat;
+          isThePower(matrix, k, the_power) ->
+          (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+        [by discharge given-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rows(matrix) = cols(matrix) ->
+      forall k: Nat; forall the_power: Mat;
+        isThePower(matrix, k, the_power) ->
+        (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+    [by generalize generalize-matrix]
+qed
+
+lemma aRelatedZeroPowerHasTheShapeOfItsMatrix:
+  forall matrix: Mat; forall the_power: Mat;
+    isThePower(matrix, ZERO, the_power) ->
+    (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-the-power |
+        fix the_power: Mat {
+          @given-zero-power |
+            assume isThePower(matrix, ZERO, the_power) {
+              @zero-power |
+                isThePower(matrix, ZERO, the_power)
+                [by hypothesis given-zero-power]
+              @at-zero |
+                isThePower(matrix, ZERO, the_power) iff the_power = identity(rows(matrix))
+                [using specialize aRelatedZeroPowerIsTheIdentity(matrix, the_power)]
+              @the-power-is-the-identity |
+                the_power = identity(rows(matrix))
+                [using tautology at-zero zero-power]
+              @identity-order |
+                rows(identity(rows(matrix))) = rows(matrix) and
+                cols(identity(rows(matrix))) = rows(matrix)
+                [using specialize mat.anIdentityMatrixIsSquareOfItsOrder(rows(matrix))]
+              @conclusion-zero-shape |
+                rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix)
+                [by rewrite the-power-is-the-identity identity-order]
+            }
+          @zero-power-implies-shape |
+            isThePower(matrix, ZERO, the_power) ->
+            (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+            [by discharge given-zero-power]
+        }
+      @discharge-the-power |
+        forall the_power: Mat;
+          isThePower(matrix, ZERO, the_power) ->
+          (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+        [by generalize generalize-the-power]
+    }
+  @conclusion |
+    forall matrix: Mat; forall the_power: Mat;
+      isThePower(matrix, ZERO, the_power) ->
+      (rows(the_power) = rows(matrix) and cols(the_power) = rows(matrix))
+    [by generalize generalize-matrix]
+qed
+
+oper matrixPower(matrix: Mat, k: Nat) => Mat requires rows(matrix) = cols(matrix):
+  isThePower(matrix, k, matrixPower(matrix, k)).
+  existence: aPowerExists,
+  uniqueness: aPowerIsUnique
+
+lemma aRelatedZeroPowerExists:
+  forall matrix: Mat; exists a_power: Mat; isThePower(matrix, ZERO, a_power)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @at-zero |
+        isThePower(matrix, ZERO, identity(rows(matrix))) iff
+        identity(rows(matrix)) = identity(rows(matrix))
+        [using specialize aRelatedZeroPowerIsTheIdentity(matrix, identity(rows(matrix)))]
+      @identity-is-itself |
+        identity(rows(matrix)) = identity(rows(matrix))
+        [by reflexivity]
+      @zero-power |
+        isThePower(matrix, ZERO, identity(rows(matrix)))
+        [using tautology at-zero identity-is-itself]
+      @conclusion-zero-power-exists |
+        exists a_power: Mat; isThePower(matrix, ZERO, a_power)
+        [by witness(identity(rows(matrix))) zero-power]
+    }
+  @conclusion |
+    forall matrix: Mat; exists a_power: Mat; isThePower(matrix, ZERO, a_power)
+    [by generalize generalize-matrix]
+qed
+
+lemma aPowerExists:
+  forall matrix: Mat; forall exponent: Nat;
+    rows(matrix) = cols(matrix) -> exists a_power: Mat; isThePower(matrix, exponent, a_power)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-matrix-is-square |
+        assume rows(matrix) = cols(matrix) {
+          @matrix-is-square |
+            rows(matrix) = cols(matrix)
+            [by hypothesis given-matrix-is-square]
+          @base-case |
+            exists a_power: Mat; isThePower(matrix, ZERO, a_power)
+            [using specialize aRelatedZeroPowerExists(matrix)]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (exists a_power: Mat; isThePower(matrix, k, a_power)) {
+                  @inductive-hypothesis |
+                    exists a_power: Mat; isThePower(matrix, k, a_power)
+                    [by hypothesis given-inductive-hypothesis]
+                  @with-witness-lower |
+                    unpack lower: Mat from inductive-hypothesis {
+                      @lower-power |
+                        isThePower(matrix, k, lower)
+                        [by hypothesis with-witness-lower]
+                      @lower-shape |
+                        rows(lower) = rows(matrix) and cols(lower) = rows(matrix)
+                        [using specialize aPowerHasTheShapeOfItsMatrix(matrix, k, lower)
+                          matrix-is-square lower-power]
+                      @lower-rows |
+                        rows(lower) = rows(matrix)
+                        [by and_lhs lower-shape]
+                      @lower-meets-the-matrix |
+                        cols(matrix) = rows(lower)
+                        [using simplify matrix-is-square lower-rows]
+                      @unfolding |
+                        isThePower(matrix, succ(k), mul(matrix, lower)) iff
+                        (exists lower_again: Mat;
+                           isThePower(matrix, k, lower_again) and
+                           (cols(matrix) = rows(lower_again) and
+                            mul(matrix, lower) = mul(matrix, lower_again)))
+                        [using specialize aRelatedSuccessorPowerIsAProductOfARelatedPower(matrix, k,
+                          mul(matrix, lower))]
+                      @product-is-itself |
+                        mul(matrix, lower) = mul(matrix, lower)
+                        [by reflexivity]
+                      @lower-with-the-product |
+                        isThePower(matrix, k, lower) and
+                        (cols(matrix) = rows(lower) and mul(matrix, lower) = mul(matrix, lower))
+                        [using tautology lower-power lower-meets-the-matrix product-is-itself]
+                      @the-product-is-built-on-a-lower |
+                        exists lower_again: Mat;
+                          isThePower(matrix, k, lower_again) and
+                          (cols(matrix) = rows(lower_again) and
+                           mul(matrix, lower) = mul(matrix, lower_again))
+                        [by witness(lower) lower-with-the-product]
+                      @successor-power |
+                        isThePower(matrix, succ(k), mul(matrix, lower))
+                        [using tautology unfolding the-product-is-built-on-a-lower]
+                      @conclusion-power-exists-at-lower |
+                        exists a_power: Mat; isThePower(matrix, succ(k), a_power)
+                        [by witness(mul(matrix, lower)) successor-power]
+                    }
+                  @conclusion-successor-power-exists |
+                    exists a_power: Mat; isThePower(matrix, succ(k), a_power)
+                    [by unpacked with-witness-lower]
+                }
+              @induction-step-at-k |
+                (exists a_power: Mat; isThePower(matrix, k, a_power)) ->
+                (exists a_power: Mat; isThePower(matrix, succ(k), a_power))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (exists a_power: Mat; isThePower(matrix, k, a_power)) ->
+              (exists a_power: Mat; isThePower(matrix, succ(k), a_power))
+            [by generalize induction-step]
+          @conclusion-powers-exist |
+            forall k: Nat; exists a_power: Mat; isThePower(matrix, k, a_power)
+            [using instantiation peano.induction(
+              (fun k: Nat => exists a_power: Mat; isThePower(matrix, k, a_power))) base-case
+              induction-step-for-all-k]
+        }
+      @matrix-is-square-implies-powers-exist |
+        rows(matrix) = cols(matrix) ->
+        forall exponent: Nat; exists a_power: Mat; isThePower(matrix, exponent, a_power)
+        [by discharge given-matrix-is-square]
+      @generalize-exponent |
+        fix exponent: Nat {
+          @given-square-again |
+            assume rows(matrix) = cols(matrix) {
+              @square-again |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-square-again]
+              @every-power-exists |
+                forall n: Nat; exists a_power: Mat; isThePower(matrix, n, a_power)
+                [by modus_ponens matrix-is-square-implies-powers-exist square-again]
+              @conclusion-power-at-the-exponent-exists |
+                exists a_power: Mat; isThePower(matrix, exponent, a_power)
+                [by apply_at(exponent) every-power-exists]
+            }
+          @square-implies-power-exists |
+            rows(matrix) = cols(matrix) ->
+            exists a_power: Mat; isThePower(matrix, exponent, a_power)
+            [by discharge given-square-again]
+        }
+      @discharge-exponent |
+        forall exponent: Nat;
+          rows(matrix) = cols(matrix) -> exists a_power: Mat; isThePower(matrix, exponent, a_power)
+        [by generalize generalize-exponent]
+    }
+  @conclusion |
+    forall matrix: Mat; forall exponent: Nat;
+      rows(matrix) = cols(matrix) -> exists a_power: Mat; isThePower(matrix, exponent, a_power)
+    [by generalize generalize-matrix]
+qed
+
+lemma aPowerIsUnique:
+  forall matrix: Mat; forall k: Nat; forall a_power: Mat; forall another_power: Mat;
+    isThePower(matrix, k, a_power) ->
+    isThePower(matrix, k, another_power) ->
+    a_power = another_power
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @base-case |
+        forall a_power: Mat; forall another_power: Mat;
+          isThePower(matrix, ZERO, a_power) ->
+          isThePower(matrix, ZERO, another_power) ->
+          a_power = another_power
+        [using specialize aRelatedZeroPowerIsUnique(matrix)]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (forall a_power: Mat; forall another_power: Mat;
+                 isThePower(matrix, k, a_power) ->
+                 isThePower(matrix, k, another_power) ->
+                 a_power = another_power) {
+              @inductive-hypothesis |
+                forall a_power: Mat; forall another_power: Mat;
+                  isThePower(matrix, k, a_power) ->
+                  isThePower(matrix, k, another_power) ->
+                  a_power = another_power
+                [by hypothesis given-inductive-hypothesis]
+              @generalize-a-power |
+                fix a_power: Mat {
+                  @generalize-another-power |
+                    fix another_power: Mat {
+                      @given-a-power-is-a-power |
+                        assume isThePower(matrix, succ(k), a_power) {
+                          @a-power-is-a-power |
+                            isThePower(matrix, succ(k), a_power)
+                            [by hypothesis given-a-power-is-a-power]
+                          @given-another-power-is-a-power |
+                            assume isThePower(matrix, succ(k), another_power) {
+                              @another-power-is-a-power |
+                                isThePower(matrix, succ(k), another_power)
+                                [by hypothesis given-another-power-is-a-power]
+                              @a-power-unfolding |
+                                isThePower(matrix, succ(k), a_power) iff
+                                (exists lower: Mat;
+                                   isThePower(matrix, k, lower) and
+                                   (cols(matrix) = rows(lower) and a_power = mul(matrix, lower)))
+                                [using specialize aRelatedSuccessorPowerIsAProductOfARelatedPower(
+                                  matrix, k, a_power)]
+                              @another-power-unfolding |
+                                isThePower(matrix, succ(k), another_power) iff
+                                (exists lower: Mat;
+                                   isThePower(matrix, k, lower) and
+                                   (cols(matrix) = rows(lower) and
+                                    another_power = mul(matrix, lower)))
+                                [using specialize aRelatedSuccessorPowerIsAProductOfARelatedPower(
+                                  matrix, k, another_power)]
+                              @a-power-lower-exists |
+                                exists lower: Mat;
+                                  isThePower(matrix, k, lower) and
+                                  (cols(matrix) = rows(lower) and a_power = mul(matrix, lower))
+                                [using tautology a-power-unfolding a-power-is-a-power]
+                              @another-power-lower-exists |
+                                exists lower: Mat;
+                                  isThePower(matrix, k, lower) and
+                                  (cols(matrix) = rows(lower) and
+                                   another_power = mul(matrix, lower))
+                                [using tautology another-power-unfolding another-power-is-a-power]
+                              @with-witness-lower-of-a-power |
+                                unpack lower_of_a_power: Mat from a-power-lower-exists {
+                                  @a-power-lower-facts |
+                                    isThePower(matrix, k, lower_of_a_power) and
+                                    (cols(matrix) = rows(lower_of_a_power) and
+                                     a_power = mul(matrix, lower_of_a_power))
+                                    [by hypothesis with-witness-lower-of-a-power]
+                                  @with-witness-lower-of-another-power |
+                                    unpack lower_of_another_power: Mat from another-power-lower-exists {
+                                      @another-power-lower-facts |
+                                        isThePower(matrix, k, lower_of_another_power) and
+                                        (cols(matrix) = rows(lower_of_another_power) and
+                                         another_power = mul(matrix, lower_of_another_power))
+                                        [by hypothesis with-witness-lower-of-another-power]
+                                      @a-power-lower-is-a-power |
+                                        isThePower(matrix, k, lower_of_a_power)
+                                        [using tautology a-power-lower-facts]
+                                      @another-power-lower-is-a-power |
+                                        isThePower(matrix, k, lower_of_another_power)
+                                        [using tautology another-power-lower-facts]
+                                      @a-power-product |
+                                        a_power = mul(matrix, lower_of_a_power)
+                                        [using tautology a-power-lower-facts]
+                                      @another-power-product |
+                                        another_power = mul(matrix, lower_of_another_power)
+                                        [using tautology another-power-lower-facts]
+                                      @lowers-agree |
+                                        lower_of_a_power = lower_of_another_power
+                                        [using specialize inductive-hypothesis(lower_of_a_power,
+                                          lower_of_another_power) a-power-lower-is-a-power
+                                          another-power-lower-is-a-power]
+                                      @conclusion-powers-agree |
+                                        a_power = another_power
+                                        [using simplify a-power-product another-power-product
+                                          lowers-agree]
+                                    }
+                                  @conclusion-powers-agree-at-a-power-lower |
+                                    a_power = another_power
+                                    [by unpacked with-witness-lower-of-another-power]
+                                }
+                              @conclusion-successor-powers-agree |
+                                a_power = another_power
+                                [by unpacked with-witness-lower-of-a-power]
+                            }
+                          @another-power-implies-agree |
+                            isThePower(matrix, succ(k), another_power) -> a_power = another_power
+                            [by discharge given-another-power-is-a-power]
+                        }
+                      @a-power-implies-another-power-implies-agree |
+                        isThePower(matrix, succ(k), a_power) ->
+                        isThePower(matrix, succ(k), another_power) ->
+                        a_power = another_power
+                        [by discharge given-a-power-is-a-power]
+                    }
+                  @discharge-another-power |
+                    forall another_power: Mat;
+                      isThePower(matrix, succ(k), a_power) ->
+                      isThePower(matrix, succ(k), another_power) ->
+                      a_power = another_power
+                    [by generalize generalize-another-power]
+                }
+              @discharge-a-power |
+                forall a_power: Mat; forall another_power: Mat;
+                  isThePower(matrix, succ(k), a_power) ->
+                  isThePower(matrix, succ(k), another_power) ->
+                  a_power = another_power
+                [by generalize generalize-a-power]
+            }
+          @induction-step-at-k |
+            (forall a_power: Mat; forall another_power: Mat;
+               isThePower(matrix, k, a_power) ->
+               isThePower(matrix, k, another_power) ->
+               a_power = another_power) ->
+            (forall a_power: Mat; forall another_power: Mat;
+               isThePower(matrix, succ(k), a_power) ->
+               isThePower(matrix, succ(k), another_power) ->
+               a_power = another_power)
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall a_power: Mat; forall another_power: Mat;
+             isThePower(matrix, k, a_power) ->
+             isThePower(matrix, k, another_power) ->
+             a_power = another_power) ->
+          (forall a_power: Mat; forall another_power: Mat;
+             isThePower(matrix, succ(k), a_power) ->
+             isThePower(matrix, succ(k), another_power) ->
+             a_power = another_power)
+        [by generalize induction-step]
+      @conclusion-powers-are-unique |
+        forall k: Nat; forall a_power: Mat; forall another_power: Mat;
+          isThePower(matrix, k, a_power) ->
+          isThePower(matrix, k, another_power) ->
+          a_power = another_power
+        [using instantiation peano.induction(
+          (fun k: Nat => forall a_power: Mat; forall another_power: Mat;
+             isThePower(matrix, k, a_power) ->
+             isThePower(matrix, k, another_power) ->
+             a_power = another_power)) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall matrix: Mat; forall k: Nat; forall a_power: Mat; forall another_power: Mat;
+      isThePower(matrix, k, a_power) ->
+      isThePower(matrix, k, another_power) ->
+      a_power = another_power
+    [by generalize generalize-matrix]
+qed
+
+lemma aRelatedZeroPowerIsUnique:
+  forall matrix: Mat; forall a_power: Mat; forall another_power: Mat;
+    isThePower(matrix, ZERO, a_power) ->
+    isThePower(matrix, ZERO, another_power) ->
+    a_power = another_power
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-a-power |
+        fix a_power: Mat {
+          @generalize-another-power |
+            fix another_power: Mat {
+              @given-a-power-is-the-zero-power |
+                assume isThePower(matrix, ZERO, a_power) {
+                  @a-power-is-the-zero-power |
+                    isThePower(matrix, ZERO, a_power)
+                    [by hypothesis given-a-power-is-the-zero-power]
+                  @given-another-power-is-the-zero-power |
+                    assume isThePower(matrix, ZERO, another_power) {
+                      @another-power-is-the-zero-power |
+                        isThePower(matrix, ZERO, another_power)
+                        [by hypothesis given-another-power-is-the-zero-power]
+                      @a-power-at-zero |
+                        isThePower(matrix, ZERO, a_power) iff a_power = identity(rows(matrix))
+                        [using specialize aRelatedZeroPowerIsTheIdentity(matrix, a_power)]
+                      @another-power-at-zero |
+                        isThePower(matrix, ZERO, another_power) iff
+                        another_power = identity(rows(matrix))
+                        [using specialize aRelatedZeroPowerIsTheIdentity(matrix, another_power)]
+                      @a-power-is-the-identity |
+                        a_power = identity(rows(matrix))
+                        [using tautology a-power-at-zero a-power-is-the-zero-power]
+                      @another-power-is-the-identity |
+                        another_power = identity(rows(matrix))
+                        [using tautology another-power-at-zero another-power-is-the-zero-power]
+                      @conclusion-zero-powers-agree |
+                        a_power = another_power
+                        [using simplify a-power-is-the-identity another-power-is-the-identity]
+                    }
+                  @another-power-implies-agree |
+                    isThePower(matrix, ZERO, another_power) -> a_power = another_power
+                    [by discharge given-another-power-is-the-zero-power]
+                }
+              @a-power-implies-another-power-implies-agree |
+                isThePower(matrix, ZERO, a_power) ->
+                isThePower(matrix, ZERO, another_power) ->
+                a_power = another_power
+                [by discharge given-a-power-is-the-zero-power]
+            }
+          @discharge-another-power |
+            forall another_power: Mat;
+              isThePower(matrix, ZERO, a_power) ->
+              isThePower(matrix, ZERO, another_power) ->
+              a_power = another_power
+            [by generalize generalize-another-power]
+        }
+      @discharge-a-power |
+        forall a_power: Mat; forall another_power: Mat;
+          isThePower(matrix, ZERO, a_power) ->
+          isThePower(matrix, ZERO, another_power) ->
+          a_power = another_power
+        [by generalize generalize-a-power]
+    }
+  @conclusion |
+    forall matrix: Mat; forall a_power: Mat; forall another_power: Mat;
+      isThePower(matrix, ZERO, a_power) ->
+      isThePower(matrix, ZERO, another_power) ->
+      a_power = another_power
+    [by generalize generalize-matrix]
+qed
+
+theorem aMatrixPowerHasTheShapeOfItsMatrix:
+  forall matrix: Mat; forall k: Nat;
+    rows(matrix) = cols(matrix) ->
+    (rows(matrixPower(matrix, k)) = rows(matrix) and cols(matrixPower(matrix, k)) = rows(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-k |
+        fix k: Nat {
+          @given-matrix-is-square |
+            assume rows(matrix) = cols(matrix) {
+              @matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-matrix-is-square]
+              @is-a-power |
+                isThePower(matrix, k, matrixPower(matrix, k))
+                [by definition matrixPower]
+              @conclusion-shape |
+                rows(matrixPower(matrix, k)) = rows(matrix) and
+                cols(matrixPower(matrix, k)) = rows(matrix)
+                [using specialize aPowerHasTheShapeOfItsMatrix(matrix, k, matrixPower(matrix, k))
+                  matrix-is-square is-a-power]
+            }
+          @square-implies-shape |
+            rows(matrix) = cols(matrix) ->
+            (rows(matrixPower(matrix, k)) = rows(matrix) and
+             cols(matrixPower(matrix, k)) = rows(matrix))
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-k |
+        forall k: Nat;
+          rows(matrix) = cols(matrix) ->
+          (rows(matrixPower(matrix, k)) = rows(matrix) and
+           cols(matrixPower(matrix, k)) = rows(matrix))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall matrix: Mat; forall k: Nat;
+      rows(matrix) = cols(matrix) ->
+      (rows(matrixPower(matrix, k)) = rows(matrix) and cols(matrixPower(matrix, k)) = rows(matrix))
+    [by generalize generalize-matrix]
+qed
+
+theorem theZeroPowerOfAMatrixIsTheIdentity:
+  forall matrix: Mat;
+    rows(matrix) = cols(matrix) -> matrixPower(matrix, ZERO) = identity(rows(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @given-matrix-is-square |
+        assume rows(matrix) = cols(matrix) {
+          @is-a-power |
+            isThePower(matrix, ZERO, matrixPower(matrix, ZERO))
+            [by definition matrixPower]
+          @at-zero |
+            isThePower(matrix, ZERO, matrixPower(matrix, ZERO)) iff
+            matrixPower(matrix, ZERO) = identity(rows(matrix))
+            [using specialize aRelatedZeroPowerIsTheIdentity(matrix, matrixPower(matrix, ZERO))]
+          @conclusion-zero-power |
+            matrixPower(matrix, ZERO) = identity(rows(matrix))
+            [using tautology at-zero is-a-power]
+        }
+      @square-implies-zero-power-is-the-identity |
+        rows(matrix) = cols(matrix) -> matrixPower(matrix, ZERO) = identity(rows(matrix))
+        [by discharge given-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rows(matrix) = cols(matrix) -> matrixPower(matrix, ZERO) = identity(rows(matrix))
+    [by generalize generalize-matrix]
+qed
+
+theorem theSuccessorPowerOfAMatrixIsTheMatrixTimesThePower:
+  forall matrix: Mat; forall k: Nat;
+    rows(matrix) = cols(matrix) ->
+    (cols(matrix) = rows(matrixPower(matrix, k)) and
+     matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k)))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-k |
+        fix k: Nat {
+          @given-matrix-is-square |
+            assume rows(matrix) = cols(matrix) {
+              @matrix-is-square |
+                rows(matrix) = cols(matrix)
+                [by hypothesis given-matrix-is-square]
+              @lower-shape |
+                rows(matrixPower(matrix, k)) = rows(matrix) and
+                cols(matrixPower(matrix, k)) = rows(matrix)
+                [using specialize aMatrixPowerHasTheShapeOfItsMatrix(matrix, k) matrix-is-square]
+              @lower-rows |
+                rows(matrixPower(matrix, k)) = rows(matrix)
+                [by and_lhs lower-shape]
+              @lower-meets-the-matrix |
+                cols(matrix) = rows(matrixPower(matrix, k))
+                [using simplify matrix-is-square lower-rows]
+              @lower-is-a-power |
+                isThePower(matrix, k, matrixPower(matrix, k))
+                [by definition matrixPower]
+              @successor-is-a-power |
+                isThePower(matrix, succ(k), matrixPower(matrix, succ(k)))
+                [by definition matrixPower]
+              @unfolding |
+                isThePower(matrix, succ(k), matrixPower(matrix, succ(k))) iff
+                (exists unfolded_lower: Mat;
+                   isThePower(matrix, k, unfolded_lower) and
+                   (cols(matrix) = rows(unfolded_lower) and
+                    matrixPower(matrix, succ(k)) = mul(matrix, unfolded_lower)))
+                [using specialize aRelatedSuccessorPowerIsAProductOfARelatedPower(matrix, k,
+                  matrixPower(matrix, succ(k)))]
+              @successor-lower-exists |
+                exists lower: Mat;
+                  isThePower(matrix, k, lower) and
+                  (cols(matrix) = rows(lower) and matrixPower(matrix, succ(k)) = mul(matrix, lower))
+                [using tautology unfolding successor-is-a-power]
+              @with-successor-lower |
+                unpack lower: Mat from successor-lower-exists {
+                  @lower-facts |
+                    isThePower(matrix, k, lower) and
+                    (cols(matrix) = rows(lower) and
+                     matrixPower(matrix, succ(k)) = mul(matrix, lower))
+                    [by hypothesis with-successor-lower]
+                  @lower-is-a-power-too |
+                    isThePower(matrix, k, lower)
+                    [using tautology lower-facts]
+                  @successor-product |
+                    matrixPower(matrix, succ(k)) = mul(matrix, lower)
+                    [using tautology lower-facts]
+                  @lowers-agree |
+                    lower = matrixPower(matrix, k)
+                    [using specialize aPowerIsUnique(matrix, k, lower, matrixPower(matrix, k))
+                      lower-is-a-power-too lower-is-a-power]
+                  @conclusion-product |
+                    matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k))
+                    [using simplify successor-product lowers-agree]
+                }
+              @the-product |
+                matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k))
+                [by unpacked with-successor-lower]
+              @conclusion-both |
+                cols(matrix) = rows(matrixPower(matrix, k)) and
+                matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k))
+                [by both lower-meets-the-matrix the-product]
+            }
+          @square-implies-successor-power-is-the-product |
+            rows(matrix) = cols(matrix) ->
+            (cols(matrix) = rows(matrixPower(matrix, k)) and
+             matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k)))
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-k |
+        forall k: Nat;
+          rows(matrix) = cols(matrix) ->
+          (cols(matrix) = rows(matrixPower(matrix, k)) and
+           matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k)))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall matrix: Mat; forall k: Nat;
+      rows(matrix) = cols(matrix) ->
+      (cols(matrix) = rows(matrixPower(matrix, k)) and
+       matrixPower(matrix, succ(k)) = mul(matrix, matrixPower(matrix, k)))
+    [by generalize generalize-matrix]
+qed
