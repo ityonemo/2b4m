@@ -1,0 +1,1568 @@
+// std/mat/polynomial/cayley-hamilton.b4m — a square matrix is a root of its characteristic
+// polynomial.
+//
+// The characteristic matrix times its adjugate is the characteristic polynomial times the
+// identity, so the evaluation of the characteristic polynomial at a square matrix telescopes to
+// minus the coefficient matrix of the adjugate at the last index times the next power of the
+// matrix. Above the degrees of the entries of the adjugate that coefficient matrix is zero, and
+// the coefficients of the characteristic polynomial above its degree are zero, so an evaluation at
+// any exponent bounding the degree equals the evaluation at a higher exponent, which is zero.
+//
+// `rows` and `cols` are the row and column counts of a matrix of polynomials; the same counts of a
+// matrix of coefficients are `rowsMat` and `colsMat`.
+
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory mat <<< "std/mat.b4m"
+theory commutative <<< "std/ring/commutative.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Ring = ring_poly.Ring
+sort Poly = ring_poly.Poly
+sort Mat = mat.Mat
+sort PolyMat = polynomial.PolyMat
+
+const ZERO_NAT = peano.ZERO
+const ZERO_RING = ring_poly.ZERO_RING
+const ONE_RING = ring_poly.ONE_RING
+
+oper addNat = peano.add
+oper succNat = peano.succ
+oper coeff = ring_poly.coeff
+oper negRing = ring_poly.negRing
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper entryMat = mat.entry
+oper addMat = mat.add
+oper scaleMat = mat.scale
+oper mulMat = mat.mul
+oper zeroMat = mat.zero
+oper mulScalar = mat.mulScalar
+oper entry = polynomial.entry
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper scale = polynomial.scale
+oper identity = polynomial.identity
+oper mul = polynomial.mul
+oper determinant = polynomial.determinant
+oper characteristicMatrix = polynomial.characteristicMatrix
+oper characteristicPolynomial = polynomial.characteristicPolynomial
+oper coefficientMatrix = polynomial.coefficientMatrix
+oper matrixPower = mat.matrixPower
+
+pred lessThanNat = peano.lessThan
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+pred isTheEvaluation = polynomial.isTheEvaluation
+pred readsZero = mat.readsZero
+pred isTheAdjugateOf = polynomial.isTheAdjugateOf
+
+intheory cayleyHamiltonTheorem
+intheory theCharacteristicPolynomialOfASquareMatrixHasAnEvaluationAtADegreeBound
+
+// Strategy: every entry of the multiple of a matrix by zero is zero times an entry.
+lemma aMultipleByZeroReadsZero: forall matrix: Mat; readsZero(scaleMat(ZERO_RING, matrix))
+proof
+  @a-multiple-has-the-shape |
+    forall multiplier: Ring; forall other_matrix: Mat;
+      rowsMat(scaleMat(multiplier, other_matrix)) = rowsMat(other_matrix) and
+      colsMat(scaleMat(multiplier, other_matrix)) = colsMat(other_matrix)
+    [using theory(mat) aScalarMultipleHasTheShapeOfTheMatrix]
+  @a-multiple-multiplies-the-entries |
+    forall multiplier: Ring; forall other_matrix: Mat; forall i, j: Nat;
+      lessThanNat(i, rowsMat(scaleMat(multiplier, other_matrix))) ->
+      lessThanNat(j, colsMat(scaleMat(multiplier, other_matrix))) ->
+      lessThanNat(i, rowsMat(other_matrix)) ->
+      lessThanNat(j, colsMat(other_matrix)) ->
+      entryMat(scaleMat(multiplier, other_matrix), i, j) =
+        mulScalar(multiplier, entryMat(other_matrix, i, j))
+    [using theory(mat) aScalarMultipleMultipliesTheEntries]
+  @zero-times-a-value |
+    forall value: Ring; mulScalar(ZERO_RING, value) = ZERO_RING
+    [using theory(commutative) mulZeroLeft]
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-multiple-shape |
+        rowsMat(scaleMat(ZERO_RING, matrix)) = rowsMat(matrix) and
+        colsMat(scaleMat(ZERO_RING, matrix)) = colsMat(matrix)
+        [using specialize a-multiple-has-the-shape(ZERO_RING, matrix)]
+      @the-multiple-rows |
+        rowsMat(scaleMat(ZERO_RING, matrix)) = rowsMat(matrix)
+        [by and_lhs the-multiple-shape]
+      @the-multiple-columns |
+        colsMat(scaleMat(ZERO_RING, matrix)) = colsMat(matrix)
+        [by and_rhs the-multiple-shape]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-cell-is-in-the-multiple |
+                assume (lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix))) and
+                   lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))) {
+                  @the-cell-is-in-the-multiple |
+                    lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix))) and
+                    lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))
+                    [by hypothesis given-the-cell-is-in-the-multiple]
+                  @i-is-below-the-multiple-rows |
+                    lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix)))
+                    [by and_lhs the-cell-is-in-the-multiple]
+                  @j-is-below-the-multiple-columns |
+                    lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))
+                    [by and_rhs the-cell-is-in-the-multiple]
+                  @i-is-below-the-rows |
+                    lessThanNat(i, rowsMat(matrix))
+                    [by rewrite the-multiple-rows i-is-below-the-multiple-rows]
+                  @j-is-below-the-columns |
+                    lessThanNat(j, colsMat(matrix))
+                    [by rewrite the-multiple-columns j-is-below-the-multiple-columns]
+                  @the-cell-is-in-the-matrix |
+                    lessThanNat(i, rowsMat(matrix)) and lessThanNat(j, colsMat(matrix))
+                    [by both i-is-below-the-rows j-is-below-the-columns]
+                  @the-entry-of-the-multiple |
+                    entryMat(scaleMat(ZERO_RING, matrix), i, j) =
+                      mulScalar(ZERO_RING, entryMat(matrix, i, j))
+                    [using specialize a-multiple-multiplies-the-entries(ZERO_RING, matrix, i, j)
+                      i-is-below-the-multiple-rows j-is-below-the-multiple-columns
+                      i-is-below-the-rows j-is-below-the-columns]
+                  @the-zero-times-the-entry |
+                    mulScalar(ZERO_RING, entryMat(matrix, i, j)) = ZERO_RING
+                    [using specialize zero-times-a-value(entryMat(matrix, i, j))]
+                  @conclusion-the-entry-is-zero |
+                    entryMat(scaleMat(ZERO_RING, matrix), i, j) = ZERO_RING
+                    [using simplify the-entry-of-the-multiple the-zero-times-the-entry]
+                }
+              @the-cell-is-in-the-multiple-implies-the-entry-is-zero |
+                (lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix))) and
+                 lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))) ->
+                (entryMat(scaleMat(ZERO_RING, matrix), i, j) = ZERO_RING)
+                [by discharge given-the-cell-is-in-the-multiple]
+            }
+          @discharge-j |
+            forall j: Nat;
+              (lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix))) and
+               lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))) ->
+              (entryMat(scaleMat(ZERO_RING, matrix), i, j) = ZERO_RING)
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i: Nat; forall j: Nat;
+          (lessThanNat(i, rowsMat(scaleMat(ZERO_RING, matrix))) and
+           lessThanNat(j, colsMat(scaleMat(ZERO_RING, matrix)))) ->
+          (entryMat(scaleMat(ZERO_RING, matrix), i, j) = ZERO_RING)
+        [by generalize generalize-i]
+      @conclusion-the-multiple-reads-zero |
+        readsZero(scaleMat(ZERO_RING, matrix))
+        [using tautology discharge-i]
+    }
+  @conclusion |
+    forall matrix: Mat; readsZero(scaleMat(ZERO_RING, matrix))
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: the evaluation is built from the evaluation below by adding the term at the next
+// exponent, which is zero times a power above the degree, so the evaluation does not change.
+lemma aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent:
+  forall bounded: Poly; forall ring_matrix: Mat; forall bound: Nat; forall the_evaluation: Mat;
+    rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+    (hasDegreeAtMost(bounded, bound) ->
+     ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+       colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+      (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+       (forall k: Nat; isTheEvaluation(bounded, ring_matrix, addNat(bound, k), the_evaluation)))))
+proof
+  @evaluation-clause-at-the-successor-law |
+    forall other_polynomial: Poly; forall other_matrix: Mat; forall index: Nat;
+    forall other_evaluation: Mat;
+      isTheEvaluation(other_polynomial, other_matrix, succNat(index), other_evaluation) iff
+      (exists lower: Mat;
+         isTheEvaluation(other_polynomial, other_matrix, index, lower) and
+         (rowsMat(other_matrix) = colsMat(other_matrix) and
+          ((rowsMat(lower) =
+              rowsMat(
+                scaleMat(coeff(other_polynomial, succNat(index)),
+                  matrixPower(other_matrix, succNat(index)))) and
+            colsMat(lower) =
+              colsMat(
+                scaleMat(coeff(other_polynomial, succNat(index)),
+                  matrixPower(other_matrix, succNat(index))))) and
+           other_evaluation =
+             addMat(lower,
+               scaleMat(coeff(other_polynomial, succNat(index)),
+                 matrixPower(other_matrix, succNat(index)))))))
+    [using theory(polynomial) aRelatedSuccessorEvaluationIsTheSumOfARelatedEvaluationAndAScaledPower]
+  @the-power-shape |
+    forall other_matrix: Mat; forall index: Nat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      (rowsMat(matrixPower(other_matrix, index)) = rowsMat(other_matrix) and
+       colsMat(matrixPower(other_matrix, index)) = rowsMat(other_matrix))
+    [using theory(mat) aMatrixPowerHasTheShapeOfItsMatrix]
+  @a-multiple-has-the-shape |
+    forall other_multiplier: Ring; forall other_matrix: Mat;
+      rowsMat(scaleMat(other_multiplier, other_matrix)) = rowsMat(other_matrix) and
+      colsMat(scaleMat(other_multiplier, other_matrix)) = colsMat(other_matrix)
+    [using theory(mat) aScalarMultipleHasTheShapeOfTheMatrix]
+  @a-multiple-by-zero-reads-zero |
+    forall other_matrix: Mat; readsZero(scaleMat(ZERO_RING, other_matrix))
+    [by cite aMultipleByZeroReadsZero]
+  @a-sum-with-a-zero-term |
+    forall first: Mat; forall second: Mat;
+      (rowsMat(first) = rowsMat(second) and colsMat(first) = colsMat(second)) ->
+      readsZero(second) ->
+      addMat(first, second) = first
+    [using theory(mat) aSumWithAZeroSecondTermIsTheFirstTerm]
+  @adding-zero-on-the-right |
+    forall index: Nat; addNat(index, ZERO_NAT) = index
+    [using theory(peano) addZeroRight]
+  @adding-a-successor-on-the-right |
+    forall index: Nat; forall other_index: Nat;
+      addNat(index, succNat(other_index)) = succNat(addNat(index, other_index))
+    [using theory(peano) addSuccRight]
+  @generalize-bounded |
+    fix bounded: Poly {
+      @generalize-ring-matrix |
+        fix ring_matrix: Mat {
+          @generalize-bound |
+            fix bound: Nat {
+              @generalize-the-evaluation |
+                fix the_evaluation: Mat {
+                  @given-the-matrix-is-square |
+                    assume rowsMat(ring_matrix) = colsMat(ring_matrix) {
+                      @the-matrix-is-square |
+                        rowsMat(ring_matrix) = colsMat(ring_matrix)
+                        [by hypothesis given-the-matrix-is-square]
+                      @given-the-polynomial-is-bounded |
+                        assume hasDegreeAtMost(bounded, bound) {
+                          @the-polynomial-is-bounded |
+                            hasDegreeAtMost(bounded, bound)
+                            [by hypothesis given-the-polynomial-is-bounded]
+                          @given-the-evaluation-has-the-order |
+                            assume (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                               colsMat(the_evaluation) = rowsMat(ring_matrix)) {
+                              @the-evaluation-has-the-order |
+                                (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                                 colsMat(the_evaluation) = rowsMat(ring_matrix))
+                                [by hypothesis given-the-evaluation-has-the-order]
+                              @the-evaluation-rows |
+                                rowsMat(the_evaluation) = rowsMat(ring_matrix)
+                                [by and_lhs the-evaluation-has-the-order]
+                              @the-evaluation-columns |
+                                colsMat(the_evaluation) = rowsMat(ring_matrix)
+                                [by and_rhs the-evaluation-has-the-order]
+                              @given-the-evaluation-at-the-bound |
+                                assume isTheEvaluation(bounded, ring_matrix, bound,
+                                    the_evaluation) {
+                                  @the-evaluation-at-the-bound |
+                                    isTheEvaluation(bounded, ring_matrix, bound, the_evaluation)
+                                    [by hypothesis given-the-evaluation-at-the-bound]
+                                  @the-degree-clause |
+                                    hasDegreeAtMost(bounded, bound) iff
+                                    (forall i: Nat;
+                                       lessThanNat(bound, i) -> coeff(bounded, i) = ZERO_RING)
+                                    [using specialize definition(hasDegreeAtMost)(bounded, bound)]
+                                  @the-coefficients-vanish |
+                                    forall i: Nat;
+                                      lessThanNat(bound, i) -> coeff(bounded, i) = ZERO_RING
+                                    [using tautology the-degree-clause the-polynomial-is-bounded]
+                                  @the-bound-plus-zero |
+                                    addNat(bound, ZERO_NAT) = bound
+                                    [using specialize adding-zero-on-the-right(bound)]
+                                  @base-case |
+                                    isTheEvaluation(bounded, ring_matrix, addNat(bound, ZERO_NAT),
+                                      the_evaluation)
+                                    [by rewrite the-bound-plus-zero the-evaluation-at-the-bound]
+                                  @induction-step |
+                                    fix k: Nat {
+                                      @given-inductive-hypothesis |
+                                        assume isTheEvaluation(bounded, ring_matrix,
+                                            addNat(bound, k), the_evaluation) {
+                                          @inductive-hypothesis |
+                                            isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                              the_evaluation)
+                                            [by hypothesis given-inductive-hypothesis]
+                                          @the-index-is-above-the-bound |
+                                            lessThanNat(bound, succNat(addNat(bound, k)))
+                                            [using arithmetic(peano)]
+                                          @the-coefficient-vanishes |
+                                            coeff(bounded, succNat(addNat(bound, k))) = ZERO_RING
+                                            [using specialize the-coefficients-vanish(
+                                              succNat(addNat(bound, k))) the-index-is-above-the-bound]
+                                          @the-power-shape-at-the-index |
+                                            rowsMat(
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k)))) =
+                                              rowsMat(ring_matrix) and
+                                            colsMat(
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k)))) =
+                                              rowsMat(ring_matrix)
+                                            [using specialize the-power-shape(ring_matrix,
+                                              succNat(addNat(bound, k))) the-matrix-is-square]
+                                          @the-power-rows |
+                                            rowsMat(
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k)))) =
+                                              rowsMat(ring_matrix)
+                                            [by and_lhs the-power-shape-at-the-index]
+                                          @the-power-columns |
+                                            colsMat(
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k)))) =
+                                              rowsMat(ring_matrix)
+                                            [by and_rhs the-power-shape-at-the-index]
+                                          @the-zero-multiple-shape |
+                                            rowsMat(
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              rowsMat(
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k)))) and
+                                            colsMat(
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              colsMat(matrixPower(ring_matrix, succNat(addNat(bound, k))))
+                                            [using specialize a-multiple-has-the-shape(ZERO_RING,
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k))))]
+                                          @the-zero-multiple-rows |
+                                            rowsMat(
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              rowsMat(matrixPower(ring_matrix, succNat(addNat(bound, k))))
+                                            [by and_lhs the-zero-multiple-shape]
+                                          @the-zero-multiple-columns |
+                                            colsMat(
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              colsMat(matrixPower(ring_matrix, succNat(addNat(bound, k))))
+                                            [by and_rhs the-zero-multiple-shape]
+                                          @the-term-is-the-zero-multiple |
+                                            scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k)))) =
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))
+                                            [using simplify the-coefficient-vanishes]
+                                          @the-term-rows |
+                                            rowsMat(
+                                              scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              rowsMat(ring_matrix)
+                                            [using simplify the-term-is-the-zero-multiple
+                                              the-zero-multiple-rows the-power-rows]
+                                          @the-term-columns |
+                                            colsMat(
+                                              scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              rowsMat(ring_matrix)
+                                            [using simplify the-term-is-the-zero-multiple
+                                              the-zero-multiple-columns the-power-columns]
+                                          @the-sum-rows |
+                                            rowsMat(the_evaluation) =
+                                              rowsMat(
+                                                scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                  matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [using simplify the-evaluation-rows the-term-rows]
+                                          @the-sum-columns |
+                                            colsMat(the_evaluation) =
+                                              colsMat(
+                                                scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                  matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [using simplify the-evaluation-columns the-term-columns]
+                                          @the-sum-shapes |
+                                            (rowsMat(the_evaluation) =
+                                               rowsMat(
+                                                 scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                   matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                             colsMat(the_evaluation) =
+                                               colsMat(
+                                                 scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                   matrixPower(ring_matrix, succNat(addNat(bound, k))))))
+                                            [by both the-sum-rows the-sum-columns]
+                                          @the-zero-multiple-reads-zero |
+                                            readsZero(
+                                              scaleMat(ZERO_RING,
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [using specialize a-multiple-by-zero-reads-zero(
+                                              matrixPower(ring_matrix, succNat(addNat(bound, k))))]
+                                          @the-term-reads-zero |
+                                            readsZero(
+                                              scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [by rewrite the-term-is-the-zero-multiple
+                                              the-zero-multiple-reads-zero]
+                                          @the-sum-is-the-evaluation |
+                                            addMat(the_evaluation,
+                                              scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k))))) =
+                                              the_evaluation
+                                            [using specialize a-sum-with-a-zero-term(the_evaluation,
+                                              scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                              the-sum-shapes the-term-reads-zero]
+                                          @the-evaluation-is-the-sum-flipped |
+                                            the_evaluation =
+                                              addMat(the_evaluation,
+                                                scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                  matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [by symmetry the-sum-is-the-evaluation]
+                                          @the-lower-facts |
+                                            (rowsMat(the_evaluation) =
+                                               rowsMat(
+                                                 scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                   matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                             colsMat(the_evaluation) =
+                                               colsMat(
+                                                 scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                   matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                            the_evaluation =
+                                              addMat(the_evaluation,
+                                                scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                  matrixPower(ring_matrix, succNat(addNat(bound, k)))))
+                                            [by both the-sum-shapes the-evaluation-is-the-sum-flipped]
+                                          @the-matrix-and-the-facts |
+                                            rowsMat(ring_matrix) = colsMat(ring_matrix) and
+                                            ((rowsMat(the_evaluation) =
+                                                rowsMat(
+                                                  scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                    matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                              colsMat(the_evaluation) =
+                                                colsMat(
+                                                  scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                    matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                             the_evaluation =
+                                               addMat(the_evaluation,
+                                                 scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                   matrixPower(ring_matrix, succNat(addNat(bound, k))))))
+                                            [by both the-matrix-is-square the-lower-facts]
+                                          @the-body |
+                                            isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                              the_evaluation) and
+                                            (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+                                             ((rowsMat(the_evaluation) =
+                                                 rowsMat(
+                                                   scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                     matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                               colsMat(the_evaluation) =
+                                                 colsMat(
+                                                   scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                     matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                              the_evaluation =
+                                                addMat(the_evaluation,
+                                                  scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                    matrixPower(ring_matrix, succNat(addNat(bound, k)))))))
+                                            [by both inductive-hypothesis the-matrix-and-the-facts]
+                                          @the-lower-evaluation-exists |
+                                            exists lower: Mat;
+                                              isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                                lower) and
+                                              (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+                                               ((rowsMat(lower) =
+                                                   rowsMat(
+                                                     scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                       matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                                 colsMat(lower) =
+                                                   colsMat(
+                                                     scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                       matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                                the_evaluation =
+                                                  addMat(lower,
+                                                    scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                      matrixPower(ring_matrix, succNat(addNat(bound, k)))))))
+                                            [by witness(the_evaluation) the-body]
+                                          @evaluation-clause-at-the-successor |
+                                            isTheEvaluation(bounded, ring_matrix,
+                                              succNat(addNat(bound, k)), the_evaluation) iff
+                                            (exists lower: Mat;
+                                               isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                                 lower) and
+                                               (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+                                                ((rowsMat(lower) =
+                                                    rowsMat(
+                                                      scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                        matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                                  colsMat(lower) =
+                                                    colsMat(
+                                                      scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                        matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                                 the_evaluation =
+                                                   addMat(lower,
+                                                     scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                       matrixPower(ring_matrix, succNat(addNat(bound, k))))))))
+                                            [by apply_at(bounded, ring_matrix, addNat(bound, k),
+                                              the_evaluation) evaluation-clause-at-the-successor-law]
+                                          @evaluation-clause-at-the-successor-converse |
+                                            (exists lower: Mat;
+                                               isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                                 lower) and
+                                               (rowsMat(ring_matrix) = colsMat(ring_matrix) and
+                                                ((rowsMat(lower) =
+                                                    rowsMat(
+                                                      scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                        matrixPower(ring_matrix, succNat(addNat(bound, k))))) and
+                                                  colsMat(lower) =
+                                                    colsMat(
+                                                      scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                        matrixPower(ring_matrix, succNat(addNat(bound, k)))))) and
+                                                 the_evaluation =
+                                                   addMat(lower,
+                                                     scaleMat(coeff(bounded, succNat(addNat(bound, k))),
+                                                       matrixPower(ring_matrix, succNat(addNat(bound, k)))))))) ->
+                                            isTheEvaluation(bounded, ring_matrix,
+                                              succNat(addNat(bound, k)), the_evaluation)
+                                            [by equiv_converse evaluation-clause-at-the-successor]
+                                          @the-evaluation-at-the-successor |
+                                            isTheEvaluation(bounded, ring_matrix,
+                                              succNat(addNat(bound, k)), the_evaluation)
+                                            [by modus_ponens evaluation-clause-at-the-successor-converse
+                                              the-lower-evaluation-exists]
+                                          @the-successor-sum |
+                                            addNat(bound, succNat(k)) = succNat(addNat(bound, k))
+                                            [using specialize adding-a-successor-on-the-right(bound, k)]
+                                          @conclusion-the-evaluation-at-the-next-exponent |
+                                            isTheEvaluation(bounded, ring_matrix,
+                                              addNat(bound, succNat(k)), the_evaluation)
+                                            [by rewrite the-successor-sum
+                                              the-evaluation-at-the-successor]
+                                        }
+                                      @induction-step-at-k |
+                                        isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                          the_evaluation) ->
+                                        isTheEvaluation(bounded, ring_matrix,
+                                          addNat(bound, succNat(k)), the_evaluation)
+                                        [by discharge given-inductive-hypothesis]
+                                    }
+                                  @induction-step-for-all-k |
+                                    forall k: Nat;
+                                      isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                        the_evaluation) ->
+                                      isTheEvaluation(bounded, ring_matrix,
+                                        addNat(bound, succNat(k)), the_evaluation)
+                                    [by generalize induction-step]
+                                  @conclusion-the-evaluations-agree |
+                                    forall k: Nat;
+                                      isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                        the_evaluation)
+                                    [using instantiation peano.induction(
+                                      (fun k: Nat =>
+                                         isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                           the_evaluation))) base-case induction-step-for-all-k]
+                                }
+                              @the-evaluation-at-the-bound-implies-the-agreement |
+                                isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                                (forall k: Nat;
+                                   isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                     the_evaluation))
+                                [by discharge given-the-evaluation-at-the-bound]
+                            }
+                          @the-order-implies-the-agreement |
+                            (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                             colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+                            (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                             (forall k: Nat;
+                                isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                                  the_evaluation)))
+                            [by discharge given-the-evaluation-has-the-order]
+                        }
+                      @the-bound-implies-the-agreement |
+                        hasDegreeAtMost(bounded, bound) ->
+                        ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                          colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+                         (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                          (forall k: Nat;
+                             isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                               the_evaluation))))
+                        [by discharge given-the-polynomial-is-bounded]
+                    }
+                  @the-matrix-is-square-implies-the-agreement |
+                    rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+                    (hasDegreeAtMost(bounded, bound) ->
+                     ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                       colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+                      (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                       (forall k: Nat;
+                          isTheEvaluation(bounded, ring_matrix, addNat(bound, k),
+                            the_evaluation)))))
+                    [by discharge given-the-matrix-is-square]
+                }
+              @discharge-the-evaluation |
+                forall the_evaluation: Mat;
+                  rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+                  (hasDegreeAtMost(bounded, bound) ->
+                   ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                     colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+                    (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                     (forall k: Nat;
+                        isTheEvaluation(bounded, ring_matrix, addNat(bound, k), the_evaluation)))))
+                [by generalize generalize-the-evaluation]
+            }
+          @discharge-bound |
+            forall bound: Nat; forall the_evaluation: Mat;
+              rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+              (hasDegreeAtMost(bounded, bound) ->
+               ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                 colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+                (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+                 (forall k: Nat;
+                    isTheEvaluation(bounded, ring_matrix, addNat(bound, k), the_evaluation)))))
+            [by generalize generalize-bound]
+        }
+      @discharge-ring-matrix |
+        forall ring_matrix: Mat; forall bound: Nat; forall the_evaluation: Mat;
+          rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+          (hasDegreeAtMost(bounded, bound) ->
+           ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+             colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+            (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+             (forall k: Nat;
+                isTheEvaluation(bounded, ring_matrix, addNat(bound, k), the_evaluation)))))
+        [by generalize generalize-ring-matrix]
+    }
+  @conclusion |
+    forall bounded: Poly; forall ring_matrix: Mat; forall bound: Nat; forall the_evaluation: Mat;
+      rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+      (hasDegreeAtMost(bounded, bound) ->
+       ((rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+         colsMat(the_evaluation) = rowsMat(ring_matrix)) ->
+        (isTheEvaluation(bounded, ring_matrix, bound, the_evaluation) ->
+         (forall k: Nat; isTheEvaluation(bounded, ring_matrix, addNat(bound, k), the_evaluation)))))
+    [by generalize generalize-bounded]
+qed
+
+// Strategy: every entry of the multiple of a matrix that reads zero is a product with zero.
+lemma aMultipleOfAZeroMatrixReadsZero:
+  forall multiplier: Ring; forall matrix: Mat;
+    readsZero(matrix) -> readsZero(scaleMat(multiplier, matrix))
+proof
+  @a-multiple-has-the-shape |
+    forall other_multiplier: Ring; forall other_matrix: Mat;
+      rowsMat(scaleMat(other_multiplier, other_matrix)) = rowsMat(other_matrix) and
+      colsMat(scaleMat(other_multiplier, other_matrix)) = colsMat(other_matrix)
+    [using theory(mat) aScalarMultipleHasTheShapeOfTheMatrix]
+  @a-multiple-multiplies-the-entries |
+    forall other_multiplier: Ring; forall other_matrix: Mat; forall i, j: Nat;
+      lessThanNat(i, rowsMat(scaleMat(other_multiplier, other_matrix))) ->
+      lessThanNat(j, colsMat(scaleMat(other_multiplier, other_matrix))) ->
+      lessThanNat(i, rowsMat(other_matrix)) ->
+      lessThanNat(j, colsMat(other_matrix)) ->
+      entryMat(scaleMat(other_multiplier, other_matrix), i, j) =
+        mulScalar(other_multiplier, entryMat(other_matrix, i, j))
+    [using theory(mat) aScalarMultipleMultipliesTheEntries]
+  @a-value-times-zero |
+    forall value: Ring; mulScalar(value, ZERO_RING) = ZERO_RING
+    [using theory(commutative) mulZeroRight]
+  @generalize-multiplier |
+    fix multiplier: Ring {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-the-matrix-reads-zero |
+            assume readsZero(matrix) {
+              @the-matrix-reads-zero |
+                readsZero(matrix)
+                [by hypothesis given-the-matrix-reads-zero]
+              @the-multiple-shape |
+                rowsMat(scaleMat(multiplier, matrix)) = rowsMat(matrix) and
+                colsMat(scaleMat(multiplier, matrix)) = colsMat(matrix)
+                [using specialize a-multiple-has-the-shape(multiplier, matrix)]
+              @the-multiple-rows |
+                rowsMat(scaleMat(multiplier, matrix)) = rowsMat(matrix)
+                [by and_lhs the-multiple-shape]
+              @the-multiple-columns |
+                colsMat(scaleMat(multiplier, matrix)) = colsMat(matrix)
+                [by and_rhs the-multiple-shape]
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-the-cell-is-in-the-multiple |
+                        assume (lessThanNat(i, rowsMat(scaleMat(multiplier, matrix))) and
+                           lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))) {
+                          @the-cell-is-in-the-multiple |
+                            lessThanNat(i, rowsMat(scaleMat(multiplier, matrix))) and
+                            lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))
+                            [by hypothesis given-the-cell-is-in-the-multiple]
+                          @i-is-below-the-multiple-rows |
+                            lessThanNat(i, rowsMat(scaleMat(multiplier, matrix)))
+                            [by and_lhs the-cell-is-in-the-multiple]
+                          @j-is-below-the-multiple-columns |
+                            lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))
+                            [by and_rhs the-cell-is-in-the-multiple]
+                          @i-is-below-the-rows |
+                            lessThanNat(i, rowsMat(matrix))
+                            [by rewrite the-multiple-rows i-is-below-the-multiple-rows]
+                          @j-is-below-the-columns |
+                            lessThanNat(j, colsMat(matrix))
+                            [by rewrite the-multiple-columns j-is-below-the-multiple-columns]
+                          @the-cell-is-in-the-matrix |
+                            lessThanNat(i, rowsMat(matrix)) and lessThanNat(j, colsMat(matrix))
+                            [by both i-is-below-the-rows j-is-below-the-columns]
+                          @the-matrix-reads-zero-at-the-cell |
+                            (lessThanNat(i, rowsMat(matrix)) and lessThanNat(j, colsMat(matrix))) ->
+                            entryMat(matrix, i, j) = ZERO_RING
+                            [by apply_at(i, j) the-matrix-reads-zero]
+                          @the-entry-is-zero |
+                            entryMat(matrix, i, j) = ZERO_RING
+                            [by modus_ponens the-matrix-reads-zero-at-the-cell
+                              the-cell-is-in-the-matrix]
+                          @the-entry-of-the-multiple |
+                            entryMat(scaleMat(multiplier, matrix), i, j) =
+                              mulScalar(multiplier, entryMat(matrix, i, j))
+                            [using specialize a-multiple-multiplies-the-entries(multiplier, matrix,
+                              i, j) i-is-below-the-multiple-rows j-is-below-the-multiple-columns
+                              i-is-below-the-rows j-is-below-the-columns]
+                          @the-value-times-zero |
+                            mulScalar(multiplier, ZERO_RING) = ZERO_RING
+                            [using specialize a-value-times-zero(multiplier)]
+                          @conclusion-the-entry-is-zero |
+                            entryMat(scaleMat(multiplier, matrix), i, j) = ZERO_RING
+                            [using simplify the-entry-of-the-multiple the-entry-is-zero
+                              the-value-times-zero]
+                        }
+                      @the-cell-is-in-the-multiple-implies-the-entry-is-zero |
+                        (lessThanNat(i, rowsMat(scaleMat(multiplier, matrix))) and
+                         lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))) ->
+                        (entryMat(scaleMat(multiplier, matrix), i, j) = ZERO_RING)
+                        [by discharge given-the-cell-is-in-the-multiple]
+                    }
+                  @discharge-j |
+                    forall j: Nat;
+                      (lessThanNat(i, rowsMat(scaleMat(multiplier, matrix))) and
+                       lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))) ->
+                      (entryMat(scaleMat(multiplier, matrix), i, j) = ZERO_RING)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i: Nat; forall j: Nat;
+                  (lessThanNat(i, rowsMat(scaleMat(multiplier, matrix))) and
+                   lessThanNat(j, colsMat(scaleMat(multiplier, matrix)))) ->
+                  (entryMat(scaleMat(multiplier, matrix), i, j) = ZERO_RING)
+                [by generalize generalize-i]
+              @conclusion-the-multiple-reads-zero |
+                readsZero(scaleMat(multiplier, matrix))
+                [using tautology discharge-i]
+            }
+          @the-matrix-reads-zero-implies-the-multiple-reads-zero |
+            readsZero(matrix) -> readsZero(scaleMat(multiplier, matrix))
+            [by discharge given-the-matrix-reads-zero]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; readsZero(matrix) -> readsZero(scaleMat(multiplier, matrix))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall multiplier: Ring; forall matrix: Mat;
+      readsZero(matrix) -> readsZero(scaleMat(multiplier, matrix))
+    [by generalize generalize-multiplier]
+qed
+
+// Strategy: the characteristic matrix times its adjugate is the polynomial times the identity, so the
+// evaluation is minus the adjugate's coefficient matrix times the next power, zero above its degree.
+theorem cayleyHamiltonTheorem:
+  forall ring_matrix: Mat;
+    rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+    forall bound: Nat;
+      hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+      forall the_evaluation: Mat;
+        isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+          the_evaluation) ->
+        the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+proof
+  @the-characteristic-shape |
+    forall other_matrix: Mat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      (rows(characteristicMatrix(other_matrix)) = rowsMat(other_matrix) and
+       cols(characteristicMatrix(other_matrix)) = colsMat(other_matrix))
+    [using theory(polynomial) theCharacteristicMatrixHasTheShapeOfTheMatrix]
+  @the-polynomial-is-the-determinant |
+    forall other_matrix: Mat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      characteristicPolynomial(other_matrix) = determinant(characteristicMatrix(other_matrix))
+    [using theory(polynomial) theCharacteristicPolynomialIsTheDeterminantOfTheCharacteristicMatrix]
+  @an-adjugate-exists |
+    forall other_matrix: PolyMat;
+      rows(other_matrix) = cols(other_matrix) ->
+      exists adjugate_matrix: PolyMat; isTheAdjugateOf(adjugate_matrix, other_matrix)
+    [using theory(polynomial) anAdjugateExists]
+  @the-adjugate-product |
+    forall other_matrix: PolyMat; forall other_adjugate: PolyMat;
+      (rows(other_matrix) = cols(other_matrix) and isTheAdjugateOf(other_adjugate, other_matrix)) ->
+      mul(other_adjugate, other_matrix) =
+        scale(determinant(other_matrix), identity(rows(other_matrix)))
+    [using theory(polynomial) theProductOfTheAdjugateAndAMatrixIsTheDeterminantTimesTheIdentity]
+  @the-telescope-law |
+    forall polynomial_matrix: PolyMat; forall other_ring_matrix: Mat; forall other_polynomial: Poly;
+      rowsMat(other_ring_matrix) = colsMat(other_ring_matrix) ->
+      cols(polynomial_matrix) = rows(characteristicMatrix(other_ring_matrix)) ->
+      mul(polynomial_matrix, characteristicMatrix(other_ring_matrix)) =
+        scale(other_polynomial, identity(rowsMat(other_ring_matrix))) ->
+      forall index: Nat; forall other_evaluation: Mat;
+        isTheEvaluation(other_polynomial, other_ring_matrix, index, other_evaluation) ->
+        (colsMat(coefficientMatrix(polynomial_matrix, index)) =
+           rowsMat(matrixPower(other_ring_matrix, succNat(index))) and
+         other_evaluation =
+           scaleMat(negRing(ONE_RING),
+             mulMat(coefficientMatrix(polynomial_matrix, index),
+               matrixPower(other_ring_matrix, succNat(index)))))
+    [using theory(polynomial) theEvaluationOfAPolynomialAgainstTheCharacteristicMatrixTelescopes]
+  @the-evaluation-extends-law |
+    forall bounded: Poly; forall other_ring_matrix: Mat; forall other_bound: Nat;
+    forall other_evaluation: Mat;
+      rowsMat(other_ring_matrix) = colsMat(other_ring_matrix) ->
+      hasDegreeAtMost(bounded, other_bound) ->
+      (rowsMat(other_evaluation) = rowsMat(other_ring_matrix) and
+       colsMat(other_evaluation) = rowsMat(other_ring_matrix)) ->
+      isTheEvaluation(bounded, other_ring_matrix, other_bound, other_evaluation) ->
+      forall k: Nat;
+        isTheEvaluation(bounded, other_ring_matrix, addNat(other_bound, k), other_evaluation)
+    [by cite aBoundedPolynomialHasTheSameEvaluationAtEveryHigherExponent]
+  @the-common-bound |
+    forall other_matrix: PolyMat; exists other_bound: Nat; forall i, j: Nat;
+      lessThanNat(i, rows(other_matrix)) ->
+      lessThanNat(j, cols(other_matrix)) ->
+      hasDegreeAtMost(entry(other_matrix, i, j), other_bound)
+    [using theory(polynomial) aMatrixOfPolynomialsHasACommonDegreeBound]
+  @the-coefficient-matrix-above-the-bound-is-zero |
+    forall other_matrix: PolyMat; forall other_bound: Nat; forall k: Nat;
+      (forall i, j: Nat;
+         lessThanNat(i, rows(other_matrix)) ->
+         lessThanNat(j, cols(other_matrix)) ->
+         hasDegreeAtMost(entry(other_matrix, i, j), other_bound)) ->
+      lessThanNat(other_bound, k) ->
+      coefficientMatrix(other_matrix, k) = zeroMat(rows(other_matrix), cols(other_matrix))
+    [using theory(polynomial) aCoefficientMatrixAboveTheDegreeBoundIsZero]
+  @the-coefficient-shape |
+    forall other_matrix: PolyMat; forall index: Nat;
+      rowsMat(coefficientMatrix(other_matrix, index)) = rows(other_matrix) and
+      colsMat(coefficientMatrix(other_matrix, index)) = cols(other_matrix)
+    [using theory(polynomial) aCoefficientMatrixHasTheShapeOfTheMatrix]
+  @the-power-shape |
+    forall other_matrix: Mat; forall index: Nat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      (rowsMat(matrixPower(other_matrix, index)) = rowsMat(other_matrix) and
+       colsMat(matrixPower(other_matrix, index)) = rowsMat(other_matrix))
+    [using theory(mat) aMatrixPowerHasTheShapeOfItsMatrix]
+  @the-product-shape |
+    forall first: Mat; forall second: Mat;
+      colsMat(first) = rowsMat(second) ->
+      (rowsMat(mulMat(first, second)) = rowsMat(first) and
+       colsMat(mulMat(first, second)) = colsMat(second))
+    [using theory(mat) aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond]
+  @a-multiple-has-the-shape |
+    forall other_multiplier: Ring; forall other_matrix: Mat;
+      rowsMat(scaleMat(other_multiplier, other_matrix)) = rowsMat(other_matrix) and
+      colsMat(scaleMat(other_multiplier, other_matrix)) = colsMat(other_matrix)
+    [using theory(mat) aScalarMultipleHasTheShapeOfTheMatrix]
+  @the-zero-matrix-shape |
+    forall row_count: Nat; forall column_count: Nat;
+      rowsMat(zeroMat(row_count, column_count)) = row_count and
+      colsMat(zeroMat(row_count, column_count)) = column_count
+    [using theory(mat) aZeroMatrixHasItsShape]
+  @the-zero-matrix-reads-zero |
+    forall row_count: Nat; forall column_count: Nat; readsZero(zeroMat(row_count, column_count))
+    [using theory(mat) aZeroMatrixReadsZero]
+  @a-product-with-a-zero-first-factor |
+    forall first: Mat; forall second: Mat;
+      colsMat(first) = rowsMat(second) -> readsZero(first) -> readsZero(mulMat(first, second))
+    [using theory(mat) aProductWithAZeroFirstFactorReadsZero]
+  @a-multiple-of-a-zero-matrix-reads-zero |
+    forall multiplier: Ring; forall other_matrix: Mat;
+      readsZero(other_matrix) -> readsZero(scaleMat(multiplier, other_matrix))
+    [by cite aMultipleOfAZeroMatrixReadsZero]
+  @two-zero-matrices-are-equal |
+    forall first: Mat; forall second: Mat;
+      (rowsMat(first) = rowsMat(second) and colsMat(first) = colsMat(second)) ->
+      readsZero(first) ->
+      readsZero(second) ->
+      first = second
+    [using theory(mat) twoMatricesOfOneShapeThatReadZeroAreEqual]
+  @generalize-ring-matrix |
+    fix ring_matrix: Mat {
+      @given-the-matrix-is-square |
+        assume rowsMat(ring_matrix) = colsMat(ring_matrix) {
+          @the-matrix-is-square |
+            rowsMat(ring_matrix) = colsMat(ring_matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @generalize-bound |
+            fix bound: Nat {
+              @given-the-polynomial-is-bounded |
+                assume hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) {
+                  @the-polynomial-is-bounded |
+                    hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound)
+                    [by hypothesis given-the-polynomial-is-bounded]
+                  @generalize-the-evaluation |
+                    fix the_evaluation: Mat {
+                      @given-the-evaluation-at-the-bound |
+                        assume isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix,
+                            bound, the_evaluation) {
+                          @the-evaluation-at-the-bound |
+                            isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix,
+                              bound, the_evaluation)
+                            [by hypothesis given-the-evaluation-at-the-bound]
+                          @the-matrix-shape |
+                            rows(characteristicMatrix(ring_matrix)) = rowsMat(ring_matrix) and
+                            cols(characteristicMatrix(ring_matrix)) = colsMat(ring_matrix)
+                            [using specialize the-characteristic-shape(ring_matrix)
+                              the-matrix-is-square]
+                          @the-matrix-rows |
+                            rows(characteristicMatrix(ring_matrix)) = rowsMat(ring_matrix)
+                            [by and_lhs the-matrix-shape]
+                          @the-matrix-columns |
+                            cols(characteristicMatrix(ring_matrix)) = colsMat(ring_matrix)
+                            [by and_rhs the-matrix-shape]
+                          @the-matrix-rows-are-the-columns-of-the-matrix |
+                            rows(characteristicMatrix(ring_matrix)) = colsMat(ring_matrix)
+                            [by rewrite the-matrix-is-square the-matrix-rows]
+                          @the-characteristic-matrix-is-square |
+                            rows(characteristicMatrix(ring_matrix)) =
+                              cols(characteristicMatrix(ring_matrix))
+                            [by rewrite the-matrix-columns
+                              the-matrix-rows-are-the-columns-of-the-matrix]
+                          @the-adjugate-exists-at-the-characteristic-matrix |
+                            rows(characteristicMatrix(ring_matrix)) =
+                              cols(characteristicMatrix(ring_matrix)) ->
+                            exists adjugate_matrix: PolyMat;
+                              isTheAdjugateOf(adjugate_matrix, characteristicMatrix(ring_matrix))
+                            [by apply_at(characteristicMatrix(ring_matrix)) an-adjugate-exists]
+                          @the-adjugate-exists |
+                            exists adjugate_matrix: PolyMat;
+                              isTheAdjugateOf(adjugate_matrix, characteristicMatrix(ring_matrix))
+                            [by modus_ponens the-adjugate-exists-at-the-characteristic-matrix
+                              the-characteristic-matrix-is-square]
+                          @with-witness-characteristic-adjugate |
+                            unpack characteristic_adjugate: PolyMat from the-adjugate-exists {
+                              @the-adjugate |
+                                isTheAdjugateOf(characteristic_adjugate,
+                                  characteristicMatrix(ring_matrix))
+                                [by hypothesis with-witness-characteristic-adjugate]
+                              @the-adjugate-shape |
+                                rows(characteristic_adjugate) =
+                                  rows(characteristicMatrix(ring_matrix)) and
+                                cols(characteristic_adjugate) =
+                                  cols(characteristicMatrix(ring_matrix))
+                                [by and_lhs the-adjugate]
+                              @the-adjugate-shape-rows |
+                                rows(characteristic_adjugate) =
+                                  rows(characteristicMatrix(ring_matrix))
+                                [by and_lhs the-adjugate-shape]
+                              @the-adjugate-columns |
+                                cols(characteristic_adjugate) =
+                                  cols(characteristicMatrix(ring_matrix))
+                                [by and_rhs the-adjugate-shape]
+                              @the-adjugate-columns-are-the-columns-of-the-matrix |
+                                cols(characteristic_adjugate) = colsMat(ring_matrix)
+                                [by rewrite the-matrix-columns the-adjugate-columns]
+                              @the-adjugate-meets-the-matrix |
+                                cols(characteristic_adjugate) =
+                                  rows(characteristicMatrix(ring_matrix))
+                                [by rewrite the-matrix-rows-are-the-columns-of-the-matrix
+                                  the-adjugate-columns-are-the-columns-of-the-matrix]
+                              @the-adjugate-and-the-square |
+                                rows(characteristicMatrix(ring_matrix)) =
+                                  cols(characteristicMatrix(ring_matrix)) and
+                                isTheAdjugateOf(characteristic_adjugate,
+                                  characteristicMatrix(ring_matrix))
+                                [by both the-characteristic-matrix-is-square the-adjugate]
+                              @the-adjugate-product-at-the-matrix |
+                                mul(characteristic_adjugate, characteristicMatrix(ring_matrix)) =
+                                  scale(determinant(characteristicMatrix(ring_matrix)),
+                                    identity(rows(characteristicMatrix(ring_matrix))))
+                                [using specialize the-adjugate-product(
+                                  characteristicMatrix(ring_matrix), characteristic_adjugate)
+                                  the-adjugate-and-the-square]
+                              @the-polynomial-is-the-determinant-at-the-matrix |
+                                characteristicPolynomial(ring_matrix) =
+                                  determinant(characteristicMatrix(ring_matrix))
+                                [using specialize the-polynomial-is-the-determinant(ring_matrix)
+                                  the-matrix-is-square]
+                              @the-product-is-the-multiple |
+                                mul(characteristic_adjugate, characteristicMatrix(ring_matrix)) =
+                                  scale(characteristicPolynomial(ring_matrix),
+                                    identity(rowsMat(ring_matrix)))
+                                [using simplify the-adjugate-product-at-the-matrix
+                                  the-polynomial-is-the-determinant-at-the-matrix the-matrix-rows]
+                              @the-telescope |
+                                forall index: Nat; forall other_evaluation: Mat;
+                                  isTheEvaluation(characteristicPolynomial(ring_matrix),
+                                    ring_matrix, index, other_evaluation) ->
+                                  (colsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                     rowsMat(matrixPower(ring_matrix, succNat(index))) and
+                                   other_evaluation =
+                                     scaleMat(negRing(ONE_RING),
+                                       mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                         matrixPower(ring_matrix, succNat(index)))))
+                                [using specialize the-telescope-law(characteristic_adjugate,
+                                  ring_matrix, characteristicPolynomial(ring_matrix))
+                                  the-matrix-is-square the-adjugate-meets-the-matrix
+                                  the-product-is-the-multiple]
+                              @generalize-index |
+                                fix index: Nat {
+                                  @given-the-term-meets-the-power |
+                                    assume colsMat(
+                                        coefficientMatrix(characteristic_adjugate, index)) =
+                                        rowsMat(matrixPower(ring_matrix, succNat(index))) {
+                                      @the-term-meets-the-power |
+                                        colsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                          rowsMat(matrixPower(ring_matrix, succNat(index)))
+                                        [by hypothesis given-the-term-meets-the-power]
+                                      @the-coefficient-shape-at-the-index |
+                                        rowsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                          rows(characteristic_adjugate) and
+                                        colsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                          cols(characteristic_adjugate)
+                                        [using specialize the-coefficient-shape(
+                                          characteristic_adjugate, index)]
+                                      @the-coefficient-rows |
+                                        rowsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                          rows(characteristic_adjugate)
+                                        [by and_lhs the-coefficient-shape-at-the-index]
+                                      @the-power-shape-at-the-index |
+                                        rowsMat(matrixPower(ring_matrix, succNat(index))) =
+                                          rowsMat(ring_matrix) and
+                                        colsMat(matrixPower(ring_matrix, succNat(index))) =
+                                          rowsMat(ring_matrix)
+                                        [using specialize the-power-shape(ring_matrix,
+                                          succNat(index)) the-matrix-is-square]
+                                      @the-power-columns |
+                                        colsMat(matrixPower(ring_matrix, succNat(index))) =
+                                          rowsMat(ring_matrix)
+                                        [by and_rhs the-power-shape-at-the-index]
+                                      @the-product-shape-at-the-index |
+                                        rowsMat(
+                                          mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                            matrixPower(ring_matrix, succNat(index)))) =
+                                          rowsMat(
+                                            coefficientMatrix(characteristic_adjugate, index)) and
+                                        colsMat(
+                                          mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                            matrixPower(ring_matrix, succNat(index)))) =
+                                          colsMat(matrixPower(ring_matrix, succNat(index)))
+                                        [using specialize the-product-shape(
+                                          coefficientMatrix(characteristic_adjugate, index),
+                                          matrixPower(ring_matrix, succNat(index)))
+                                          the-term-meets-the-power]
+                                      @the-product-rows |
+                                        rowsMat(
+                                          mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                            matrixPower(ring_matrix, succNat(index)))) =
+                                          rowsMat(coefficientMatrix(characteristic_adjugate, index))
+                                        [by and_lhs the-product-shape-at-the-index]
+                                      @the-product-columns |
+                                        colsMat(
+                                          mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                            matrixPower(ring_matrix, succNat(index)))) =
+                                          colsMat(matrixPower(ring_matrix, succNat(index)))
+                                        [by and_rhs the-product-shape-at-the-index]
+                                      @the-negation-shape |
+                                        rowsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index)))) and
+                                        colsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          colsMat(
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))
+                                        [using specialize a-multiple-has-the-shape(
+                                          negRing(ONE_RING),
+                                          mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                            matrixPower(ring_matrix, succNat(index))))]
+                                      @the-negation-rows |
+                                        rowsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))
+                                        [by and_lhs the-negation-shape]
+                                      @the-negation-columns |
+                                        colsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          colsMat(
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))
+                                        [by and_rhs the-negation-shape]
+                                      @the-term-has-the-order-of-the-rows |
+                                        rowsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(ring_matrix)
+                                        [using simplify the-negation-rows the-product-rows
+                                          the-coefficient-rows the-adjugate-shape-rows
+                                          the-matrix-rows]
+                                      @the-term-has-the-order-of-the-columns |
+                                        colsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(ring_matrix)
+                                        [using simplify the-negation-columns the-product-columns
+                                          the-power-columns]
+                                      @conclusion-the-term-has-the-order |
+                                        rowsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(ring_matrix) and
+                                        colsMat(
+                                          scaleMat(negRing(ONE_RING),
+                                            mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                              matrixPower(ring_matrix, succNat(index))))) =
+                                          rowsMat(ring_matrix)
+                                        [by both the-term-has-the-order-of-the-rows
+                                          the-term-has-the-order-of-the-columns]
+                                    }
+                                  @the-term-meets-the-power-implies-the-order |
+                                    colsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                      rowsMat(matrixPower(ring_matrix, succNat(index))) ->
+                                    (rowsMat(
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                           matrixPower(ring_matrix, succNat(index))))) =
+                                       rowsMat(ring_matrix) and
+                                     colsMat(
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                           matrixPower(ring_matrix, succNat(index))))) =
+                                       rowsMat(ring_matrix))
+                                    [by discharge given-the-term-meets-the-power]
+                                }
+                              @discharge-index |
+                                forall index: Nat;
+                                  colsMat(coefficientMatrix(characteristic_adjugate, index)) =
+                                    rowsMat(matrixPower(ring_matrix, succNat(index))) ->
+                                  (rowsMat(
+                                     scaleMat(negRing(ONE_RING),
+                                       mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                         matrixPower(ring_matrix, succNat(index))))) =
+                                     rowsMat(ring_matrix) and
+                                   colsMat(
+                                     scaleMat(negRing(ONE_RING),
+                                       mulMat(coefficientMatrix(characteristic_adjugate, index),
+                                         matrixPower(ring_matrix, succNat(index))))) =
+                                     rowsMat(ring_matrix))
+                                [by generalize generalize-index]
+                              @the-common-bound-exists |
+                                exists common_bound: Nat;
+                                  (forall i, j: Nat;
+                                     lessThanNat(i, rows(characteristic_adjugate)) ->
+                                     lessThanNat(j, cols(characteristic_adjugate)) ->
+                                     hasDegreeAtMost(entry(characteristic_adjugate, i, j),
+                                       common_bound))
+                                [using specialize the-common-bound(characteristic_adjugate)]
+                              @with-witness-common-bound |
+                                unpack common_bound: Nat from the-common-bound-exists {
+                                  @the-bound-holds |
+                                    (forall i, j: Nat;
+                                       lessThanNat(i, rows(characteristic_adjugate)) ->
+                                       lessThanNat(j, cols(characteristic_adjugate)) ->
+                                       hasDegreeAtMost(entry(characteristic_adjugate, i, j),
+                                         common_bound))
+                                    [by hypothesis with-witness-common-bound]
+                                  @the-telescope-at-the-bound |
+                                    (colsMat(coefficientMatrix(characteristic_adjugate, bound)) =
+                                       rowsMat(matrixPower(ring_matrix, succNat(bound))) and
+                                     the_evaluation =
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(coefficientMatrix(characteristic_adjugate, bound),
+                                           matrixPower(ring_matrix, succNat(bound)))))
+                                    [using specialize the-telescope(bound, the_evaluation)
+                                      the-evaluation-at-the-bound]
+                                  @the-term-meets-the-power-at-the-bound |
+                                    colsMat(coefficientMatrix(characteristic_adjugate, bound)) =
+                                      rowsMat(matrixPower(ring_matrix, succNat(bound)))
+                                    [by and_lhs the-telescope-at-the-bound]
+                                  @the-evaluation-is-the-term-at-the-bound |
+                                    the_evaluation =
+                                      scaleMat(negRing(ONE_RING),
+                                        mulMat(coefficientMatrix(characteristic_adjugate, bound),
+                                          matrixPower(ring_matrix, succNat(bound))))
+                                    [by and_rhs the-telescope-at-the-bound]
+                                  @the-term-has-the-order-at-the-bound |
+                                    (rowsMat(
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(coefficientMatrix(characteristic_adjugate, bound),
+                                           matrixPower(ring_matrix, succNat(bound))))) =
+                                       rowsMat(ring_matrix) and
+                                     colsMat(
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(coefficientMatrix(characteristic_adjugate, bound),
+                                           matrixPower(ring_matrix, succNat(bound))))) =
+                                       rowsMat(ring_matrix))
+                                    [using specialize discharge-index(bound)
+                                      the-term-meets-the-power-at-the-bound]
+                                  @the-evaluation-has-the-order |
+                                    (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                                     colsMat(the_evaluation) = rowsMat(ring_matrix))
+                                    [by rewrite the-evaluation-is-the-term-at-the-bound
+                                      the-term-has-the-order-at-the-bound]
+                                  @the-evaluation-extends |
+                                    forall k: Nat;
+                                      isTheEvaluation(characteristicPolynomial(ring_matrix),
+                                        ring_matrix, addNat(bound, k), the_evaluation)
+                                    [using specialize the-evaluation-extends-law(
+                                      characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                                      the_evaluation) the-matrix-is-square the-polynomial-is-bounded
+                                      the-evaluation-has-the-order the-evaluation-at-the-bound]
+                                  @the-index-is-above-the-bound |
+                                    lessThanNat(common_bound, addNat(bound, succNat(common_bound)))
+                                    [using arithmetic(peano)]
+                                  @the-evaluation-at-the-big-index |
+                                    isTheEvaluation(characteristicPolynomial(ring_matrix),
+                                      ring_matrix, addNat(bound, succNat(common_bound)),
+                                      the_evaluation)
+                                    [using specialize the-evaluation-extends(succNat(common_bound))]
+                                  @the-telescope-at-the-big-index |
+                                    (colsMat(
+                                       coefficientMatrix(characteristic_adjugate,
+                                         addNat(bound, succNat(common_bound)))) =
+                                       rowsMat(
+                                         matrixPower(ring_matrix,
+                                           succNat(addNat(bound, succNat(common_bound))))) and
+                                     the_evaluation =
+                                       scaleMat(negRing(ONE_RING),
+                                         mulMat(
+                                           coefficientMatrix(characteristic_adjugate,
+                                             addNat(bound, succNat(common_bound))),
+                                           matrixPower(ring_matrix,
+                                             succNat(addNat(bound, succNat(common_bound)))))))
+                                    [using specialize the-telescope(
+                                      addNat(bound, succNat(common_bound)), the_evaluation)
+                                      the-evaluation-at-the-big-index]
+                                  @the-big-term-meets-the-power |
+                                    colsMat(
+                                      coefficientMatrix(characteristic_adjugate,
+                                        addNat(bound, succNat(common_bound)))) =
+                                      rowsMat(
+                                        matrixPower(ring_matrix,
+                                          succNat(addNat(bound, succNat(common_bound)))))
+                                    [by and_lhs the-telescope-at-the-big-index]
+                                  @the-evaluation-is-the-big-term |
+                                    the_evaluation =
+                                      scaleMat(negRing(ONE_RING),
+                                        mulMat(
+                                          coefficientMatrix(characteristic_adjugate,
+                                            addNat(bound, succNat(common_bound))),
+                                          matrixPower(ring_matrix,
+                                            succNat(addNat(bound, succNat(common_bound))))))
+                                    [by and_rhs the-telescope-at-the-big-index]
+                                  @the-big-coefficient-is-zero |
+                                    coefficientMatrix(characteristic_adjugate,
+                                      addNat(bound, succNat(common_bound))) =
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate))
+                                    [using specialize the-coefficient-matrix-above-the-bound-is-zero(
+                                      characteristic_adjugate, common_bound,
+                                      addNat(bound, succNat(common_bound))) the-bound-holds
+                                      the-index-is-above-the-bound]
+                                  @the-zero-shape |
+                                    rowsMat(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate))) =
+                                      rows(characteristic_adjugate) and
+                                    colsMat(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate))) =
+                                      cols(characteristic_adjugate)
+                                    [using specialize the-zero-matrix-shape(
+                                      rows(characteristic_adjugate), cols(characteristic_adjugate))]
+                                  @the-zero-columns |
+                                    colsMat(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate))) =
+                                      cols(characteristic_adjugate)
+                                    [by and_rhs the-zero-shape]
+                                  @the-power-shape-at-the-big-index |
+                                    rowsMat(
+                                      matrixPower(ring_matrix,
+                                        succNat(addNat(bound, succNat(common_bound))))) =
+                                      rowsMat(ring_matrix) and
+                                    colsMat(
+                                      matrixPower(ring_matrix,
+                                        succNat(addNat(bound, succNat(common_bound))))) =
+                                      rowsMat(ring_matrix)
+                                    [using specialize the-power-shape(ring_matrix,
+                                      succNat(addNat(bound, succNat(common_bound))))
+                                      the-matrix-is-square]
+                                  @the-big-power-rows |
+                                    rowsMat(
+                                      matrixPower(ring_matrix,
+                                        succNat(addNat(bound, succNat(common_bound))))) =
+                                      rowsMat(ring_matrix)
+                                    [by and_lhs the-power-shape-at-the-big-index]
+                                  @the-adjugate-columns-are-the-order |
+                                    cols(characteristic_adjugate) = rowsMat(ring_matrix)
+                                    [using simplify the-adjugate-meets-the-matrix the-matrix-rows]
+                                  @the-adjugate-columns-meet-the-power |
+                                    cols(characteristic_adjugate) =
+                                      rowsMat(
+                                        matrixPower(ring_matrix,
+                                          succNat(addNat(bound, succNat(common_bound)))))
+                                    [using simplify the-adjugate-columns-are-the-order
+                                      the-big-power-rows]
+                                  @the-zero-meets-the-power |
+                                    colsMat(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate))) =
+                                      rowsMat(
+                                        matrixPower(ring_matrix,
+                                          succNat(addNat(bound, succNat(common_bound)))))
+                                    [by rewrite the-zero-columns
+                                      the-adjugate-columns-meet-the-power]
+                                  @the-zero-reads-zero |
+                                    readsZero(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate)))
+                                    [using specialize the-zero-matrix-reads-zero(
+                                      rows(characteristic_adjugate), cols(characteristic_adjugate))]
+                                  @the-zero-product-reads-zero |
+                                    readsZero(
+                                      mulMat(
+                                        zeroMat(rows(characteristic_adjugate),
+                                          cols(characteristic_adjugate)),
+                                        matrixPower(ring_matrix,
+                                          succNat(addNat(bound, succNat(common_bound))))))
+                                    [using specialize a-product-with-a-zero-first-factor(
+                                      zeroMat(rows(characteristic_adjugate),
+                                        cols(characteristic_adjugate)),
+                                      matrixPower(ring_matrix,
+                                        succNat(addNat(bound, succNat(common_bound)))))
+                                      the-zero-meets-the-power the-zero-reads-zero]
+                                  @the-negated-product-reads-zero |
+                                    readsZero(
+                                      scaleMat(negRing(ONE_RING),
+                                        mulMat(
+                                          zeroMat(rows(characteristic_adjugate),
+                                            cols(characteristic_adjugate)),
+                                          matrixPower(ring_matrix,
+                                            succNat(addNat(bound, succNat(common_bound)))))))
+                                    [using specialize a-multiple-of-a-zero-matrix-reads-zero(
+                                      negRing(ONE_RING),
+                                      mulMat(
+                                        zeroMat(rows(characteristic_adjugate),
+                                          cols(characteristic_adjugate)),
+                                        matrixPower(ring_matrix,
+                                          succNat(addNat(bound, succNat(common_bound))))))
+                                      the-zero-product-reads-zero]
+                                  @the-evaluation-is-the-zero-term |
+                                    the_evaluation =
+                                      scaleMat(negRing(ONE_RING),
+                                        mulMat(
+                                          zeroMat(rows(characteristic_adjugate),
+                                            cols(characteristic_adjugate)),
+                                          matrixPower(ring_matrix,
+                                            succNat(addNat(bound, succNat(common_bound))))))
+                                    [using simplify the-evaluation-is-the-big-term
+                                      the-big-coefficient-is-zero]
+                                  @the-evaluation-reads-zero |
+                                    readsZero(the_evaluation)
+                                    [by rewrite the-evaluation-is-the-zero-term
+                                      the-negated-product-reads-zero]
+                                  @the-zero-matrix-of-the-order-reads-zero |
+                                    readsZero(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                                    [using specialize the-zero-matrix-reads-zero(
+                                      rowsMat(ring_matrix), rowsMat(ring_matrix))]
+                                  @the-zero-matrix-of-the-order-shape |
+                                    rowsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))) =
+                                      rowsMat(ring_matrix) and
+                                    colsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))) =
+                                      rowsMat(ring_matrix)
+                                    [using specialize the-zero-matrix-shape(rowsMat(ring_matrix),
+                                      rowsMat(ring_matrix))]
+                                  @the-zero-matrix-of-the-order-rows |
+                                    rowsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))) =
+                                      rowsMat(ring_matrix)
+                                    [by and_lhs the-zero-matrix-of-the-order-shape]
+                                  @the-zero-matrix-of-the-order-columns |
+                                    colsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))) =
+                                      rowsMat(ring_matrix)
+                                    [by and_rhs the-zero-matrix-of-the-order-shape]
+                                  @the-evaluation-rows |
+                                    rowsMat(the_evaluation) = rowsMat(ring_matrix)
+                                    [by and_lhs the-evaluation-has-the-order]
+                                  @the-evaluation-columns |
+                                    colsMat(the_evaluation) = rowsMat(ring_matrix)
+                                    [by and_rhs the-evaluation-has-the-order]
+                                  @the-shapes-agree-rows |
+                                    rowsMat(the_evaluation) =
+                                      rowsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                                    [using simplify the-evaluation-rows
+                                      the-zero-matrix-of-the-order-rows]
+                                  @the-shapes-agree-columns |
+                                    colsMat(the_evaluation) =
+                                      colsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                                    [using simplify the-evaluation-columns
+                                      the-zero-matrix-of-the-order-columns]
+                                  @the-shapes-agree |
+                                    rowsMat(the_evaluation) =
+                                      rowsMat(
+                                        zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))) and
+                                    colsMat(the_evaluation) =
+                                      colsMat(zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                                    [by both the-shapes-agree-rows the-shapes-agree-columns]
+                                  @conclusion-the-evaluation-is-zero |
+                                    the_evaluation =
+                                      zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                                    [using specialize two-zero-matrices-are-equal(the_evaluation,
+                                      zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                                      the-shapes-agree the-evaluation-reads-zero
+                                      the-zero-matrix-of-the-order-reads-zero]
+                                }
+                              @conclusion-the-evaluation-is-zero-above |
+                                the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                                [by unpacked with-witness-common-bound]
+                            }
+                          @conclusion-the-evaluation-is-zero-over-the-adjugate |
+                            the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                            [by unpacked with-witness-characteristic-adjugate]
+                        }
+                      @the-evaluation-at-the-bound-implies-zero |
+                        isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                          the_evaluation) ->
+                        the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                        [by discharge given-the-evaluation-at-the-bound]
+                    }
+                  @discharge-the-evaluation |
+                    forall the_evaluation: Mat;
+                      isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                        the_evaluation) ->
+                      the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))
+                    [by generalize generalize-the-evaluation]
+                }
+              @the-polynomial-is-bounded-implies-zero |
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+                (forall the_evaluation: Mat;
+                   isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                     the_evaluation) ->
+                   the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+                [by discharge given-the-polynomial-is-bounded]
+            }
+          @discharge-bound |
+            forall bound: Nat;
+              hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+              (forall the_evaluation: Mat;
+                 isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                   the_evaluation) ->
+                 the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix)))
+            [by generalize generalize-bound]
+        }
+      @the-matrix-is-square-implies-zero |
+        rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+        (forall bound: Nat;
+           hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+           (forall the_evaluation: Mat;
+              isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                the_evaluation) ->
+              the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall ring_matrix: Mat;
+      rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+      (forall bound: Nat;
+         hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) ->
+         (forall the_evaluation: Mat;
+            isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+              the_evaluation) ->
+            the_evaluation = zeroMat(rowsMat(ring_matrix), rowsMat(ring_matrix))))
+    [by generalize generalize-ring-matrix]
+qed
+
+// Strategy: a polynomial has a degree bound, and a square matrix has an evaluation at every exponent.
+theorem theCharacteristicPolynomialOfASquareMatrixHasAnEvaluationAtADegreeBound:
+  forall ring_matrix: Mat;
+    rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+    (exists degree_bound: Nat;
+       hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) and
+       (exists the_evaluation: Mat;
+          isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+            the_evaluation) and
+          (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+           colsMat(the_evaluation) = rowsMat(ring_matrix))))
+proof
+  @a-degree-bound-exists |
+    forall other_polynomial: Poly; exists other_bound: Nat;
+      hasDegreeAtMost(other_polynomial, other_bound)
+    [using theory(polynomial) aPolynomialHasADegreeBound]
+  @an-evaluation-exists |
+    forall other_polynomial: Poly; forall other_matrix: Mat;
+      rowsMat(other_matrix) = colsMat(other_matrix) ->
+      forall k: Nat; exists other_evaluation: Mat;
+        isTheEvaluation(other_polynomial, other_matrix, k, other_evaluation) and
+        (rowsMat(other_evaluation) = rowsMat(other_matrix) and
+         colsMat(other_evaluation) = rowsMat(other_matrix))
+    [using theory(polynomial) anEvaluationExists]
+  @generalize-ring-matrix |
+    fix ring_matrix: Mat {
+      @given-the-matrix-is-square |
+        assume rowsMat(ring_matrix) = colsMat(ring_matrix) {
+          @the-matrix-is-square |
+            rowsMat(ring_matrix) = colsMat(ring_matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @the-polynomial-bound-exists |
+            exists bound: Nat; hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound)
+            [using specialize a-degree-bound-exists(characteristicPolynomial(ring_matrix))]
+          @with-degree-bound |
+            unpack bound: Nat from the-polynomial-bound-exists {
+              @the-polynomial-is-bounded |
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound)
+                [by hypothesis with-degree-bound]
+              @the-evaluation-at-the-bound |
+                exists the_evaluation: Mat;
+                  isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                    the_evaluation) and
+                  (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                   colsMat(the_evaluation) = rowsMat(ring_matrix))
+                [using specialize an-evaluation-exists(characteristicPolynomial(ring_matrix),
+                  ring_matrix, bound) the-matrix-is-square]
+              @the-bound-and-the-evaluation |
+                hasDegreeAtMost(characteristicPolynomial(ring_matrix), bound) and
+                (exists the_evaluation: Mat;
+                   isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, bound,
+                     the_evaluation) and
+                   (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                    colsMat(the_evaluation) = rowsMat(ring_matrix)))
+                [by both the-polynomial-is-bounded the-evaluation-at-the-bound]
+              @conclusion-the-bound-has-an-evaluation |
+                exists degree_bound: Nat;
+                  hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) and
+                  (exists the_evaluation: Mat;
+                     isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix,
+                       degree_bound, the_evaluation) and
+                     (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                      colsMat(the_evaluation) = rowsMat(ring_matrix)))
+                [by witness(bound) the-bound-and-the-evaluation]
+            }
+          @conclusion-the-bound-has-an-evaluation-above |
+            exists degree_bound: Nat;
+              hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) and
+              (exists the_evaluation: Mat;
+                 isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+                   the_evaluation) and
+                 (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+                  colsMat(the_evaluation) = rowsMat(ring_matrix)))
+            [by unpacked with-degree-bound]
+        }
+      @the-matrix-is-square-implies-the-bound-has-an-evaluation |
+        rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+        (exists degree_bound: Nat;
+           hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) and
+           (exists the_evaluation: Mat;
+              isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+                the_evaluation) and
+              (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+               colsMat(the_evaluation) = rowsMat(ring_matrix))))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall ring_matrix: Mat;
+      rowsMat(ring_matrix) = colsMat(ring_matrix) ->
+      (exists degree_bound: Nat;
+         hasDegreeAtMost(characteristicPolynomial(ring_matrix), degree_bound) and
+         (exists the_evaluation: Mat;
+            isTheEvaluation(characteristicPolynomial(ring_matrix), ring_matrix, degree_bound,
+              the_evaluation) and
+            (rowsMat(the_evaluation) = rowsMat(ring_matrix) and
+             colsMat(the_evaluation) = rowsMat(ring_matrix))))
+    [by generalize generalize-ring-matrix]
+qed

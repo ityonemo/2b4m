@@ -1,0 +1,873 @@
+// std/mat/polynomial/coefficient-product.b4m — THE COEFFICIENT MATRIX OF A PRODUCT WITH AN
+// EMBEDDING.
+//
+// The coefficient matrix at k of the product of a matrix of polynomials with the embedding of a
+// matrix of coefficients is the product of the coefficient matrix at k with that matrix. At each
+// cell the polynomial product is a segment sum of polynomials, whose coefficient at k is the segment
+// sum of the coefficients at k; the constant polynomial of an entry scales each coefficient by it.
+//
+// `rows` and `cols` are the established short names of the row count and the column count, kept for
+// every layer of matrices; the matrices of coefficients carry the suffix `Mat`.
+
+theory polynomial <<< "std/mat/polynomial.b4m" // the root of this domain, which forwards the names the proofs use
+theory mat <<< "std/mat.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory ring_segment <<< "std/set/monoid/ring/segment.b4m" // the proofs cite its model
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort Ring = ring_poly.Ring
+sort Poly = ring_poly.Poly
+sort Mat = mat.Mat
+sort PolyMat = polynomial.PolyMat
+sort PolyFamily = polynomial.PolyFamily
+sort RingMap = ring_poly.RingMap
+
+const ZERO = peano.ZERO
+const ZERO_POLY = polynomial.ZERO_POLY
+const ZERO_RING = ring_poly.ZERO_RING
+
+oper succ = peano.succ
+oper coeff = ring_poly.coeff
+oper monomial = ring_poly.monomial
+oper addPoly = polynomial.addPoly
+oper mulPoly = ring_poly.mul
+oper addRing = ring_poly.addRing
+oper mulRing = ring_poly.mulRing
+oper valueAt = polynomial.valueAt
+oper valueAtRingMap = ring_poly.valueAtRingMap
+oper setSum = polynomial.setSum
+oper setSumRingMap = ring_poly.setSumRingMap
+oper numeral = set.numeral
+oper segment = set.segment
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper entryMat = mat.entry
+oper mulMat = mat.mul
+oper mulScalar = mat.mulScalar
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper mul = polynomial.mul
+oper embed = polynomial.embed
+oper coefficientMatrix = polynomial.coefficientMatrix
+
+pred isSummands = polynomial.isSummands
+pred isSummandsMat = mat.isSummands
+
+fact aCoefficientMatrixHasTheShapeOfTheMatrix = polynomial.aCoefficientMatrixHasTheShapeOfTheMatrix
+fact theCoefficientMatrixReadsTheCoefficientsOfTheEntries = polynomial.theCoefficientMatrixReadsTheCoefficientsOfTheEntries
+fact anEmbeddingHasTheShapeOfTheMatrix = polynomial.anEmbeddingHasTheShapeOfTheMatrix
+fact anEmbeddingReadsTheConstantsOfTheEntries = polynomial.anEmbeddingReadsTheConstantsOfTheEntries
+fact aConstantScalesEveryCoefficient = ring_poly.aConstantScalesEveryCoefficient
+fact mulPolyIsCommutative = polynomial.mulPolyIsCommutative
+fact mulRingIsCommutative = ring_poly.mulRingIsCommutative
+
+// What this file proves:
+
+intheory theCoefficientMatrixOfAProductWithAnEmbeddingIsTheProductWithTheMatrix
+
+// The sum of polynomials over a segment grows by its top term.
+lemma theNextSegmentSumOfPolynomialsAddsTheTopTerm:
+  forall f: PolyFamily; forall n: Nat;
+    setSum(segment(succ(n)), f) = addPoly(setSum(segment(n), f), valueAt(f, numeral(n)))
+proof
+  @conclusion |
+    forall f: PolyFamily; forall n: Nat;
+      setSum(segment(succ(n)), f) = addPoly(setSum(segment(n), f), valueAt(f, numeral(n)))
+    [using model(polynomial.PolyMatHasTheMatrices) ring_segment.theRingSumOverTheNextSegmentAddsTheTopTerm]
+qed
+
+// The sum of polynomials over the empty segment is zero.
+lemma theEmptySegmentSumOfPolynomialsIsZero:
+  forall f: PolyFamily; setSum(segment(ZERO), f) = ZERO_POLY
+proof
+  @the-empty-segment-is-finite |
+    set.isFinite(segment(ZERO))
+    [using specialize set.aSegmentIsFinite(ZERO)]
+  @conclusion |
+    forall f: PolyFamily; setSum(segment(ZERO), f) = ZERO_POLY
+    [using model(polynomial.PolyMatHasTheMatrices) ring_segment.theRingSumOverTheEmptySegmentIsZero]
+qed
+
+// Strategy: induction on the length of the segment; the coefficient of a sum of two polynomials is
+// the sum of the coefficients.
+// The coefficient of a segment sum of polynomials is the segment sum of the coefficients.
+lemma aCoefficientOfASegmentSumIsTheSegmentSumOfTheCoefficients:
+  forall f: PolyFamily; forall h: RingMap; forall index, n: Nat;
+    (forall summand_index: Nat;
+       peano.lessThan(summand_index, n) ->
+       valueAtRingMap(h, numeral(summand_index)) =
+         coeff(valueAt(f, numeral(summand_index)), index)) ->
+    coeff(setSum(segment(n), f), index) = setSumRingMap(segment(n), h)
+proof
+  @generalize-f |
+    fix f: PolyFamily {
+      @generalize-h |
+        fix h: RingMap {
+          @generalize-index |
+            fix index: Nat {
+              @base-case-proof |
+                assume (forall summand_index: Nat;
+                     peano.lessThan(summand_index, ZERO) ->
+                     valueAtRingMap(h, numeral(summand_index)) =
+                       coeff(valueAt(f, numeral(summand_index)), index)) {
+                  @the-empty-segment-is-finite |
+                    set.isFinite(segment(ZERO))
+                    [using specialize set.aSegmentIsFinite(ZERO)]
+                  @empty-polynomial-sum |
+                    setSum(segment(ZERO), f) = ZERO_POLY
+                    [using specialize theEmptySegmentSumOfPolynomialsIsZero(f)]
+                  @zero-polynomial-coefficient |
+                    coeff(ZERO_POLY, index) = ZERO_RING
+                    [using specialize ring_poly.zeroPolyCoeff(index)]
+                  @empty-ring-sum |
+                    setSumRingMap(segment(ZERO), h) = ZERO_RING
+                    [using specialize ring_segment.theRingSumOverTheEmptySegmentIsZero(h)]
+                  @conclusion-empty-sums-agree |
+                    coeff(setSum(segment(ZERO), f), index) = setSumRingMap(segment(ZERO), h)
+                    [using simplify empty-polynomial-sum zero-polynomial-coefficient empty-ring-sum]
+                }
+              @base-case |
+                (forall summand_index: Nat;
+                   peano.lessThan(summand_index, ZERO) ->
+                   valueAtRingMap(h, numeral(summand_index)) =
+                     coeff(valueAt(f, numeral(summand_index)), index)) ->
+                coeff(setSum(segment(ZERO), f), index) = setSumRingMap(segment(ZERO), h)
+                [by discharge base-case-proof]
+              @induction-step |
+                fix k: Nat {
+                  @segment-is-finite |
+                    set.isFinite(segment(k))
+                    [using specialize set.aSegmentIsFinite(k)]
+                  @successor-segment-is-finite |
+                    set.isFinite(segment(succ(k)))
+                    [using specialize set.aSegmentIsFinite(succ(k))]
+                  @given-inductive-hypothesis |
+                    assume ((forall summand_index: Nat;
+                          peano.lessThan(summand_index, k) ->
+                          valueAtRingMap(h, numeral(summand_index)) =
+                            coeff(valueAt(f, numeral(summand_index)), index)) ->
+                       coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h)) {
+                      @inductive-hypothesis |
+                        (forall summand_index: Nat;
+                           peano.lessThan(summand_index, k) ->
+                           valueAtRingMap(h, numeral(summand_index)) =
+                             coeff(valueAt(f, numeral(summand_index)), index)) ->
+                        coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h)
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-cells-agree |
+                        assume (forall summand_index: Nat;
+                             peano.lessThan(summand_index, succ(k)) ->
+                             valueAtRingMap(h, numeral(summand_index)) =
+                               coeff(valueAt(f, numeral(summand_index)), index)) {
+                          @the-successor-cells-agree |
+                            forall summand_index: Nat;
+                              peano.lessThan(summand_index, succ(k)) ->
+                              valueAtRingMap(h, numeral(summand_index)) =
+                                coeff(valueAt(f, numeral(summand_index)), index)
+                            [by hypothesis given-the-successor-cells-agree]
+                          @generalize-summand-index |
+                            fix summand_index: Nat {
+                              @given-summand-index-is-below-k |
+                                assume peano.lessThan(summand_index, k) {
+                                  @summand-index-is-below-k |
+                                    peano.lessThan(summand_index, k)
+                                    [by hypothesis given-summand-index-is-below-k]
+                                  @summand-index-is-below-the-successor |
+                                    peano.lessThan(summand_index, succ(k))
+                                    [using specialize peano.lessThanSuccRight(summand_index, k)
+                                      summand-index-is-below-k]
+                                  @conclusion-the-lower-cell-agrees |
+                                    valueAtRingMap(h, numeral(summand_index)) =
+                                      coeff(valueAt(f, numeral(summand_index)), index)
+                                    [using specialize the-successor-cells-agree(summand_index)
+                                      summand-index-is-below-the-successor]
+                                }
+                              @summand-index-is-below-k-implies-the-cell-agrees |
+                                peano.lessThan(summand_index, k) ->
+                                valueAtRingMap(h, numeral(summand_index)) =
+                                  coeff(valueAt(f, numeral(summand_index)), index)
+                                [by discharge given-summand-index-is-below-k]
+                            }
+                          @discharge-summand-index |
+                            forall summand_index: Nat;
+                              peano.lessThan(summand_index, k) ->
+                              valueAtRingMap(h, numeral(summand_index)) =
+                                coeff(valueAt(f, numeral(summand_index)), index)
+                            [by generalize generalize-summand-index]
+                          @the-lower-sums-agree |
+                            coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h)
+                            [by modus_ponens inductive-hypothesis discharge-summand-index]
+                          @k-is-below-the-successor |
+                            peano.lessThan(k, succ(k))
+                            [using specialize peano.lessThanSelf(k)]
+                          @the-top-cells-agree |
+                            valueAtRingMap(h, numeral(k)) = coeff(valueAt(f, numeral(k)), index)
+                            [using specialize the-successor-cells-agree(k) k-is-below-the-successor]
+                          @polynomial-step |
+                            setSum(segment(succ(k)), f) =
+                              addPoly(setSum(segment(k), f), valueAt(f, numeral(k)))
+                            [using specialize theNextSegmentSumOfPolynomialsAddsTheTopTerm(f, k)]
+                          @ring-step |
+                            setSumRingMap(segment(succ(k)), h) =
+                              addRing(setSumRingMap(segment(k), h), valueAtRingMap(h, numeral(k)))
+                            [using specialize ring_segment.theRingSumOverTheNextSegmentAddsTheTopTerm(
+                              h, k)]
+                          @coefficient-of-the-sum |
+                            coeff(addPoly(setSum(segment(k), f), valueAt(f, numeral(k))), index) =
+                              addRing(coeff(setSum(segment(k), f), index),
+                                coeff(valueAt(f, numeral(k)), index))
+                            [using specialize ring_poly.addPolyCoeff(setSum(segment(k), f),
+                              valueAt(f, numeral(k)), index)]
+                          @conclusion-the-successor-sums-agree |
+                            coeff(setSum(segment(succ(k)), f), index) =
+                              setSumRingMap(segment(succ(k)), h)
+                            [using simplify polynomial-step ring-step coefficient-of-the-sum
+                              the-lower-sums-agree the-top-cells-agree]
+                        }
+                      @the-successor-cells-agree-implies-the-sums-agree |
+                        (forall summand_index: Nat;
+                           peano.lessThan(summand_index, succ(k)) ->
+                           valueAtRingMap(h, numeral(summand_index)) =
+                             coeff(valueAt(f, numeral(summand_index)), index)) ->
+                        coeff(setSum(segment(succ(k)), f), index) =
+                          setSumRingMap(segment(succ(k)), h)
+                        [by discharge given-the-successor-cells-agree]
+                    }
+                  @induction-step-at-k |
+                    ((forall summand_index: Nat;
+                        peano.lessThan(summand_index, k) ->
+                        valueAtRingMap(h, numeral(summand_index)) =
+                          coeff(valueAt(f, numeral(summand_index)), index)) ->
+                     coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h)) ->
+                    ((forall summand_index: Nat;
+                        peano.lessThan(summand_index, succ(k)) ->
+                        valueAtRingMap(h, numeral(summand_index)) =
+                          coeff(valueAt(f, numeral(summand_index)), index)) ->
+                     coeff(setSum(segment(succ(k)), f), index) = setSumRingMap(segment(succ(k)), h))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  ((forall summand_index: Nat;
+                      peano.lessThan(summand_index, k) ->
+                      valueAtRingMap(h, numeral(summand_index)) =
+                        coeff(valueAt(f, numeral(summand_index)), index)) ->
+                   coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h)) ->
+                  ((forall summand_index: Nat;
+                      peano.lessThan(summand_index, succ(k)) ->
+                      valueAtRingMap(h, numeral(summand_index)) =
+                        coeff(valueAt(f, numeral(summand_index)), index)) ->
+                   coeff(setSum(segment(succ(k)), f), index) = setSumRingMap(segment(succ(k)), h))
+                [by generalize induction-step]
+              @conclusion-the-sums-agree-at-every-length |
+                forall n: Nat;
+                  (forall summand_index: Nat;
+                     peano.lessThan(summand_index, n) ->
+                     valueAtRingMap(h, numeral(summand_index)) =
+                       coeff(valueAt(f, numeral(summand_index)), index)) ->
+                  coeff(setSum(segment(n), f), index) = setSumRingMap(segment(n), h)
+                [using instantiation peano.induction(
+                  (fun k: Nat =>
+                     (forall summand_index: Nat;
+                        peano.lessThan(summand_index, k) ->
+                        valueAtRingMap(h, numeral(summand_index)) =
+                          coeff(valueAt(f, numeral(summand_index)), index)) ->
+                     coeff(setSum(segment(k), f), index) = setSumRingMap(segment(k), h))) base-case
+                  induction-step-for-all-k]
+            }
+          @discharge-index |
+            forall index: Nat; forall n: Nat;
+              (forall summand_index: Nat;
+                 peano.lessThan(summand_index, n) ->
+                 valueAtRingMap(h, numeral(summand_index)) =
+                   coeff(valueAt(f, numeral(summand_index)), index)) ->
+              coeff(setSum(segment(n), f), index) = setSumRingMap(segment(n), h)
+            [by generalize generalize-index]
+        }
+      @discharge-h |
+        forall h: RingMap; forall index, n: Nat;
+          (forall summand_index: Nat;
+             peano.lessThan(summand_index, n) ->
+             valueAtRingMap(h, numeral(summand_index)) =
+               coeff(valueAt(f, numeral(summand_index)), index)) ->
+          coeff(setSum(segment(n), f), index) = setSumRingMap(segment(n), h)
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall f: PolyFamily; forall h: RingMap; forall index, n: Nat;
+      (forall summand_index: Nat;
+         peano.lessThan(summand_index, n) ->
+         valueAtRingMap(h, numeral(summand_index)) =
+           coeff(valueAt(f, numeral(summand_index)), index)) ->
+      coeff(setSum(segment(n), f), index) = setSumRingMap(segment(n), h)
+    [by generalize generalize-f]
+qed
+
+// The coefficient of a polynomial times a constant is the coefficient scaled by the constant.
+lemma aCoefficientOfAProductWithAConstantIsTheScaledCoefficient:
+  forall q: Poly; forall a: Ring; forall k: Nat;
+    coeff(mulPoly(q, monomial(a, ZERO)), k) = mulRing(coeff(q, k), a)
+proof
+  @generalize-q |
+    fix q: Poly {
+      @generalize-a |
+        fix a: Ring {
+          @generalize-k |
+            fix k: Nat {
+              @the-product-commutes |
+                mulPoly(q, monomial(a, ZERO)) = mulPoly(monomial(a, ZERO), q)
+                [using specialize mulPolyIsCommutative(q, monomial(a, ZERO))]
+              @the-constant-scales |
+                coeff(mulPoly(monomial(a, ZERO), q), k) = mulRing(a, coeff(q, k))
+                [using specialize aConstantScalesEveryCoefficient(q, a, k)]
+              @the-coefficients-commute |
+                mulRing(a, coeff(q, k)) = mulRing(coeff(q, k), a)
+                [using specialize mulRingIsCommutative(a, coeff(q, k))]
+              @conclusion-the-scaled-coefficient |
+                coeff(mulPoly(q, monomial(a, ZERO)), k) = mulRing(coeff(q, k), a)
+                [using simplify the-product-commutes the-constant-scales the-coefficients-commute]
+            }
+          @discharge-k |
+            forall k: Nat; coeff(mulPoly(q, monomial(a, ZERO)), k) = mulRing(coeff(q, k), a)
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: Ring; forall k: Nat;
+          coeff(mulPoly(q, monomial(a, ZERO)), k) = mulRing(coeff(q, k), a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall q: Poly; forall a: Ring; forall k: Nat;
+      coeff(mulPoly(q, monomial(a, ZERO)), k) = mulRing(coeff(q, k), a)
+    [by generalize generalize-q]
+qed
+
+// Strategy: the two sides have the shape of the product; at a cell the polynomial product is a
+// segment sum, whose coefficient is the segment sum of the coefficients, and the constant polynomial
+// of each entry scales each coefficient, which is the cell of the product of the coefficient matrix
+// with the matrix.
+theorem theCoefficientMatrixOfAProductWithAnEmbeddingIsTheProductWithTheMatrix:
+  forall polynomial_matrix: PolyMat; forall ring_matrix: Mat; forall k: Nat;
+    cols(polynomial_matrix) = rows(embed(ring_matrix)) ->
+    (colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+     coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+       mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+proof
+  @generalize-polynomial-matrix |
+    fix polynomial_matrix: PolyMat {
+      @generalize-ring-matrix |
+        fix ring_matrix: Mat {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-shapes-meet |
+                assume (cols(polynomial_matrix) = rows(embed(ring_matrix))) {
+                  @the-shapes-meet |
+                    cols(polynomial_matrix) = rows(embed(ring_matrix))
+                    [by hypothesis given-the-shapes-meet]
+                  @the-embedding-shape |
+                    rows(embed(ring_matrix)) = rowsMat(ring_matrix) and
+                    cols(embed(ring_matrix)) = colsMat(ring_matrix)
+                    [using specialize anEmbeddingHasTheShapeOfTheMatrix(ring_matrix)]
+                  @the-embedding-rows |
+                    rows(embed(ring_matrix)) = rowsMat(ring_matrix)
+                    [by and_lhs the-embedding-shape]
+                  @the-embedding-columns |
+                    cols(embed(ring_matrix)) = colsMat(ring_matrix)
+                    [by and_rhs the-embedding-shape]
+                  @the-coefficient-shape |
+                    rowsMat(coefficientMatrix(polynomial_matrix, k)) = rows(polynomial_matrix) and
+                    colsMat(coefficientMatrix(polynomial_matrix, k)) = cols(polynomial_matrix)
+                    [using specialize aCoefficientMatrixHasTheShapeOfTheMatrix(polynomial_matrix,
+                      k)]
+                  @the-coefficient-rows |
+                    rowsMat(coefficientMatrix(polynomial_matrix, k)) = rows(polynomial_matrix)
+                    [by and_lhs the-coefficient-shape]
+                  @the-coefficient-columns |
+                    colsMat(coefficientMatrix(polynomial_matrix, k)) = cols(polynomial_matrix)
+                    [by and_rhs the-coefficient-shape]
+                  @the-coefficients-meet-the-matrix |
+                    colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix)
+                    [using simplify the-coefficient-columns the-shapes-meet the-embedding-rows]
+                  @the-product-shape |
+                    rows(mul(polynomial_matrix, embed(ring_matrix))) = rows(polynomial_matrix) and
+                    cols(mul(polynomial_matrix, embed(ring_matrix))) = cols(embed(ring_matrix))
+                    [using specialize polynomial.aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                      polynomial_matrix, embed(ring_matrix)) the-shapes-meet]
+                  @the-product-rows |
+                    rows(mul(polynomial_matrix, embed(ring_matrix))) = rows(polynomial_matrix)
+                    [by and_lhs the-product-shape]
+                  @the-product-columns |
+                    cols(mul(polynomial_matrix, embed(ring_matrix))) = cols(embed(ring_matrix))
+                    [by and_rhs the-product-shape]
+                  @the-matrix-product-shape |
+                    rowsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)) =
+                      rowsMat(coefficientMatrix(polynomial_matrix, k)) and
+                    colsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)) =
+                      colsMat(ring_matrix)
+                    [using specialize mat.aProductHasTheRowsOfTheFirstAndTheColumnsOfTheSecond(
+                      coefficientMatrix(polynomial_matrix, k), ring_matrix)
+                      the-coefficients-meet-the-matrix]
+                  @the-matrix-product-rows |
+                    rowsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)) =
+                      rowsMat(coefficientMatrix(polynomial_matrix, k))
+                    [by and_lhs the-matrix-product-shape]
+                  @the-matrix-product-columns |
+                    colsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)) =
+                      colsMat(ring_matrix)
+                    [by and_rhs the-matrix-product-shape]
+                  @the-coefficients-of-the-product-shape |
+                    rowsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      rows(mul(polynomial_matrix, embed(ring_matrix))) and
+                    colsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      cols(mul(polynomial_matrix, embed(ring_matrix)))
+                    [using specialize aCoefficientMatrixHasTheShapeOfTheMatrix(
+                      mul(polynomial_matrix, embed(ring_matrix)), k)]
+                  @the-coefficients-of-the-product-rows |
+                    rowsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      rows(mul(polynomial_matrix, embed(ring_matrix)))
+                    [by and_lhs the-coefficients-of-the-product-shape]
+                  @the-coefficients-of-the-product-columns |
+                    colsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      cols(mul(polynomial_matrix, embed(ring_matrix)))
+                    [by and_rhs the-coefficients-of-the-product-shape]
+                  @the-two-sides-have-the-same-rows |
+                    rowsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      rowsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+                    [using simplify the-coefficients-of-the-product-rows the-product-rows
+                      the-matrix-product-rows the-coefficient-rows]
+                  @the-two-sides-have-the-same-columns |
+                    colsMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)) =
+                      colsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+                    [using simplify the-coefficients-of-the-product-columns the-product-columns
+                      the-embedding-columns the-matrix-product-columns]
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-the-cell-is-in-the-coefficients-of-the-product |
+                            assume (peano.lessThan(i,
+                                 rowsMat(
+                                   coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                     k))) and
+                               peano.lessThan(j,
+                                 colsMat(
+                                   coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                     k)))) {
+                              @the-cell-is-in-the-coefficients-of-the-product |
+                                (peano.lessThan(i,
+                                   rowsMat(
+                                     coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                       k))) and
+                                 peano.lessThan(j,
+                                   colsMat(
+                                     coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                       k))))
+                                [by hypothesis given-the-cell-is-in-the-coefficients-of-the-product]
+                              @the-row-is-in-the-coefficients-of-the-product |
+                                peano.lessThan(i,
+                                  rowsMat(
+                                    coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                      k)))
+                                [by and_lhs the-cell-is-in-the-coefficients-of-the-product]
+                              @the-column-is-in-the-coefficients-of-the-product |
+                                peano.lessThan(j,
+                                  colsMat(
+                                    coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                      k)))
+                                [by and_rhs the-cell-is-in-the-coefficients-of-the-product]
+                              @given-the-cell-is-in-the-matrix-product |
+                                assume (peano.lessThan(i,
+                                     rowsMat(
+                                       mulMat(coefficientMatrix(polynomial_matrix, k),
+                                         ring_matrix))) and
+                                   peano.lessThan(j,
+                                     colsMat(
+                                       mulMat(coefficientMatrix(polynomial_matrix, k),
+                                         ring_matrix)))) {
+                                  @the-cell-is-in-the-matrix-product |
+                                    (peano.lessThan(i,
+                                       rowsMat(
+                                         mulMat(coefficientMatrix(polynomial_matrix, k),
+                                           ring_matrix))) and
+                                     peano.lessThan(j,
+                                       colsMat(
+                                         mulMat(coefficientMatrix(polynomial_matrix, k),
+                                           ring_matrix))))
+                                    [by hypothesis given-the-cell-is-in-the-matrix-product]
+                                  @the-row-is-in-the-product |
+                                    peano.lessThan(i,
+                                      rows(mul(polynomial_matrix, embed(ring_matrix))))
+                                    [by rewrite the-coefficients-of-the-product-rows
+                                      the-row-is-in-the-coefficients-of-the-product]
+                                  @the-column-is-in-the-product |
+                                    peano.lessThan(j,
+                                      cols(mul(polynomial_matrix, embed(ring_matrix))))
+                                    [by rewrite the-coefficients-of-the-product-columns
+                                      the-column-is-in-the-coefficients-of-the-product]
+                                  @the-row-is-in-the-polynomial-matrix |
+                                    peano.lessThan(i, rows(polynomial_matrix))
+                                    [by rewrite the-product-rows the-row-is-in-the-product]
+                                  @the-column-is-in-the-embedding |
+                                    peano.lessThan(j, cols(embed(ring_matrix)))
+                                    [by rewrite the-product-columns the-column-is-in-the-product]
+                                  @the-column-is-in-the-ring-matrix |
+                                    peano.lessThan(j, colsMat(ring_matrix))
+                                    [by rewrite the-embedding-columns
+                                      the-column-is-in-the-embedding]
+                                  @the-row-is-in-the-coefficients |
+                                    peano.lessThan(i,
+                                      rowsMat(coefficientMatrix(polynomial_matrix, k)))
+                                    [by rewrite the-coefficient-rows
+                                      the-row-is-in-the-polynomial-matrix]
+                                  @the-cell-is-in-the-product |
+                                    peano.lessThan(i,
+                                      rows(mul(polynomial_matrix, embed(ring_matrix)))) and
+                                    peano.lessThan(j,
+                                      cols(mul(polynomial_matrix, embed(ring_matrix))))
+                                    [by both the-row-is-in-the-product the-column-is-in-the-product]
+                                  @the-columns-are-finite |
+                                    set.isFinite(segment(cols(polynomial_matrix)))
+                                    [using specialize set.aSegmentIsFinite(cols(polynomial_matrix))]
+                                  @the-coefficient-columns-are-finite |
+                                    set.isFinite(
+                                      segment(colsMat(coefficientMatrix(polynomial_matrix, k))))
+                                    [using specialize set.aSegmentIsFinite(
+                                      colsMat(coefficientMatrix(polynomial_matrix, k)))]
+                                  @the-left-entry |
+                                    entryMat(
+                                      coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                        k), i, j) =
+                                      coeff(entry(mul(polynomial_matrix, embed(ring_matrix)), i, j),
+                                        k)
+                                    [using specialize theCoefficientMatrixReadsTheCoefficientsOfTheEntries(
+                                      mul(polynomial_matrix, embed(ring_matrix)), k, i, j)
+                                      the-row-is-in-the-coefficients-of-the-product
+                                      the-column-is-in-the-coefficients-of-the-product
+                                      the-row-is-in-the-product the-column-is-in-the-product]
+                                  @the-summand-family-exists |
+                                    exists summands: PolyFamily;
+                                      isSummands(summands, polynomial_matrix, embed(ring_matrix), i,
+                                        j)
+                                    [using specialize polynomial.theSummandsExist(polynomial_matrix,
+                                      embed(ring_matrix), i, j) the-row-is-in-the-polynomial-matrix
+                                      the-column-is-in-the-embedding the-shapes-meet]
+                                  @the-matrix-summand-family-exists |
+                                    exists matrix_summands: RingMap;
+                                      isSummandsMat(matrix_summands,
+                                        coefficientMatrix(polynomial_matrix, k), ring_matrix, i, j)
+                                    [using specialize mat.theSummandsExist(
+                                      coefficientMatrix(polynomial_matrix, k), ring_matrix, i, j)
+                                      the-row-is-in-the-coefficients
+                                      the-column-is-in-the-ring-matrix
+                                      the-coefficients-meet-the-matrix]
+                                  @with-witness-summands |
+                                    unpack summands: PolyFamily from the-summand-family-exists {
+                                      @with-witness-matrix-summands |
+                                        unpack matrix_summands: RingMap from the-matrix-summand-family-exists {
+                                          @the-summands-are-summands |
+                                            isSummands(summands, polynomial_matrix, embed(ring_matrix),
+                                              i, j)
+                                            [by hypothesis with-witness-summands]
+                                          @the-matrix-summands-are-summands |
+                                            isSummandsMat(matrix_summands,
+                                              coefficientMatrix(polynomial_matrix, k), ring_matrix, i, j)
+                                            [by hypothesis with-witness-matrix-summands]
+                                          @the-product-entry |
+                                            entry(mul(polynomial_matrix, embed(ring_matrix)), i, j) =
+                                              setSum(segment(cols(polynomial_matrix)), summands)
+                                            [using specialize polynomial.theEntryOfAProductIsTheSumOfItsSummands(
+                                              polynomial_matrix, embed(ring_matrix), i, j, summands)
+                                              the-shapes-meet the-row-is-in-the-polynomial-matrix
+                                              the-column-is-in-the-embedding the-summands-are-summands]
+                                          @the-matrix-product-entry |
+                                            entryMat(
+                                              mulMat(coefficientMatrix(polynomial_matrix, k),
+                                                ring_matrix), i, j) =
+                                              setSumRingMap(
+                                                segment(colsMat(coefficientMatrix(polynomial_matrix, k))),
+                                                matrix_summands)
+                                            [using specialize mat.theEntryOfAProductIsTheSumOfItsSummands(
+                                              coefficientMatrix(polynomial_matrix, k), ring_matrix, i, j,
+                                              matrix_summands) the-coefficients-meet-the-matrix
+                                              the-row-is-in-the-coefficients
+                                              the-column-is-in-the-ring-matrix
+                                              the-matrix-summands-are-summands]
+                                          @generalize-summand-index |
+                                            fix summand_index: Nat {
+                                              @given-the-summand-index-is-below-the-columns |
+                                                assume peano.lessThan(summand_index,
+                                                    cols(polynomial_matrix)) {
+                                                  @the-summand-index-is-below-the-columns |
+                                                    peano.lessThan(summand_index, cols(polynomial_matrix))
+                                                    [by hypothesis given-the-summand-index-is-below-the-columns]
+                                                  @the-summand-index-is-below-the-embedding-rows |
+                                                    peano.lessThan(summand_index, rows(embed(ring_matrix)))
+                                                    [by rewrite the-shapes-meet
+                                                      the-summand-index-is-below-the-columns]
+                                                  @the-summand-index-is-below-the-ring-rows |
+                                                    peano.lessThan(summand_index, rowsMat(ring_matrix))
+                                                    [by rewrite the-embedding-rows
+                                                      the-summand-index-is-below-the-embedding-rows]
+                                                  @the-summand-index-is-below-the-coefficient-columns |
+                                                    peano.lessThan(summand_index,
+                                                      colsMat(coefficientMatrix(polynomial_matrix, k)))
+                                                    [by rewrite the-coefficient-columns
+                                                      the-summand-index-is-below-the-columns]
+                                                  @the-polynomial-entry-guard |
+                                                    peano.lessThan(i, rows(polynomial_matrix)) and
+                                                    peano.lessThan(summand_index, cols(polynomial_matrix))
+                                                    [by both the-row-is-in-the-polynomial-matrix
+                                                      the-summand-index-is-below-the-columns]
+                                                  @the-embedding-entry-guard |
+                                                    peano.lessThan(summand_index, rows(embed(ring_matrix))) and
+                                                    peano.lessThan(j, cols(embed(ring_matrix)))
+                                                    [by both the-summand-index-is-below-the-embedding-rows
+                                                      the-column-is-in-the-embedding]
+                                                  @the-ring-entry-guard |
+                                                    peano.lessThan(summand_index, rowsMat(ring_matrix)) and
+                                                    peano.lessThan(j, colsMat(ring_matrix))
+                                                    [by both the-summand-index-is-below-the-ring-rows
+                                                      the-column-is-in-the-ring-matrix]
+                                                  @the-coefficient-entry-guard |
+                                                    peano.lessThan(i,
+                                                      rowsMat(coefficientMatrix(polynomial_matrix, k))) and
+                                                    peano.lessThan(summand_index,
+                                                      colsMat(coefficientMatrix(polynomial_matrix, k)))
+                                                    [by both the-row-is-in-the-coefficients
+                                                      the-summand-index-is-below-the-coefficient-columns]
+                                                  @the-polynomial-summand |
+                                                    valueAt(summands, numeral(summand_index)) =
+                                                      mulPoly(entry(polynomial_matrix, i, summand_index),
+                                                        entry(embed(ring_matrix), summand_index, j))
+                                                    [using specialize polynomial.aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                      polynomial_matrix, embed(ring_matrix), i, j, summand_index,
+                                                      summands) the-row-is-in-the-polynomial-matrix
+                                                      the-column-is-in-the-embedding
+                                                      the-summand-index-is-below-the-columns
+                                                      the-summand-index-is-below-the-embedding-rows
+                                                      the-shapes-meet the-summands-are-summands]
+                                                  @the-matrix-summand |
+                                                    valueAtRingMap(matrix_summands, numeral(summand_index)) =
+                                                      mulScalar(
+                                                        entryMat(coefficientMatrix(polynomial_matrix, k), i,
+                                                          summand_index), entryMat(ring_matrix, summand_index, j))
+                                                    [using specialize mat.aSummandAtAnIndexIsTheProductOfTheEntries(
+                                                      coefficientMatrix(polynomial_matrix, k), ring_matrix, i, j,
+                                                      summand_index, matrix_summands)
+                                                      the-row-is-in-the-coefficients
+                                                      the-column-is-in-the-ring-matrix
+                                                      the-summand-index-is-below-the-coefficient-columns
+                                                      the-summand-index-is-below-the-ring-rows
+                                                      the-coefficients-meet-the-matrix
+                                                      the-matrix-summands-are-summands]
+                                                  @the-embedded-entry |
+                                                    entry(embed(ring_matrix), summand_index, j) =
+                                                      monomial(entryMat(ring_matrix, summand_index, j), ZERO)
+                                                    [using specialize anEmbeddingReadsTheConstantsOfTheEntries(
+                                                      ring_matrix, summand_index, j)
+                                                      the-summand-index-is-below-the-embedding-rows
+                                                      the-column-is-in-the-embedding
+                                                      the-summand-index-is-below-the-ring-rows
+                                                      the-column-is-in-the-ring-matrix]
+                                                  @the-coefficient-entry |
+                                                    entryMat(coefficientMatrix(polynomial_matrix, k), i,
+                                                      summand_index) =
+                                                      coeff(entry(polynomial_matrix, i, summand_index), k)
+                                                    [using specialize theCoefficientMatrixReadsTheCoefficientsOfTheEntries(
+                                                      polynomial_matrix, k, i, summand_index)
+                                                      the-row-is-in-the-coefficients
+                                                      the-summand-index-is-below-the-coefficient-columns
+                                                      the-row-is-in-the-polynomial-matrix
+                                                      the-summand-index-is-below-the-columns]
+                                                  @the-coefficient-of-the-product-with-the-constant |
+                                                    coeff(
+                                                      mulPoly(entry(polynomial_matrix, i, summand_index),
+                                                        monomial(entryMat(ring_matrix, summand_index, j), ZERO)),
+                                                      k) =
+                                                      mulRing(
+                                                        coeff(entry(polynomial_matrix, i, summand_index), k),
+                                                        entryMat(ring_matrix, summand_index, j))
+                                                    [using specialize aCoefficientOfAProductWithAConstantIsTheScaledCoefficient(
+                                                      entry(polynomial_matrix, i, summand_index),
+                                                      entryMat(ring_matrix, summand_index, j), k)]
+                                                  @conclusion-the-summands-agree |
+                                                    valueAtRingMap(matrix_summands, numeral(summand_index)) =
+                                                      coeff(valueAt(summands, numeral(summand_index)), k)
+                                                    [using simplify the-matrix-summand the-polynomial-summand
+                                                      the-embedded-entry the-coefficient-entry
+                                                      the-coefficient-of-the-product-with-the-constant]
+                                                }
+                                              @the-summand-index-is-below-the-columns-implies-the-summands-agree |
+                                                peano.lessThan(summand_index, cols(polynomial_matrix)) ->
+                                                valueAtRingMap(matrix_summands, numeral(summand_index)) =
+                                                  coeff(valueAt(summands, numeral(summand_index)), k)
+                                                [by discharge given-the-summand-index-is-below-the-columns]
+                                            }
+                                          @discharge-summand-index |
+                                            forall summand_index: Nat;
+                                              peano.lessThan(summand_index, cols(polynomial_matrix)) ->
+                                              valueAtRingMap(matrix_summands, numeral(summand_index)) =
+                                                coeff(valueAt(summands, numeral(summand_index)), k)
+                                            [by generalize generalize-summand-index]
+                                          @the-coefficient-of-the-sum |
+                                            coeff(setSum(segment(cols(polynomial_matrix)), summands),
+                                              k) =
+                                              setSumRingMap(segment(cols(polynomial_matrix)),
+                                                matrix_summands)
+                                            [using specialize aCoefficientOfASegmentSumIsTheSegmentSumOfTheCoefficients(
+                                              summands, matrix_summands, k, cols(polynomial_matrix))
+                                              discharge-summand-index]
+                                          @conclusion-the-entries-agree-at-the-witnesses |
+                                            entryMat(
+                                              coefficientMatrix(
+                                                mul(polynomial_matrix, embed(ring_matrix)), k), i, j) =
+                                              entryMat(
+                                                mulMat(coefficientMatrix(polynomial_matrix, k),
+                                                  ring_matrix), i, j)
+                                            [using simplify the-left-entry the-product-entry
+                                              the-coefficient-of-the-sum the-matrix-product-entry
+                                              the-coefficient-columns]
+                                        }
+                                      @conclusion-the-entries-agree-for-the-matrix-summands |
+                                        entryMat(
+                                          coefficientMatrix(
+                                            mul(polynomial_matrix, embed(ring_matrix)), k), i, j) =
+                                          entryMat(
+                                            mulMat(coefficientMatrix(polynomial_matrix, k),
+                                              ring_matrix), i, j)
+                                        [by unpacked with-witness-matrix-summands]
+                                    }
+                                  @conclusion-the-entries-agree-for-the-summands |
+                                    entryMat(
+                                      coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                        k), i, j) =
+                                      entryMat(
+                                        mulMat(coefficientMatrix(polynomial_matrix, k),
+                                          ring_matrix), i, j)
+                                    [by unpacked with-witness-summands]
+                                }
+                              @the-cell-is-in-the-matrix-product-implies-the-entries-agree |
+                                (peano.lessThan(i,
+                                   rowsMat(
+                                     mulMat(coefficientMatrix(polynomial_matrix, k),
+                                       ring_matrix))) and
+                                 peano.lessThan(j,
+                                   colsMat(
+                                     mulMat(coefficientMatrix(polynomial_matrix, k),
+                                       ring_matrix)))) ->
+                                entryMat(
+                                  coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k),
+                                  i, j) =
+                                  entryMat(
+                                    mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix), i,
+                                    j)
+                                [by discharge given-the-cell-is-in-the-matrix-product]
+                            }
+                          @the-cell-is-in-the-coefficients-of-the-product-implies-the-entries-agree |
+                            (peano.lessThan(i,
+                               rowsMat(
+                                 coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                   k))) and
+                             peano.lessThan(j,
+                               colsMat(
+                                 coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                   k)))) ->
+                            (peano.lessThan(i,
+                               rowsMat(
+                                 mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))) and
+                             peano.lessThan(j,
+                               colsMat(
+                                 mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)))) ->
+                            entryMat(
+                              coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k), i,
+                              j) =
+                              entryMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix),
+                                i, j)
+                            [by discharge given-the-cell-is-in-the-coefficients-of-the-product]
+                        }
+                      @discharge-j |
+                        forall j: Nat;
+                          (peano.lessThan(i,
+                             rowsMat(
+                               coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                 k))) and
+                           peano.lessThan(j,
+                             colsMat(
+                               coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)),
+                                 k)))) ->
+                          (peano.lessThan(i,
+                             rowsMat(
+                               mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))) and
+                           peano.lessThan(j,
+                             colsMat(
+                               mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)))) ->
+                          entryMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k),
+                            i, j) =
+                            entryMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix),
+                              i, j)
+                        [by generalize generalize-j]
+                    }
+                  @discharge-i |
+                    forall i: Nat; forall j: Nat;
+                      (peano.lessThan(i,
+                         rowsMat(
+                           coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k))) and
+                       peano.lessThan(j,
+                         colsMat(
+                           coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k)))) ->
+                      (peano.lessThan(i,
+                         rowsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))) and
+                       peano.lessThan(j,
+                         colsMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)))) ->
+                      entryMat(coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k), i,
+                        j) =
+                        entryMat(mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix), i, j)
+                    [by generalize generalize-i]
+                  @the-coefficients-agree |
+                    coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+                      mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)
+                    [using specialize mat.matExtensionality(
+                      coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k),
+                      mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+                      the-two-sides-have-the-same-rows the-two-sides-have-the-same-columns
+                      discharge-i]
+                  @conclusion-the-product-of-coefficients |
+                    colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+                    coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+                      mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix)
+                    [by both the-coefficients-meet-the-matrix the-coefficients-agree]
+                }
+              @shapes-meet-implies-the-product-of-coefficients |
+                cols(polynomial_matrix) = rows(embed(ring_matrix)) ->
+                (colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+                 coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+                   mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+                [by discharge given-the-shapes-meet]
+            }
+          @discharge-k |
+            forall k: Nat;
+              cols(polynomial_matrix) = rows(embed(ring_matrix)) ->
+              (colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+               coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+                 mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+            [by generalize generalize-k]
+        }
+      @discharge-ring-matrix |
+        forall ring_matrix: Mat; forall k: Nat;
+          cols(polynomial_matrix) = rows(embed(ring_matrix)) ->
+          (colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+           coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+             mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+        [by generalize generalize-ring-matrix]
+    }
+  @conclusion |
+    forall polynomial_matrix: PolyMat; forall ring_matrix: Mat; forall k: Nat;
+      cols(polynomial_matrix) = rows(embed(ring_matrix)) ->
+      (colsMat(coefficientMatrix(polynomial_matrix, k)) = rowsMat(ring_matrix) and
+       coefficientMatrix(mul(polynomial_matrix, embed(ring_matrix)), k) =
+         mulMat(coefficientMatrix(polynomial_matrix, k), ring_matrix))
+    [by generalize generalize-polynomial-matrix]
+qed
