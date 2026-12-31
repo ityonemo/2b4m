@@ -124,7 +124,7 @@ The conversion it orders: about 160 axioms in 40 files state a recursion as a `�
 
 ## Then: std: the ℝ/ℂ topology, and the topology remnants
 
-Wave 1, partly built. Depends on: general topology and filters. Unlocks: one topology for the whole tree in place of the metric-only open and closed sets, the restricted-product topology rows (adelic groups), and the uniform and quotient rows that need the root `isOpen`.
+Wave 1 for what is built; wave 2 for the remainder below (user, 2026-12-31). Depends on: general topology and filters. Unlocks: one topology for the whole tree in place of the metric-only open and closed sets, the restricted-product topology rows (adelic groups), and the uniform and quotient rows that need the root `isOpen`.
 
 Remaining:
 
@@ -143,9 +143,9 @@ Remaining:
 
 ## Then: std: cyclotomic polynomials, splitting fields, roots of unity and roots as a multiset
 
-Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
+Wave 1 for what is built; wave 2 for the remainder (user, 2026-12-31). Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character at the exponent level is built (`std/theories/galois/cyclotomic-character/exponent.b4m`: existence of a coprime exponent, uniqueness modulo n by `peano.mod`, through `ElementPolyIsAFieldPoly` in `polynomial-field.b4m`). The converse (equal remainders give equal powers) is built (`equalRemaindersGiveEqualPowersOfAPrimitiveRoot`). The exponent as a unit class modulo n is built (`std/theories/galois/cyclotomic-character/exponent-class.b4m`, `theCyclotomicCharacterIsAUnitClass`, over `std/integer/residue.b4m`, whose residues carry their modulus; `aClassCoprimeToItsModulusIsAUnit` in `residue/units.b4m`). Remaining in wave 1: a cyclotomic root being primitive over a domain with a characteristic hypothesis. (The character as a homomorphism, and the splitting-field and correspondence files, are wave 2: see the residue-classes and finite-Galois entries.) The domain layer over the ring polynomials is built (`std/ring/polynomial/domain.b4m`: a product of nonzero polynomials keeps its leading coefficient, `degreeOfAProduct`, no zero divisors, cancellation, `PolyIsAnIntegralDomain`; ℤ[x] goes through it, and ℤ gained `noZeroDivisors` and `oneNotZero`). F[x] (so ℚ, ℝ, ℂ) and ℤ_n[x] (n prime) take their product facts from the layer too: the layer states them once with "no zero divisors" as an antecedent (`…GivenNoZeroDivisors`) and the axiom forms follow; `APolyIsAFieldPoly` and `ElementPolyIsAFieldPoly` carry the extra obligations. Left for it: root counting over a domain (needs the factor theorem, division by x−a, which the ring level lacks; the field version is `std/field/polynomial/{zero-count,roots}.b4m`), and with it the cyclotomic root being primitive over a domain with a characteristic hypothesis.
+Left: the cyclotomic character at the exponent level is built (`std/theories/galois/cyclotomic-character/exponent.b4m`: existence of a coprime exponent, uniqueness modulo n by `peano.mod`, through `ElementPolyIsAFieldPoly` in `polynomial-field.b4m`). The converse (equal remainders give equal powers) is built (`equalRemaindersGiveEqualPowersOfAPrimitiveRoot`). The exponent as a unit class modulo n is built (`std/theories/galois/cyclotomic-character/exponent-class.b4m`, `theCyclotomicCharacterIsAUnitClass`, over `std/integer/residue.b4m`, whose residues carry their modulus; `aClassCoprimeToItsModulusIsAUnit` in `residue/units.b4m`). Remaining, wave 2: a cyclotomic root being primitive over a domain with a characteristic hypothesis. (The character as a homomorphism, and the splitting-field and correspondence files, are wave 2 too: see the residue-classes and finite-Galois entries.) The domain layer over the ring polynomials is built (`std/ring/polynomial/domain.b4m`: a product of nonzero polynomials keeps its leading coefficient, `degreeOfAProduct`, no zero divisors, cancellation, `PolyIsAnIntegralDomain`; ℤ[x] goes through it, and ℤ gained `noZeroDivisors` and `oneNotZero`). F[x] (so ℚ, ℝ, ℂ) and ℤ_n[x] (n prime) take their product facts from the layer too: the layer states them once with "no zero divisors" as an antecedent (`…GivenNoZeroDivisors`) and the axiom forms follow; `APolyIsAFieldPoly` and `ElementPolyIsAFieldPoly` carry the extra obligations. Left for it: root counting over a domain (needs the factor theorem, division by x−a, which the ring level lacks; the field version is `std/field/polynomial/{zero-count,roots}.b4m`), and with it the cyclotomic root being primitive over a domain with a characteristic hypothesis.
 
 ## Then: std: residue classes that carry their modulus
 
@@ -155,14 +155,14 @@ Remaining, wave 2 (user, 2026-12-29): the units group model onto the doubly refi
 
 ## Then: std: vectors that carry their length
 
-Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
+Wave 1, built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 30 rows (`vector/*`, `module/linear-basics`, the dual-functional and subspace-dimension rows) and the vector half of every matrix statement.
 
 Remaining: none in this entry; the refinement inside a refinement is built (`std/vec/scaling/laws/orthogonal.b4m`: `OrthogonalVecNs = VecN where isOrthogonal`, one closure per layer in `OrthogonalVecNsAreAModule`).
 
 ## Then: std: matrices, determinants, traces and characteristic polynomials
 
 
-Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
+Wave 1, built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
 
 Remaining, besides the items below: reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
