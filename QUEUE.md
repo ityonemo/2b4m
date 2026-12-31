@@ -146,7 +146,7 @@ Remaining:
 
 Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character at the exponent level is built (`std/theories/galois/cyclotomic-character/exponent.b4m`: existence of a coprime exponent, uniqueness modulo n by `peano.mod`, through `ElementPolyIsAFieldPoly` in `polynomial-field.b4m`). Remaining: the converse (equal remainders imply equal powers), the exponent as a class in the units modulo n and the character as a homomorphism (needs the residue classes that carry their modulus), and a cyclotomic root being primitive over a domain with a characteristic hypothesis (needs a domain-carrier decision). The splitting-field and correspondence files wait for finite Galois theory.
+Left: the cyclotomic character at the exponent level is built (`std/theories/galois/cyclotomic-character/exponent.b4m`: existence of a coprime exponent, uniqueness modulo n by `peano.mod`, through `ElementPolyIsAFieldPoly` in `polynomial-field.b4m`). The converse (equal remainders give equal powers) is built (`equalRemaindersGiveEqualPowersOfAPrimitiveRoot`). Remaining: the exponent as a class in the units modulo n and the character as a homomorphism (needs the residue classes that carry their modulus), and a cyclotomic root being primitive over a domain with a characteristic hypothesis (needs a domain-carrier decision). The splitting-field and correspondence files wait for finite Galois theory.
 
 ## Then: std: residue classes that carry their modulus
 
@@ -167,7 +167,7 @@ Wave 1, partly built. Depends on: the matrix convention, finite sums and product
 
 Remaining, besides the items below: reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
-Remaining: Cayley-Hamilton in the operation form (the theorem is built through an evaluation predicate, `std/mat/polynomial/cayley-hamilton.b4m`; a total `evaluate` over it with a uniqueness lemma would make it read `evaluate(p, A) = 0`). The GRH cites of the provisional `std/matrix.b4m` are reconciled on the submodule side.
+Cayley-Hamilton is built both through the evaluation predicate (`std/mat/polynomial/cayley-hamilton.b4m`) and as `evaluate(characteristicPolynomial(A), A) = zeroMat(n, n)` (`std/mat/polynomial/evaluate.b4m`; `evaluate` and its theorem are not forwarded from the polynomial root, since `evaluate.b4m` imports the root). The GRH cites of the provisional `std/matrix.b4m` are reconciled on the submodule side.
 
 ## Then: std: measure and the Lebesgue integral
 
