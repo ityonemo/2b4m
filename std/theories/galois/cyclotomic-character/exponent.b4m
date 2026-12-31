@@ -13,8 +13,9 @@
 // root^j with j below n. The exponent j is coprime to n, because root^j is primitive, and it is
 // determined by f up to congruence modulo n: any exponent k with f(root) = root^k leaves the
 // remainder `modNat(k, n)` of j. `theCyclotomicCharacterExists` and
-// `theCyclotomicCharacterIsUniqueModuloTheOrder` state the two halves; the exponents are natural
-// numbers, the powers the natural power of `Element`, and `gcdNat` and `modNat` those of
+// `theCyclotomicCharacterIsUniqueModuloTheOrder` state the two halves, and
+// `equalRemaindersGiveEqualPowersOfAPrimitiveRoot` is the converse of the uniqueness; the
+// exponents are natural numbers, the powers the natural power of `Element`, and `gcdNat` and `modNat` those of
 // `std/peano.b4m`. Reading the exponent as a class in the units modulo n, and the map
 // f ↦ j as a homomorphism into them, takes the units of ℤ_n at a varying modulus and is not
 // stated here.
@@ -26,6 +27,7 @@ theory coprime <<< "std/field/root-of-unity/coprime.b4m" // no root forwards thi
 theory power_minus_one <<< "std/field/root-of-unity/power-minus-one.b4m" // the model keys on its names
 theory polynomial_field <<< "std/theories/galois/cyclotomic-character/polynomial-field.b4m" // the model is declared here
 theory cyclotomic_character <<< "std/theories/galois/cyclotomic-character.b4m"
+theory monoid_power <<< "std/monoid/power.b4m" // the model keys on its names
 theory automorphism <<< "std/theories/galois/automorphism.b4m"
 theory integer <<< "std/integer.b4m"
 theory peano <<< "std/peano.b4m"
@@ -44,6 +46,7 @@ const ONE_INT = integer.ONE
 
 oper apply = automorphism.apply
 oper power = cyclotomic_character.power
+oper mul = cyclotomic_character.mul
 oper powerInt = polynomial_field.powerInt
 oper monomial = polynomial_field.monomial
 oper add = polynomial_field.add
@@ -69,6 +72,8 @@ pred dividesInt = integer.divides
 pred isPrimitiveRoot = cyclotomic_character.isPrimitiveRoot
 
 fact zeroOrPositive = peano.zeroOrPositive
+fact mulOneLeft = cyclotomic_character.mulOneLeft
+fact aPowerOfARootIsThePowerOfItsPower = cyclotomic_character.aPowerOfARootIsThePowerOfItsPower
 fact toIntNonneg = integer.toIntNonneg
 fact toIntAdd = integer.toIntAdd
 fact dividesReflects = integer.dividesReflects
@@ -95,6 +100,7 @@ macro powerMinusOne(n) = add(monomial(ONE, n), neg(monomial(ONE, ZERO_NAT)))
 intheory theCyclotomicCharacterExists
 intheory theCyclotomicCharacterIsUniqueModuloTheOrder
 intheory anAutomorphismActsOnAPrimitiveRootByACoprimeExponentUniqueModuloTheOrder
+intheory equalRemaindersGiveEqualPowersOfAPrimitiveRoot
 
 // -- the field theory at Element -----------------------------------------------------------------
 
@@ -1045,4 +1051,200 @@ proof
         apply(f, root) = power(root, j) and
         (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
     [by generalize generalize-f]
+qed
+
+// -- equal remainders give equal powers -------------------------------------------------------
+
+// a^m · a^n = a^(m+n) at the field, from the monoid power laws.
+lemma powersAddAtTheField:
+  forall a: Element; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, addNat(m, n))
+proof
+  @conclusion |
+    forall a: Element; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, addNat(m, n))
+    [using model(cyclotomic_character.ElementIsAMonoidUnderMul) monoid_power.powerAdd]
+qed
+
+// 1^k = 1 at the field, from the monoid power laws.
+lemma theIdentityToAnyPowerIsTheIdentity: forall k: Nat; power(ONE, k) = ONE
+proof
+  @conclusion |
+    forall k: Nat; power(ONE, k) = ONE
+    [using model(cyclotomic_character.ElementIsAMonoidUnderMul) monoid_power.powerOfIdentity]
+qed
+
+// A multiple of n added to an exponent does not change the power, when root^n = 1.
+lemma aMultipleOfTheOrderAddedToAnExponentDoesNotChangeThePower:
+  forall root: Element; forall n: Nat;
+    power(root, n) = ONE ->
+    forall quotient, remainder: Nat;
+      power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+proof
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-the-order-kills-the-root |
+            assume power(root, n) = ONE {
+              @the-order-kills-the-root |
+                power(root, n) = ONE
+                [by hypothesis given-the-order-kills-the-root]
+              @generalize-quotient |
+                fix quotient: Nat {
+                  @generalize-remainder |
+                    fix remainder: Nat {
+                      @the-sum-of-the-powers |
+                        mul(power(root, mulNat(n, quotient)), power(root, remainder)) =
+                          power(root, addNat(mulNat(n, quotient), remainder))
+                        [using specialize powersAddAtTheField(root, mulNat(n, quotient), remainder)]
+                      @the-power-of-the-power |
+                        power(power(root, n), quotient) = power(root, mulNat(n, quotient))
+                        [using specialize aPowerOfARootIsThePowerOfItsPower(root, n, quotient)]
+                      @the-identity-power |
+                        power(ONE, quotient) = ONE
+                        [using specialize theIdentityToAnyPowerIsTheIdentity(quotient)]
+                      @the-identity-power-at-the-multiple |
+                        power(ONE, quotient) = power(root, mulNat(n, quotient))
+                        [by rewrite the-order-kills-the-root the-power-of-the-power]
+                      @the-multiple-of-the-order-is-the-identity |
+                        power(root, mulNat(n, quotient)) = ONE
+                        [by rewrite the-identity-power-at-the-multiple the-identity-power]
+                      @the-identity-times-the-power |
+                        mul(ONE, power(root, remainder)) = power(root, remainder)
+                        [using specialize mulOneLeft(power(root, remainder))]
+                      @the-identity-times-the-power-is-the-sum |
+                        mul(ONE, power(root, remainder)) =
+                          power(root, addNat(mulNat(n, quotient), remainder))
+                        [by rewrite the-multiple-of-the-order-is-the-identity the-sum-of-the-powers]
+                      @the-remainder-power-is-the-sum-power |
+                        power(root, remainder) = power(root, addNat(mulNat(n, quotient), remainder))
+                        [by rewrite the-identity-times-the-power
+                          the-identity-times-the-power-is-the-sum]
+                      @the-sum-power-is-the-remainder-power-flipped |
+                        power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+                        [by symmetry the-remainder-power-is-the-sum-power]
+                    }
+                  @discharge-remainder |
+                    forall remainder: Nat;
+                      power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+                    [by generalize generalize-remainder]
+                }
+              @discharge-quotient |
+                forall quotient, remainder: Nat;
+                  power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+                [by generalize generalize-quotient]
+            }
+          @the-order-kills-the-root-implies-the-multiple-is-absorbed |
+            power(root, n) = ONE ->
+            forall quotient, remainder: Nat;
+              power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+            [by discharge given-the-order-kills-the-root]
+        }
+      @discharge-n |
+        forall n: Nat;
+          power(root, n) = ONE ->
+          forall quotient, remainder: Nat;
+            power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat;
+      power(root, n) = ONE ->
+      forall quotient, remainder: Nat;
+        power(root, addNat(mulNat(n, quotient), remainder)) = power(root, remainder)
+    [by generalize generalize-root]
+qed
+
+// Exponents that leave the same remainder modulo n give the same power of a primitive n-th root:
+// the converse of `theCyclotomicCharacterIsUniqueModuloTheOrder`.
+theorem equalRemaindersGiveEqualPowersOfAPrimitiveRoot:
+  forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    forall j, k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+proof
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-order-is-nonzero-exactly-when-positive |
+                n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+              @the-order-kills-the-root |
+                power(root, n) = ONE
+                [using tautology root-is-primitive]
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-the-remainders-agree |
+                        assume modNat(j, n) = modNat(k, n) {
+                          @the-remainders-agree |
+                            modNat(j, n) = modNat(k, n)
+                            [by hypothesis given-the-remainders-agree]
+                          @the-division-of-j |
+                            addNat(mulNat(n, divNat(j, n)), modNat(j, n)) = j
+                            [using specialize divModProperty(n, j) the-order-is-nonzero]
+                          @the-division-of-k |
+                            addNat(mulNat(n, divNat(k, n)), modNat(k, n)) = k
+                            [using specialize divModProperty(n, k) the-order-is-nonzero]
+                          @the-power-at-j-is-the-power-at-its-remainder |
+                            power(root, addNat(mulNat(n, divNat(j, n)), modNat(j, n))) =
+                              power(root, modNat(j, n))
+                            [using specialize aMultipleOfTheOrderAddedToAnExponentDoesNotChangeThePower(
+                              root, n, divNat(j, n), modNat(j, n)) the-order-kills-the-root]
+                          @the-power-at-k-is-the-power-at-its-remainder |
+                            power(root, addNat(mulNat(n, divNat(k, n)), modNat(k, n))) =
+                              power(root, modNat(k, n))
+                            [using specialize aMultipleOfTheOrderAddedToAnExponentDoesNotChangeThePower(
+                              root, n, divNat(k, n), modNat(k, n)) the-order-kills-the-root]
+                          @the-power-at-j |
+                            power(root, j) = power(root, modNat(j, n))
+                            [by rewrite the-division-of-j
+                              the-power-at-j-is-the-power-at-its-remainder]
+                          @the-power-at-k |
+                            power(root, k) = power(root, modNat(k, n))
+                            [by rewrite the-division-of-k
+                              the-power-at-k-is-the-power-at-its-remainder]
+                          @the-power-at-j-at-the-remainder-of-k |
+                            power(root, j) = power(root, modNat(k, n))
+                            [by rewrite the-remainders-agree the-power-at-j]
+                          @conclusion-the-powers-agree |
+                            power(root, j) = power(root, k)
+                            [by rewrite the-power-at-k the-power-at-j-at-the-remainder-of-k]
+                        }
+                      @remainders-agree-implies-the-powers-agree |
+                        modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+                        [by discharge given-the-remainders-agree]
+                    }
+                  @discharge-k |
+                    forall k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+                    [by generalize generalize-k]
+                }
+              @discharge-j |
+                forall j, k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+                [by generalize generalize-j]
+            }
+          @primitive-root-implies-equal-remainders-give-equal-powers |
+            isPrimitiveRoot(root, n) ->
+            forall j, k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          forall j, k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      forall j, k: Nat; modNat(j, n) = modNat(k, n) -> power(root, j) = power(root, k)
+    [by generalize generalize-root]
 qed
