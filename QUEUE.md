@@ -147,14 +147,7 @@ Remaining:
 
 Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character's map into the units modulo n needs uniqueness of the exponent modulo n and the existence of the exponent.
-
-Remaining:
-
-- the prime-power factorization of the cyclotomic polynomial under the hypothesis `hasTheCoprimes(p, mulNat(p, cofactor))` is built; what remains is the bridge from an integer prime and `p^k` to that hypothesis (std/peano has no primes; `std/primes.b4m` is over Int), which gives the literal `p^k` form; the set-size form `hasSize(zeroSet, totient)` and a bound on the zeros of a nonzero polynomial as a labelled set without the power hypothesis (`zero-count.b4m` bounds a labelled family through a non-injective `embedField`; both need the universe-injection decision above);
-- a cyclotomic root being primitive over a domain with a characteristic hypothesis, the monic split evaluation form, and the splitting-field and correspondence files (see finite Galois theory below).
-
-Decided (user, 2026-12-29): substitution (the target ring B is the polynomial ring itself) waits for the polynomial-matrix foundation (matrices entry), to see whether a generic recipe exists before a second copy of about 700 lines is written.
+Left: the cyclotomic character's map into the units modulo n: choose its target sort and where the order theory on the Galois `Element` lives (model onto `field_poly.Field`, or a Nat-power order theory), then uniqueness of the exponent modulo n and its existence. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
 
 ## Then: std: residue classes that carry their modulus
 
@@ -176,7 +169,7 @@ Wave 1, partly built. Depends on: the matrix convention, finite sums and product
 
 Remaining, besides the items below: reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
-Remaining: the determinant over the set of all permutations (through `embedFn`, the injection of `Fn` into `Element` of PINNED #26), the degree and monic leading term of the characteristic polynomial, its value on a diagonal matrix, its invariance under similarity (a polynomial restatement of `similar.b4m`), and Cayley-Hamilton (evaluating a polynomial at a matrix, and the adjugate of `xI - A` as a polynomial with matrix coefficients).
+Remaining: the determinant over the set of all permutations (through `embedFn`, PINNED #26; the listing-or-image design needs a ruling), the degree and monic leading term of the characteristic polynomial, its invariance under similarity (needs `embed` multiplicative over polynomial matrices), and Cayley-Hamilton (evaluating a polynomial at a matrix, and the adjugate of `xI - A` as a polynomial with matrix coefficients). The GRH cites of the provisional `std/matrix.b4m` are reconciled on the submodule side.
 
 ## Then: std: measure and the Lebesgue integral
 
