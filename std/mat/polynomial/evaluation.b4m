@@ -1,0 +1,771 @@
+// std/mat/polynomial/evaluation.b4m — THE EVALUATION OF A POLYNOMIAL AT A SQUARE MATRIX.
+//
+// The evaluation of a polynomial at a square matrix up to an exponent is the sum, over the exponents
+// up to it, of the powers of the matrix multiplied by the coefficients. The sum of matrices is
+// guarded by the agreement of the shapes, so the recursion is carried by the predicate
+// `isTheEvaluation(polynomial, matrix, k, the_evaluation)`, and the theorems relate it to the
+// powers of `std/mat/power.b4m`.
+
+theory power <<< "std/mat/power.b4m" // a detailed corner of the domain: the root does not forward it
+theory mat <<< "std/mat.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Poly = ring_poly.Poly
+sort Mat = mat.Mat
+
+const ZERO = peano.ZERO
+
+oper prev = peano.prev
+oper succ = peano.succ
+oper coeff = ring_poly.coeff
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper addMat = mat.add
+oper scaleMat = mat.scale
+oper matrixPower = power.matrixPower
+
+fact aMatrixPowerHasTheShapeOfItsMatrix = power.aMatrixPowerHasTheShapeOfItsMatrix
+fact aScalarMultipleHasTheShapeOfTheMatrix = mat.aScalarMultipleHasTheShapeOfTheMatrix
+fact aSumOfMatricesHasTheCommonShape = mat.aSumOfMatricesHasTheCommonShape
+
+intheory anEvaluationExists
+intheory aRelatedZeroEvaluationIsTheScaledZeroPower
+intheory aRelatedSuccessorEvaluationIsTheSumOfARelatedEvaluationAndAScaledPower
+
+// The evaluation of a polynomial at a square matrix up to an exponent: the multiple of the zeroth
+// power by the constant coefficient at zero, and at a successor the evaluation one below plus the
+// multiple of that power by its coefficient. The sum of matrices is guarded by the agreement of the
+// shapes, so the recursion is carried by a predicate.
+
+pred isTheEvaluation(polynomial: Poly, matrix: Mat, k: Nat, the_evaluation: Mat):
+  isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) iff
+    (rowsMat(matrix) = colsMat(matrix) and
+     the_evaluation = scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)));
+  isTheEvaluation(polynomial, matrix, k, the_evaluation) iff
+    (exists lower: Mat;
+       isTheEvaluation(polynomial, matrix, prev(k), lower) and
+       (rowsMat(matrix) = colsMat(matrix) and
+        ((rowsMat(lower) = rowsMat(scaleMat(coeff(polynomial, k), matrixPower(matrix, k))) and
+          colsMat(lower) = colsMat(scaleMat(coeff(polynomial, k), matrixPower(matrix, k)))) and
+         the_evaluation = addMat(lower, scaleMat(coeff(polynomial, k), matrixPower(matrix, k))))))
+    when k != ZERO.
+  consistency(peano): _
+  termination(peano): _, {isTheEvaluationIsGrounded, isTheEvaluationGrounded}
+
+// Strategy: the generated clause descends by one, so a nonzero exponent is grounded.
+lemma isTheEvaluationIsGrounded:
+  forall polynomial: Poly; forall matrix: Mat; forall k: Nat; forall the_evaluation: Mat;
+    k != ZERO -> isTheEvaluationGrounded(k)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      isTheEvaluationGrounded(n) iff
+      (isTheEvaluationGrounded(peano.prev(n)) or peano.prev(n) = ZERO)
+    [by definition isTheEvaluationGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO -> isTheEvaluationGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => isTheEvaluationGrounded(k)))
+      the-generated-clause]
+  @generalize-polynomial |
+    fix polynomial: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @generalize-k |
+            fix k: Nat {
+              @generalize-the-evaluation |
+                fix the_evaluation: Mat {
+                  @conclusion-grounded |
+                    k != ZERO -> isTheEvaluationGrounded(k)
+                    [using specialize grounded(k)]
+                }
+              @discharge-the-evaluation |
+                forall the_evaluation: Mat; k != ZERO -> isTheEvaluationGrounded(k)
+                [by generalize generalize-the-evaluation]
+            }
+          @discharge-k |
+            forall k: Nat; forall the_evaluation: Mat; k != ZERO -> isTheEvaluationGrounded(k)
+            [by generalize generalize-k]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall k: Nat; forall the_evaluation: Mat;
+          k != ZERO -> isTheEvaluationGrounded(k)
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall polynomial: Poly; forall matrix: Mat; forall k: Nat; forall the_evaluation: Mat;
+      k != ZERO -> isTheEvaluationGrounded(k)
+    [by generalize generalize-polynomial]
+qed
+
+// Strategy: the zero clause of the definition at the arguments.
+theorem aRelatedZeroEvaluationIsTheScaledZeroPower:
+  forall polynomial: Poly; forall matrix: Mat; forall the_evaluation: Mat;
+    isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) iff
+    (rowsMat(matrix) = colsMat(matrix) and
+     the_evaluation = scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+proof
+  @conclusion |
+    forall polynomial: Poly; forall matrix: Mat; forall the_evaluation: Mat;
+      isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) iff
+      (rowsMat(matrix) = colsMat(matrix) and
+       the_evaluation = scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+    [by definition(0) isTheEvaluation]
+qed
+
+// Strategy: the recursive clause of the definition at a successor, whose predecessor is the
+// argument.
+theorem aRelatedSuccessorEvaluationIsTheSumOfARelatedEvaluationAndAScaledPower:
+  forall polynomial: Poly; forall matrix: Mat; forall j: Nat; forall the_evaluation: Mat;
+    isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+    (exists lower: Mat;
+       isTheEvaluation(polynomial, matrix, j, lower) and
+       (rowsMat(matrix) = colsMat(matrix) and
+        ((rowsMat(lower) =
+            rowsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))) and
+          colsMat(lower) =
+            colsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j))))) and
+         the_evaluation =
+           addMat(lower, scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+proof
+  @the-recursive-clause |
+    forall polynomial: Poly; forall matrix: Mat; forall k: Nat; forall the_evaluation: Mat;
+      k != ZERO ->
+      (isTheEvaluation(polynomial, matrix, k, the_evaluation) iff
+       (exists lower: Mat;
+          isTheEvaluation(polynomial, matrix, prev(k), lower) and
+          (rowsMat(matrix) = colsMat(matrix) and
+           ((rowsMat(lower) = rowsMat(scaleMat(coeff(polynomial, k), matrixPower(matrix, k))) and
+             colsMat(lower) = colsMat(scaleMat(coeff(polynomial, k), matrixPower(matrix, k)))) and
+            the_evaluation =
+              addMat(lower, scaleMat(coeff(polynomial, k), matrixPower(matrix, k)))))))
+    [by definition(1) isTheEvaluation]
+  @generalize-polynomial |
+    fix polynomial: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-the-evaluation |
+                fix the_evaluation: Mat {
+                  @successor-is-nonzero |
+                    succ(j) != ZERO
+                    [using specialize peano.succNotZero(j)]
+                  @clause-at-the-successor |
+                    isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+                    (exists lower: Mat;
+                       isTheEvaluation(polynomial, matrix, prev(succ(j)), lower) and
+                       (rowsMat(matrix) = colsMat(matrix) and
+                        ((rowsMat(lower) =
+                            rowsMat(
+                              scaleMat(coeff(polynomial, succ(j)),
+                                matrixPower(matrix, succ(j)))) and
+                          colsMat(lower) =
+                            colsMat(
+                              scaleMat(coeff(polynomial, succ(j)),
+                                matrixPower(matrix, succ(j))))) and
+                         the_evaluation =
+                           addMat(lower,
+                             scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+                    [using specialize the-recursive-clause(polynomial, matrix, succ(j),
+                      the_evaluation) successor-is-nonzero]
+                  @prev-of-successor |
+                    prev(succ(j)) = j
+                    [using specialize peano.prevOfSuccIsIdentity(j)]
+                  @conclusion-clause |
+                    isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+                    (exists lower: Mat;
+                       isTheEvaluation(polynomial, matrix, j, lower) and
+                       (rowsMat(matrix) = colsMat(matrix) and
+                        ((rowsMat(lower) =
+                            rowsMat(
+                              scaleMat(coeff(polynomial, succ(j)),
+                                matrixPower(matrix, succ(j)))) and
+                          colsMat(lower) =
+                            colsMat(
+                              scaleMat(coeff(polynomial, succ(j)),
+                                matrixPower(matrix, succ(j))))) and
+                         the_evaluation =
+                           addMat(lower,
+                             scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+                    [by rewrite prev-of-successor clause-at-the-successor]
+                }
+              @discharge-the-evaluation |
+                forall the_evaluation: Mat;
+                  isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+                  (exists lower: Mat;
+                     isTheEvaluation(polynomial, matrix, j, lower) and
+                     (rowsMat(matrix) = colsMat(matrix) and
+                      ((rowsMat(lower) =
+                          rowsMat(
+                            scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))) and
+                        colsMat(lower) =
+                          colsMat(
+                            scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j))))) and
+                       the_evaluation =
+                         addMat(lower,
+                           scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+                [by generalize generalize-the-evaluation]
+            }
+          @discharge-j |
+            forall j: Nat; forall the_evaluation: Mat;
+              isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+              (exists lower: Mat;
+                 isTheEvaluation(polynomial, matrix, j, lower) and
+                 (rowsMat(matrix) = colsMat(matrix) and
+                  ((rowsMat(lower) =
+                      rowsMat(
+                        scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))) and
+                    colsMat(lower) =
+                      colsMat(
+                        scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j))))) and
+                   the_evaluation =
+                     addMat(lower,
+                       scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+            [by generalize generalize-j]
+        }
+      @discharge-matrix |
+        forall matrix: Mat; forall j: Nat; forall the_evaluation: Mat;
+          isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+          (exists lower: Mat;
+             isTheEvaluation(polynomial, matrix, j, lower) and
+             (rowsMat(matrix) = colsMat(matrix) and
+              ((rowsMat(lower) =
+                  rowsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))) and
+                colsMat(lower) =
+                  colsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j))))) and
+               the_evaluation =
+                 addMat(lower,
+                   scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall polynomial: Poly; forall matrix: Mat; forall j: Nat; forall the_evaluation: Mat;
+      isTheEvaluation(polynomial, matrix, succ(j), the_evaluation) iff
+      (exists lower: Mat;
+         isTheEvaluation(polynomial, matrix, j, lower) and
+         (rowsMat(matrix) = colsMat(matrix) and
+          ((rowsMat(lower) =
+              rowsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))) and
+            colsMat(lower) =
+              colsMat(scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j))))) and
+           the_evaluation =
+             addMat(lower, scaleMat(coeff(polynomial, succ(j)), matrixPower(matrix, succ(j)))))))
+    [by generalize generalize-polynomial]
+qed
+
+// Strategy: the evaluation at zero is the multiple of the zeroth power, which has the order of the
+// matrix.
+lemma aZeroEvaluationExists:
+  forall polynomial: Poly; forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    exists the_evaluation: Mat;
+      isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+      (rowsMat(the_evaluation) = rowsMat(matrix) and colsMat(the_evaluation) = rowsMat(matrix))
+proof
+  @generalize-polynomial |
+    fix polynomial: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-matrix-is-square |
+            assume rowsMat(matrix) = colsMat(matrix) {
+              @matrix-is-square |
+                rowsMat(matrix) = colsMat(matrix)
+                [by hypothesis given-matrix-is-square]
+              @the-power-shape |
+                rowsMat(matrixPower(matrix, ZERO)) = rowsMat(matrix) and
+                colsMat(matrixPower(matrix, ZERO)) = rowsMat(matrix)
+                [using specialize aMatrixPowerHasTheShapeOfItsMatrix(matrix, ZERO) matrix-is-square]
+              @the-power-rows |
+                rowsMat(matrixPower(matrix, ZERO)) = rowsMat(matrix)
+                [by and_lhs the-power-shape]
+              @the-power-columns |
+                colsMat(matrixPower(matrix, ZERO)) = rowsMat(matrix)
+                [by and_rhs the-power-shape]
+              @the-multiple-shape |
+                rowsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrixPower(matrix, ZERO)) and
+                colsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  colsMat(matrixPower(matrix, ZERO))
+                [using specialize aScalarMultipleHasTheShapeOfTheMatrix(coeff(polynomial, ZERO),
+                  matrixPower(matrix, ZERO))]
+              @the-multiple-shape-rows |
+                rowsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrixPower(matrix, ZERO))
+                [by and_lhs the-multiple-shape]
+              @the-multiple-shape-columns |
+                colsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  colsMat(matrixPower(matrix, ZERO))
+                [by and_rhs the-multiple-shape]
+              @the-multiple-rows |
+                rowsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrix)
+                [using simplify the-multiple-shape-rows the-power-rows]
+              @the-multiple-columns |
+                colsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrix)
+                [using simplify the-multiple-shape-columns the-power-columns]
+              @the-clause |
+                isTheEvaluation(polynomial, matrix, ZERO,
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) iff
+                (rowsMat(matrix) = colsMat(matrix) and
+                 scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)) =
+                   scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+                [using specialize aRelatedZeroEvaluationIsTheScaledZeroPower(polynomial, matrix,
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))]
+              @the-evaluation-is-itself |
+                scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)) =
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))
+                [by reflexivity]
+              @the-premise-of-the-zero-clause |
+                rowsMat(matrix) = colsMat(matrix) and
+                scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)) =
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))
+                [by both matrix-is-square the-evaluation-is-itself]
+              @the-zero-clause-converse |
+                (rowsMat(matrix) = colsMat(matrix) and
+                 scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)) =
+                   scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) ->
+                isTheEvaluation(polynomial, matrix, ZERO,
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+                [by equiv_converse the-clause]
+              @the-evaluation-is-related |
+                isTheEvaluation(polynomial, matrix, ZERO,
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+                [by modus_ponens the-zero-clause-converse the-premise-of-the-zero-clause]
+              @the-zero-order |
+                rowsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrix) and
+                colsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                  rowsMat(matrix)
+                [by both the-multiple-rows the-multiple-columns]
+              @the-evaluation-has-the-order |
+                isTheEvaluation(polynomial, matrix, ZERO,
+                  scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) and
+                (rowsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                   rowsMat(matrix) and
+                 colsMat(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO))) =
+                   rowsMat(matrix))
+                [by both the-evaluation-is-related the-zero-order]
+              @conclusion-the-evaluation-exists |
+                exists the_evaluation: Mat;
+                  isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+                  (rowsMat(the_evaluation) = rowsMat(matrix) and
+                   colsMat(the_evaluation) = rowsMat(matrix))
+                [by witness(scaleMat(coeff(polynomial, ZERO), matrixPower(matrix, ZERO)))
+                  the-evaluation-has-the-order]
+            }
+          @matrix-is-square-implies-the-evaluation-exists |
+            rowsMat(matrix) = colsMat(matrix) ->
+            (exists the_evaluation: Mat;
+               isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+               (rowsMat(the_evaluation) = rowsMat(matrix) and
+                colsMat(the_evaluation) = rowsMat(matrix)))
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          rowsMat(matrix) = colsMat(matrix) ->
+          (exists the_evaluation: Mat;
+             isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+             (rowsMat(the_evaluation) = rowsMat(matrix) and
+              colsMat(the_evaluation) = rowsMat(matrix)))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall polynomial: Poly; forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      (exists the_evaluation: Mat;
+         isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+         (rowsMat(the_evaluation) = rowsMat(matrix) and colsMat(the_evaluation) = rowsMat(matrix)))
+    [by generalize generalize-polynomial]
+qed
+
+// Strategy: induction on the exponent. At a successor the evaluation is the evaluation one below
+// plus the multiple of the power, and every matrix involved has the order of the matrix.
+theorem anEvaluationExists:
+  forall polynomial: Poly; forall matrix: Mat;
+    rowsMat(matrix) = colsMat(matrix) ->
+    forall k: Nat; exists the_evaluation: Mat;
+      isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+      (rowsMat(the_evaluation) = rowsMat(matrix) and colsMat(the_evaluation) = rowsMat(matrix))
+proof
+  @generalize-polynomial |
+    fix polynomial: Poly {
+      @generalize-matrix |
+        fix matrix: Mat {
+          @given-matrix-is-square |
+            assume rowsMat(matrix) = colsMat(matrix) {
+              @matrix-is-square |
+                rowsMat(matrix) = colsMat(matrix)
+                [by hypothesis given-matrix-is-square]
+              @base-case |
+                exists the_evaluation: Mat;
+                  isTheEvaluation(polynomial, matrix, ZERO, the_evaluation) and
+                  (rowsMat(the_evaluation) = rowsMat(matrix) and
+                   colsMat(the_evaluation) = rowsMat(matrix))
+                [using specialize aZeroEvaluationExists(polynomial, matrix) matrix-is-square]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (exists the_evaluation: Mat;
+                         isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                         (rowsMat(the_evaluation) = rowsMat(matrix) and
+                          colsMat(the_evaluation) = rowsMat(matrix))) {
+                      @inductive-hypothesis |
+                        exists the_evaluation: Mat;
+                          isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                          (rowsMat(the_evaluation) = rowsMat(matrix) and
+                           colsMat(the_evaluation) = rowsMat(matrix))
+                        [by hypothesis given-inductive-hypothesis]
+                      @with-witness-lower |
+                        unpack lower: Mat from inductive-hypothesis {
+                          @lower-facts |
+                            isTheEvaluation(polynomial, matrix, k, lower) and
+                            (rowsMat(lower) = rowsMat(matrix) and colsMat(lower) = rowsMat(matrix))
+                            [by hypothesis with-witness-lower]
+                          @lower-is-related |
+                            isTheEvaluation(polynomial, matrix, k, lower)
+                            [by and_lhs lower-facts]
+                          @lower-shape |
+                            rowsMat(lower) = rowsMat(matrix) and colsMat(lower) = rowsMat(matrix)
+                            [by and_rhs lower-facts]
+                          @lower-rows |
+                            rowsMat(lower) = rowsMat(matrix)
+                            [by and_lhs lower-shape]
+                          @lower-columns |
+                            colsMat(lower) = rowsMat(matrix)
+                            [by and_rhs lower-shape]
+                          @the-power-shape |
+                            rowsMat(matrixPower(matrix, succ(k))) = rowsMat(matrix) and
+                            colsMat(matrixPower(matrix, succ(k))) = rowsMat(matrix)
+                            [using specialize aMatrixPowerHasTheShapeOfItsMatrix(matrix, succ(k))
+                              matrix-is-square]
+                          @the-power-rows |
+                            rowsMat(matrixPower(matrix, succ(k))) = rowsMat(matrix)
+                            [by and_lhs the-power-shape]
+                          @the-power-columns |
+                            colsMat(matrixPower(matrix, succ(k))) = rowsMat(matrix)
+                            [by and_rhs the-power-shape]
+                          @the-multiple-shape |
+                            rowsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              rowsMat(matrixPower(matrix, succ(k))) and
+                            colsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              colsMat(matrixPower(matrix, succ(k)))
+                            [using specialize aScalarMultipleHasTheShapeOfTheMatrix(
+                              coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))]
+                          @the-multiple-shape-rows |
+                            rowsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              rowsMat(matrixPower(matrix, succ(k)))
+                            [by and_lhs the-multiple-shape]
+                          @the-multiple-shape-columns |
+                            colsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              colsMat(matrixPower(matrix, succ(k)))
+                            [by and_rhs the-multiple-shape]
+                          @the-multiple-rows |
+                            rowsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              rowsMat(matrix)
+                            [using simplify the-multiple-shape-rows the-power-rows]
+                          @the-multiple-columns |
+                            colsMat(
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              rowsMat(matrix)
+                            [using simplify the-multiple-shape-columns the-power-columns]
+                          @the-shapes-agree-rows |
+                            rowsMat(lower) =
+                              rowsMat(
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                            [using simplify lower-rows the-multiple-rows]
+                          @the-shapes-agree-columns |
+                            colsMat(lower) =
+                              colsMat(
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                            [using simplify lower-columns the-multiple-columns]
+                          @the-shapes-agree |
+                            rowsMat(lower) =
+                              rowsMat(
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k)))) and
+                            colsMat(lower) =
+                              colsMat(
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                            [by both the-shapes-agree-rows the-shapes-agree-columns]
+                          @the-sum-shape |
+                            rowsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(lower) and
+                            colsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              colsMat(lower)
+                            [using specialize aSumOfMatricesHasTheCommonShape(lower,
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                              the-shapes-agree]
+                          @the-sum-shape-rows |
+                            rowsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(lower)
+                            [by and_lhs the-sum-shape]
+                          @the-sum-shape-columns |
+                            colsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              colsMat(lower)
+                            [by and_rhs the-sum-shape]
+                          @the-sum-rows |
+                            rowsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(matrix)
+                            [using simplify the-sum-shape-rows lower-rows]
+                          @the-sum-columns |
+                            colsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(matrix)
+                            [using simplify the-sum-shape-columns lower-columns]
+                          @the-clause |
+                            isTheEvaluation(polynomial, matrix, succ(k),
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) iff
+                            (exists shorter_evaluation: Mat;
+                               isTheEvaluation(polynomial, matrix, k, shorter_evaluation) and
+                               (rowsMat(matrix) = colsMat(matrix) and
+                                ((rowsMat(shorter_evaluation) =
+                                    rowsMat(
+                                      scaleMat(coeff(polynomial, succ(k)),
+                                        matrixPower(matrix, succ(k)))) and
+                                  colsMat(shorter_evaluation) =
+                                    colsMat(
+                                      scaleMat(coeff(polynomial, succ(k)),
+                                        matrixPower(matrix, succ(k))))) and
+                                 addMat(lower,
+                                   scaleMat(coeff(polynomial, succ(k)),
+                                     matrixPower(matrix, succ(k)))) =
+                                   addMat(shorter_evaluation,
+                                     scaleMat(coeff(polynomial, succ(k)),
+                                       matrixPower(matrix, succ(k)))))))
+                            [using specialize aRelatedSuccessorEvaluationIsTheSumOfARelatedEvaluationAndAScaledPower(
+                              polynomial, matrix, k,
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k)))))]
+                          @the-sum-is-itself |
+                            addMat(lower,
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                            [by reflexivity]
+                          @the-sum-premise |
+                            (rowsMat(lower) =
+                               rowsMat(
+                                 scaleMat(coeff(polynomial, succ(k)),
+                                   matrixPower(matrix, succ(k)))) and
+                             colsMat(lower) =
+                               colsMat(
+                                 scaleMat(coeff(polynomial, succ(k)),
+                                   matrixPower(matrix, succ(k))))) and
+                            addMat(lower,
+                              scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k))))
+                            [by both the-shapes-agree the-sum-is-itself]
+                          @the-square-with-the-sum |
+                            rowsMat(matrix) = colsMat(matrix) and
+                            ((rowsMat(lower) =
+                                rowsMat(
+                                  scaleMat(coeff(polynomial, succ(k)),
+                                    matrixPower(matrix, succ(k)))) and
+                              colsMat(lower) =
+                                colsMat(
+                                  scaleMat(coeff(polynomial, succ(k)),
+                                    matrixPower(matrix, succ(k))))) and
+                             addMat(lower,
+                               scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))) =
+                               addMat(lower,
+                                 scaleMat(coeff(polynomial, succ(k)),
+                                   matrixPower(matrix, succ(k)))))
+                            [by both matrix-is-square the-sum-premise]
+                          @the-lower-supports-the-sum |
+                            isTheEvaluation(polynomial, matrix, k, lower) and
+                            (rowsMat(matrix) = colsMat(matrix) and
+                             ((rowsMat(lower) =
+                                 rowsMat(
+                                   scaleMat(coeff(polynomial, succ(k)),
+                                     matrixPower(matrix, succ(k)))) and
+                               colsMat(lower) =
+                                 colsMat(
+                                   scaleMat(coeff(polynomial, succ(k)),
+                                     matrixPower(matrix, succ(k))))) and
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k)))) =
+                                addMat(lower,
+                                  scaleMat(coeff(polynomial, succ(k)),
+                                    matrixPower(matrix, succ(k))))))
+                            [by both lower-is-related the-square-with-the-sum]
+                          @the-sum-is-built-on-a-lower |
+                            exists shorter_evaluation: Mat;
+                              isTheEvaluation(polynomial, matrix, k, shorter_evaluation) and
+                              (rowsMat(matrix) = colsMat(matrix) and
+                               ((rowsMat(shorter_evaluation) =
+                                   rowsMat(
+                                     scaleMat(coeff(polynomial, succ(k)),
+                                       matrixPower(matrix, succ(k)))) and
+                                 colsMat(shorter_evaluation) =
+                                   colsMat(
+                                     scaleMat(coeff(polynomial, succ(k)),
+                                       matrixPower(matrix, succ(k))))) and
+                                addMat(lower,
+                                  scaleMat(coeff(polynomial, succ(k)),
+                                    matrixPower(matrix, succ(k)))) =
+                                  addMat(shorter_evaluation,
+                                    scaleMat(coeff(polynomial, succ(k)),
+                                      matrixPower(matrix, succ(k))))))
+                            [by witness(lower) the-lower-supports-the-sum]
+                          @the-sum-clause-converse |
+                            (exists shorter_evaluation: Mat;
+                               isTheEvaluation(polynomial, matrix, k, shorter_evaluation) and
+                               (rowsMat(matrix) = colsMat(matrix) and
+                                ((rowsMat(shorter_evaluation) =
+                                    rowsMat(
+                                      scaleMat(coeff(polynomial, succ(k)),
+                                        matrixPower(matrix, succ(k)))) and
+                                  colsMat(shorter_evaluation) =
+                                    colsMat(
+                                      scaleMat(coeff(polynomial, succ(k)),
+                                        matrixPower(matrix, succ(k))))) and
+                                 addMat(lower,
+                                   scaleMat(coeff(polynomial, succ(k)),
+                                     matrixPower(matrix, succ(k)))) =
+                                   addMat(shorter_evaluation,
+                                     scaleMat(coeff(polynomial, succ(k)),
+                                       matrixPower(matrix, succ(k))))))) ->
+                            isTheEvaluation(polynomial, matrix, succ(k),
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))))
+                            [by equiv_converse the-clause]
+                          @the-sum-is-related |
+                            isTheEvaluation(polynomial, matrix, succ(k),
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))))
+                            [by modus_ponens the-sum-clause-converse the-sum-is-built-on-a-lower]
+                          @the-sum-order |
+                            rowsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(matrix) and
+                            colsMat(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) =
+                              rowsMat(matrix)
+                            [by both the-sum-rows the-sum-columns]
+                          @the-sum-has-the-order |
+                            isTheEvaluation(polynomial, matrix, succ(k),
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)),
+                                  matrixPower(matrix, succ(k))))) and
+                            (rowsMat(
+                               addMat(lower,
+                                 scaleMat(coeff(polynomial, succ(k)),
+                                   matrixPower(matrix, succ(k))))) =
+                               rowsMat(matrix) and
+                             colsMat(
+                               addMat(lower,
+                                 scaleMat(coeff(polynomial, succ(k)),
+                                   matrixPower(matrix, succ(k))))) =
+                               rowsMat(matrix))
+                            [by both the-sum-is-related the-sum-order]
+                          @conclusion-the-successor-evaluation-exists |
+                            exists the_evaluation: Mat;
+                              isTheEvaluation(polynomial, matrix, succ(k), the_evaluation) and
+                              (rowsMat(the_evaluation) = rowsMat(matrix) and
+                               colsMat(the_evaluation) = rowsMat(matrix))
+                            [by witness(
+                              addMat(lower,
+                                scaleMat(coeff(polynomial, succ(k)), matrixPower(matrix, succ(k)))))
+                              the-sum-has-the-order]
+                        }
+                      @conclusion-the-evaluation-exists-above |
+                        exists the_evaluation: Mat;
+                          isTheEvaluation(polynomial, matrix, succ(k), the_evaluation) and
+                          (rowsMat(the_evaluation) = rowsMat(matrix) and
+                           colsMat(the_evaluation) = rowsMat(matrix))
+                        [by unpacked with-witness-lower]
+                    }
+                  @induction-step-at-k |
+                    (exists the_evaluation: Mat;
+                       isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                       (rowsMat(the_evaluation) = rowsMat(matrix) and
+                        colsMat(the_evaluation) = rowsMat(matrix))) ->
+                    (exists the_evaluation: Mat;
+                       isTheEvaluation(polynomial, matrix, succ(k), the_evaluation) and
+                       (rowsMat(the_evaluation) = rowsMat(matrix) and
+                        colsMat(the_evaluation) = rowsMat(matrix)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (exists the_evaluation: Mat;
+                     isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                     (rowsMat(the_evaluation) = rowsMat(matrix) and
+                      colsMat(the_evaluation) = rowsMat(matrix))) ->
+                  (exists the_evaluation: Mat;
+                     isTheEvaluation(polynomial, matrix, succ(k), the_evaluation) and
+                     (rowsMat(the_evaluation) = rowsMat(matrix) and
+                      colsMat(the_evaluation) = rowsMat(matrix)))
+                [by generalize induction-step]
+              @conclusion-the-evaluations-exist |
+                forall k: Nat; exists the_evaluation: Mat;
+                  isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                  (rowsMat(the_evaluation) = rowsMat(matrix) and
+                   colsMat(the_evaluation) = rowsMat(matrix))
+                [using instantiation peano.induction(
+                  (fun k: Nat => exists the_evaluation: Mat;
+                     isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+                     (rowsMat(the_evaluation) = rowsMat(matrix) and
+                      colsMat(the_evaluation) = rowsMat(matrix)))) base-case
+                  induction-step-for-all-k]
+            }
+          @matrix-is-square-implies-the-evaluations-exist |
+            rowsMat(matrix) = colsMat(matrix) ->
+            (forall k: Nat; exists the_evaluation: Mat;
+               isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+               (rowsMat(the_evaluation) = rowsMat(matrix) and
+                colsMat(the_evaluation) = rowsMat(matrix)))
+            [by discharge given-matrix-is-square]
+        }
+      @discharge-matrix |
+        forall matrix: Mat;
+          rowsMat(matrix) = colsMat(matrix) ->
+          (forall k: Nat; exists the_evaluation: Mat;
+             isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+             (rowsMat(the_evaluation) = rowsMat(matrix) and
+              colsMat(the_evaluation) = rowsMat(matrix)))
+        [by generalize generalize-matrix]
+    }
+  @conclusion |
+    forall polynomial: Poly; forall matrix: Mat;
+      rowsMat(matrix) = colsMat(matrix) ->
+      (forall k: Nat; exists the_evaluation: Mat;
+         isTheEvaluation(polynomial, matrix, k, the_evaluation) and
+         (rowsMat(the_evaluation) = rowsMat(matrix) and colsMat(the_evaluation) = rowsMat(matrix)))
+    [by generalize generalize-polynomial]
+qed
