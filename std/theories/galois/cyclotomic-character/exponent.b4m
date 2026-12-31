@@ -1,0 +1,1048 @@
+// std/theories/galois/cyclotomic-character/exponent.b4m — the exponent of the cyclotomic
+// character: how an automorphism acts on the powers of a primitive root of unity.
+//
+// `Element` is a field, and `ElementPolyIsAFieldPoly` of
+// `std/theories/galois/cyclotomic-character/polynomial-field.b4m` carries the theory of F[x] and of
+// the powers of the nonzero elements to it. So the order theory of `std/field/root-of-unity.b4m`
+// and the zeros of Xⁿ − 1 (`std/field/root-of-unity/roots.b4m`) hold of `Element`: the zeros of
+// Xⁿ − 1 are the powers of a primitive n-th root, and the powers of a primitive n-th root agree
+// exactly when their exponents are congruent modulo n.
+//
+// THE CHARACTER. An automorphism f carries a primitive n-th root to a primitive n-th root
+// (`std/theories/galois/cyclotomic-character.b4m`), a zero of Xⁿ − 1, hence to a power
+// root^j with j below n. The exponent j is coprime to n, because root^j is primitive, and it is
+// determined by f up to congruence modulo n: any exponent k with f(root) = root^k leaves the
+// remainder `modNat(k, n)` of j. `theCyclotomicCharacterExists` and
+// `theCyclotomicCharacterIsUniqueModuloTheOrder` state the two halves; the exponents are natural
+// numbers, the powers the natural power of `Element`, and `gcdNat` and `modNat` those of
+// `std/peano.b4m`. Reading the exponent as a class in the units modulo n, and the map
+// f ↦ j as a homomorphism into them, takes the units of ℤ_n at a varying modulus and is not
+// stated here.
+
+theory roots <<< "std/field/root-of-unity/roots.b4m" // the model keys on its names
+theory root_of_unity <<< "std/field/root-of-unity.b4m" // the model keys on its names
+theory natural <<< "std/field/root-of-unity/natural.b4m" // the model keys on its names
+theory coprime <<< "std/field/root-of-unity/coprime.b4m" // no root forwards this gcd bridge
+theory power_minus_one <<< "std/field/root-of-unity/power-minus-one.b4m" // the model keys on its names
+theory polynomial_field <<< "std/theories/galois/cyclotomic-character/polynomial-field.b4m" // the model is declared here
+theory cyclotomic_character <<< "std/theories/galois/cyclotomic-character.b4m"
+theory automorphism <<< "std/theories/galois/automorphism.b4m"
+theory integer <<< "std/integer.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = automorphism.Element
+sort AutomorphismFns = automorphism.AutomorphismFns
+sort ElementStar = polynomial_field.ElementStar
+sort Nat = peano.Nat
+sort Int = integer.Int
+
+const ONE = automorphism.ONE
+const ZERO_NAT = peano.ZERO
+const ONE_NAT = peano.ONE
+const ZERO_INT = integer.ZERO
+const ONE_INT = integer.ONE
+
+oper apply = automorphism.apply
+oper power = cyclotomic_character.power
+oper powerInt = polynomial_field.powerInt
+oper monomial = polynomial_field.monomial
+oper add = polynomial_field.add
+oper neg = polynomial_field.neg
+oper toInt = integer.toInt
+oper gcdInt = integer.gcd
+oper subInt = integer.sub
+oper gcdNat = peano.gcd
+oper modNat = peano.mod
+oper divNat = peano.div
+oper addNat = peano.add
+oper mulNat = peano.mul
+oper addInt = integer.add
+
+pred nonzero = automorphism.nonzero
+pred isZeroOf = polynomial_field.isZeroOf
+pred isAPrimitiveRoot = polynomial_field.isAPrimitiveRoot
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+pred lessThanInt = integer.lessThan
+pred nonnegInt = integer.nonneg
+pred dividesInt = integer.divides
+pred isPrimitiveRoot = cyclotomic_character.isPrimitiveRoot
+
+fact zeroOrPositive = peano.zeroOrPositive
+fact toIntNonneg = integer.toIntNonneg
+fact toIntAdd = integer.toIntAdd
+fact dividesReflects = integer.dividesReflects
+fact divModProperty = peano.divModProperty
+fact modBound = peano.modBound
+fact aDivisionDeterminesTheRemainder = peano.aDivisionDeterminesTheRemainder
+fact lessOrEqualTotal = peano.lessOrEqualTotal
+fact lessOrEqualIsGapExistential = peano.lessOrEqualIsGapExistential
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+
+// The primitive root at an integer order and integer powers.
+
+macro isPrimitiveRootInt(root, n) =
+  lessThanInt(ZERO_INT, n) and
+  powerInt(root, n) = ONE and
+  (forall m: Int; lessThanInt(ZERO_INT, m) -> lessThanInt(m, n) -> powerInt(root, m) != ONE)
+
+// Xⁿ − 1.
+
+macro powerMinusOne(n) = add(monomial(ONE, n), neg(monomial(ONE, ZERO_NAT)))
+
+// What this file proves:
+
+intheory theCyclotomicCharacterExists
+intheory theCyclotomicCharacterIsUniqueModuloTheOrder
+intheory anAutomorphismActsOnAPrimitiveRootByACoprimeExponentUniqueModuloTheOrder
+
+// -- the field theory at Element -----------------------------------------------------------------
+
+// A primitive root at a natural order is nonzero.
+lemma aPrimitiveRootIsNonzero:
+  forall root: Element; forall n: Nat; isAPrimitiveRoot(root, n) -> nonzero(root)
+proof
+  @conclusion |
+    forall root: Element; forall n: Nat; isAPrimitiveRoot(root, n) -> nonzero(root)
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) natural.aNaturalPrimitiveRootIsNonzero]
+qed
+
+// A primitive root at a natural order is a primitive root at the embedded integer order.
+lemma aNaturalPrimitiveRootIsAnIntegerPrimitiveRoot:
+  forall root: ElementStar; forall n: Nat;
+    isAPrimitiveRoot(root, n) -> isPrimitiveRootInt(root, toInt(n))
+proof
+  @conclusion |
+    forall root: ElementStar; forall n: Nat;
+      isAPrimitiveRoot(root, n) -> isPrimitiveRootInt(root, toInt(n))
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) natural.aNaturalPrimitiveRootIsAnIntegerPrimitiveRoot]
+qed
+
+// The zeros of Xⁿ − 1 are the powers of a primitive n-th root below n.
+lemma theZerosOfThePowerMinusOneAreThePowersOfAPrimitiveRoot:
+  forall root: ElementStar; forall n: Int;
+    isPrimitiveRootInt(root, n) ->
+    forall order_nat: Nat;
+      toInt(order_nat) = n ->
+      forall a: Element;
+        (isZeroOf(a, powerMinusOne(order_nat)) iff
+         (exists k: Nat; lessThanNat(k, order_nat) and a = power(root, k)))
+proof
+  @conclusion |
+    forall root: ElementStar; forall n: Int;
+      isPrimitiveRootInt(root, n) ->
+      forall order_nat: Nat;
+        toInt(order_nat) = n ->
+        forall a: Element;
+          (isZeroOf(a, powerMinusOne(order_nat)) iff
+           (exists k: Nat; lessThanNat(k, order_nat) and a = power(root, k)))
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) roots.theZerosOfThePowerMinusOneAreThePowersOfAPrimitiveRoot]
+qed
+
+// An element is a zero of Xⁿ − 1 exactly when its n-th power is one.
+lemma aZeroOfThePowerMinusOneHasItsPowerEqualToOne:
+  forall n: Nat;
+    n != ZERO_NAT -> forall a: Element; (isZeroOf(a, powerMinusOne(n)) iff power(a, n) = ONE)
+proof
+  @conclusion |
+    forall n: Nat;
+      n != ZERO_NAT -> forall a: Element; (isZeroOf(a, powerMinusOne(n)) iff power(a, n) = ONE)
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) power_minus_one.aZeroOfThePowerMinusOneHasItsPowerEqualToOne]
+qed
+
+// The natural power is the integer power at the embedded exponent.
+lemma aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent:
+  forall b: Element; forall k: Nat; power(b, k) = powerInt(b, toInt(k))
+proof
+  @conclusion |
+    forall b: Element; forall k: Nat; power(b, k) = powerInt(b, toInt(k))
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) roots.aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent]
+qed
+
+// A power of a primitive root that is again primitive has an exponent coprime to the order.
+lemma aPrimitivePowerHasAnExponentCoprimeToTheOrder:
+  forall root: ElementStar; forall n: Int;
+    isPrimitiveRootInt(root, n) ->
+    forall k: Int; isPrimitiveRootInt(powerInt(root, k), n) -> gcdInt(k, n) = ONE_INT
+proof
+  @conclusion |
+    forall root: ElementStar; forall n: Int;
+      isPrimitiveRootInt(root, n) ->
+      forall k: Int; isPrimitiveRootInt(powerInt(root, k), n) -> gcdInt(k, n) = ONE_INT
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) root_of_unity.aPrimitivePowerHasAnExponentCoprimeToTheOrder]
+qed
+
+// The powers of a primitive root agree exactly when the exponents differ by a multiple of the
+// order.
+lemma powersAgreeExactlyWhenTheExponentsAreCongruent:
+  forall root: ElementStar; forall n: Int;
+    isPrimitiveRootInt(root, n) ->
+    forall first_exponent, second_exponent: Int;
+      (powerInt(root, first_exponent) = powerInt(root, second_exponent) iff
+       dividesInt(n, subInt(first_exponent, second_exponent)))
+proof
+  @conclusion |
+    forall root: ElementStar; forall n: Int;
+      isPrimitiveRootInt(root, n) ->
+      forall first_exponent, second_exponent: Int;
+        (powerInt(root, first_exponent) = powerInt(root, second_exponent) iff
+         dividesInt(n, subInt(first_exponent, second_exponent)))
+    [using model(polynomial_field.ElementPolyIsAFieldPoly) root_of_unity.powersAgreeExactlyWhenTheExponentsAreCongruent]
+qed
+
+// -- naturals ----------------------------------------------------------------------------------
+
+// A natural is nonzero exactly when zero is below it.
+lemma aNaturalIsNonzeroExactlyWhenItIsPositive:
+  forall n: Nat; n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @zero-or-positive |
+        n = ZERO_NAT or lessThanNat(ZERO_NAT, n)
+        [using specialize zeroOrPositive(n)]
+      @nonzero-implies-positive |
+        n != ZERO_NAT -> lessThanNat(ZERO_NAT, n)
+        [using tautology zero-or-positive]
+      @given-positive |
+        assume lessThanNat(ZERO_NAT, n) {
+          @positive |
+            lessThanNat(ZERO_NAT, n)
+            [by hypothesis given-positive]
+          @given-zero |
+            assume n = ZERO_NAT {
+              @is-zero |
+                n = ZERO_NAT
+                [by hypothesis given-zero]
+              @zero-below-zero |
+                lessThanNat(ZERO_NAT, ZERO_NAT)
+                [by rewrite is-zero positive]
+              @conclusion-zero-is-not-below-zero |
+                not lessThanNat(ZERO_NAT, ZERO_NAT)
+                [using specialize lessThanIrreflexive(ZERO_NAT)]
+            }
+          @conclusion-nonzero |
+            n != ZERO_NAT
+            [by contradiction given-zero zero-below-zero conclusion-zero-is-not-below-zero]
+        }
+      @positive-implies-nonzero |
+        lessThanNat(ZERO_NAT, n) -> n != ZERO_NAT
+        [by discharge given-positive]
+      @conclusion-at-n |
+        n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+        [by make_equivalence nonzero-implies-positive positive-implies-nonzero]
+    }
+  @conclusion |
+    forall n: Nat; n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+    [by generalize generalize-n]
+qed
+
+// -- the exponent of the action ----------------------------------------------------------------
+
+// A primitive root in the sense of the cyclotomic character is one in the sense of the field
+// theory.
+lemma aPrimitiveRootIsAPrimitiveRootAtANaturalOrder:
+  forall root: Element; forall n: Nat; isPrimitiveRoot(root, n) -> isAPrimitiveRoot(root, n)
+proof
+  @the-primitive-root-unfolds |
+    forall root: Element; forall n: Nat;
+      isAPrimitiveRoot(root, n) iff
+      (n != ZERO_NAT and
+       power(root, n) = ONE and
+       (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE))
+    [by definition isAPrimitiveRoot]
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-order-is-nonzero-exactly-when-positive |
+                n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+              @the-smaller-powers-stated |
+                forall m: Nat;
+                  lessThanNat(ZERO_NAT, m) -> lessThanNat(m, n) -> power(root, m) != ONE
+                [using tautology root-is-primitive]
+              @generalize-k |
+                fix k: Nat {
+                  @given-k-is-nonzero |
+                    assume k != ZERO_NAT {
+                      @k-is-nonzero |
+                        k != ZERO_NAT
+                        [by hypothesis given-k-is-nonzero]
+                      @k-is-nonzero-exactly-when-positive |
+                        k != ZERO_NAT iff lessThanNat(ZERO_NAT, k)
+                        [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(k)]
+                      @k-is-positive |
+                        lessThanNat(ZERO_NAT, k)
+                        [using tautology k-is-nonzero-exactly-when-positive k-is-nonzero]
+                      @conclusion-the-smaller-power-is-not-one |
+                        lessThanNat(k, n) -> power(root, k) != ONE
+                        [using specialize the-smaller-powers-stated(k) k-is-positive]
+                    }
+                  @a-nonzero-exponent-implies-the-smaller-power-is-not-one |
+                    k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE
+                    [by discharge given-k-is-nonzero]
+                }
+              @discharge-k |
+                forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE
+                [by generalize generalize-k]
+              @the-primitive-root-here |
+                isAPrimitiveRoot(root, n) iff
+                (n != ZERO_NAT and
+                 power(root, n) = ONE and
+                 (forall k: Nat; k != ZERO_NAT -> lessThanNat(k, n) -> power(root, k) != ONE))
+                [using specialize the-primitive-root-unfolds(root, n)]
+              @conclusion-the-root-is-a-primitive-root |
+                isAPrimitiveRoot(root, n)
+                [using tautology the-primitive-root-here the-order-is-nonzero discharge-k
+                  root-is-primitive]
+            }
+          @primitive-root-implies-primitive-root-at-a-natural-order |
+            isPrimitiveRoot(root, n) -> isAPrimitiveRoot(root, n)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat; isPrimitiveRoot(root, n) -> isAPrimitiveRoot(root, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat; isPrimitiveRoot(root, n) -> isAPrimitiveRoot(root, n)
+    [by generalize generalize-root]
+qed
+
+// The image of a primitive n-th root is a primitive n-th root, hence a zero of Xⁿ − 1, hence a
+// power root^j with j below n. That power is primitive, so its exponent is coprime to n.
+theorem theCyclotomicCharacterExists:
+  forall f: AutomorphismFns; forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @generalize-root |
+        fix root: Element {
+          @generalize-n |
+            fix n: Nat {
+              @given-root-is-primitive |
+                assume isPrimitiveRoot(root, n) {
+                  @root-is-primitive |
+                    isPrimitiveRoot(root, n)
+                    [by hypothesis given-root-is-primitive]
+                  @the-image-is-primitive |
+                    isPrimitiveRoot(apply(f, root), n)
+                    [using specialize cyclotomic_character.anAutomorphismCarriesAPrimitiveRootToAPrimitiveRoot(
+                      f, root, n) root-is-primitive]
+                  @the-root-is-a-primitive-root |
+                    isAPrimitiveRoot(root, n)
+                    [using specialize aPrimitiveRootIsAPrimitiveRootAtANaturalOrder(root, n)
+                      root-is-primitive]
+                  @the-image-is-a-primitive-root |
+                    isAPrimitiveRoot(apply(f, root), n)
+                    [using specialize aPrimitiveRootIsAPrimitiveRootAtANaturalOrder(apply(f, root),
+                      n) the-image-is-primitive]
+                  @the-root-is-nonzero |
+                    nonzero(root)
+                    [using specialize aPrimitiveRootIsNonzero(root, n) the-root-is-a-primitive-root]
+                  @the-image-is-nonzero |
+                    nonzero(apply(f, root))
+                    [using specialize aPrimitiveRootIsNonzero(apply(f, root), n)
+                      the-image-is-a-primitive-root]
+                  @the-order-is-nonzero-exactly-when-positive |
+                    n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                    [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+                  @the-order-is-nonzero |
+                    n != ZERO_NAT
+                    [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+                  @the-embedded-order-is-nonnegative |
+                    nonnegInt(toInt(n))
+                    [using specialize toIntNonneg(n)]
+                  @the-power-of-the-root-is-defined |
+                    nonzero(root) or nonnegInt(toInt(n))
+                    [using tautology the-embedded-order-is-nonnegative]
+                  @the-power-of-the-image-is-defined |
+                    nonzero(apply(f, root)) or nonnegInt(toInt(n))
+                    [using tautology the-embedded-order-is-nonnegative]
+                  @the-root-is-an-integer-primitive-root |
+                    isPrimitiveRootInt(root, toInt(n))
+                    [using specialize aNaturalPrimitiveRootIsAnIntegerPrimitiveRoot(root, n)
+                      the-power-of-the-root-is-defined the-root-is-nonzero
+                      the-root-is-a-primitive-root]
+                  @the-image-is-an-integer-primitive-root |
+                    isPrimitiveRootInt(apply(f, root), toInt(n))
+                    [using specialize aNaturalPrimitiveRootIsAnIntegerPrimitiveRoot(apply(f, root),
+                      n) the-power-of-the-image-is-defined the-image-is-nonzero
+                      the-image-is-a-primitive-root]
+                  @the-image-has-order-n |
+                    power(apply(f, root), n) = ONE
+                    [using tautology the-image-is-primitive]
+                  @the-power-minus-one-zeros |
+                    forall a: Element; (isZeroOf(a, powerMinusOne(n)) iff power(a, n) = ONE)
+                    [using specialize aZeroOfThePowerMinusOneHasItsPowerEqualToOne(n)
+                      the-order-is-nonzero]
+                  @the-zero-test-at-the-image |
+                    isZeroOf(apply(f, root), powerMinusOne(n)) iff power(apply(f, root), n) = ONE
+                    [using specialize the-power-minus-one-zeros(apply(f, root))]
+                  @the-image-is-a-zero |
+                    isZeroOf(apply(f, root), powerMinusOne(n))
+                    [using tautology the-zero-test-at-the-image the-image-has-order-n]
+                  // the zeros theorem takes a natural order whose embedding is the integer order, here
+                  // the order n itself; the next step cites this equation
+                  @the-embedding-of-the-order |
+                    toInt(n) = toInt(n)
+                    [by reflexivity]
+                  @the-zeros-are-the-powers |
+                    isZeroOf(apply(f, root), powerMinusOne(n)) iff
+                    (exists exponent: Nat;
+                       lessThanNat(exponent, n) and apply(f, root) = power(root, exponent))
+                    [using specialize theZerosOfThePowerMinusOneAreThePowersOfAPrimitiveRoot(root,
+                      toInt(n), n, apply(f, root)) the-power-of-the-root-is-defined
+                      the-root-is-nonzero the-root-is-an-integer-primitive-root
+                      the-embedding-of-the-order]
+                  @the-image-power-exists |
+                    exists k: Nat; lessThanNat(k, n) and apply(f, root) = power(root, k)
+                    [using tautology the-zeros-are-the-powers the-image-is-a-zero]
+                  @with-exponent-k |
+                    unpack k: Nat from the-image-power-exists {
+                      @the-exponent-below-the-order |
+                        lessThanNat(k, n) and apply(f, root) = power(root, k)
+                        [by hypothesis with-exponent-k]
+                      @the-image-is-the-power |
+                        apply(f, root) = power(root, k)
+                        [using tautology the-exponent-below-the-order]
+                      @the-embedded-exponent-is-nonnegative |
+                        nonnegInt(toInt(k))
+                        [using specialize toIntNonneg(k)]
+                      @the-power-is-defined-at-the-exponent |
+                        nonzero(root) or nonnegInt(toInt(k))
+                        [using tautology the-embedded-exponent-is-nonnegative]
+                      @the-natural-power-is-the-integer-power |
+                        power(root, k) = powerInt(root, toInt(k))
+                        [using specialize aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent(root,
+                          k)]
+                      @the-image-is-the-integer-power |
+                        apply(f, root) = powerInt(root, toInt(k))
+                        [by rewrite the-image-is-the-power the-natural-power-is-the-integer-power]
+                      @the-integer-power-is-nonzero |
+                        nonzero(powerInt(root, toInt(k)))
+                        [by rewrite the-image-is-the-integer-power the-image-is-nonzero]
+                      @the-power-of-the-integer-power-is-defined |
+                        nonzero(powerInt(root, toInt(k))) or nonnegInt(toInt(n))
+                        [using tautology the-integer-power-is-nonzero]
+                      @the-integer-power-is-primitive |
+                        isPrimitiveRootInt(powerInt(root, toInt(k)), toInt(n))
+                        [by rewrite the-image-is-the-integer-power
+                          the-image-is-an-integer-primitive-root]
+                      @the-embedded-gcd-is-one |
+                        gcdInt(toInt(k), toInt(n)) = ONE_INT
+                        [using specialize aPrimitivePowerHasAnExponentCoprimeToTheOrder(root,
+                          toInt(n), toInt(k)) the-root-is-an-integer-primitive-root
+                          the-integer-power-is-primitive]
+                      @the-gcd-is-one |
+                        gcdNat(k, n) = ONE_NAT
+                        [using specialize coprime.theGcdOfEmbeddingsBeingOneGivesTheGcdOfNaturalsBeingOne(
+                          k, n) the-order-is-nonzero the-embedded-gcd-is-one]
+                      @the-exponent-has-the-properties |
+                        gcdNat(k, n) = ONE_NAT and apply(f, root) = power(root, k)
+                        [by both the-gcd-is-one the-image-is-the-power]
+                      @conclusion-the-exponent-exists |
+                        exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+                        [by witness(k) the-exponent-has-the-properties]
+                    }
+                  @conclusion-the-exponent-exists-for-the-root |
+                    exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+                    [by unpacked with-exponent-k]
+                }
+              @primitive-root-implies-the-exponent-exists |
+                isPrimitiveRoot(root, n) ->
+                exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+                [by discharge given-root-is-primitive]
+            }
+          @discharge-n |
+            forall n: Nat;
+              isPrimitiveRoot(root, n) ->
+              exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Element; forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      exists j: Nat; gcdNat(j, n) = ONE_NAT and apply(f, root) = power(root, j)
+    [by generalize generalize-f]
+qed
+
+// -- the exponent is determined modulo the order -----------------------------------------------
+
+// A remainder modulo n does not change when a multiple of n is added: k = n q + r gives
+// k + n c = n (q + c) + r with r below n.
+lemma aRemainderIsUnchangedByAddingAMultipleOfTheModulus:
+  forall n, k, cofactor: Nat;
+    n != ZERO_NAT -> modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-cofactor |
+            fix cofactor: Nat {
+              @given-n-is-nonzero |
+                assume n != ZERO_NAT {
+                  @n-is-nonzero |
+                    n != ZERO_NAT
+                    [by hypothesis given-n-is-nonzero]
+                  @the-division-of-k |
+                    addNat(mulNat(n, divNat(k, n)), modNat(k, n)) = k
+                    [using specialize divModProperty(n, k) n-is-nonzero]
+                  @the-remainder-is-below-n |
+                    lessThanNat(modNat(k, n), n)
+                    [using specialize modBound(n, k) n-is-nonzero]
+                  @the-sum-regrouped |
+                    addNat(mulNat(n, addNat(divNat(k, n), cofactor)), modNat(k, n)) =
+                      addNat(addNat(mulNat(n, divNat(k, n)), modNat(k, n)), mulNat(n, cofactor))
+                    [using polynomial(peano)]
+                  @the-sum-has-the-quotient-plus-the-cofactor |
+                    addNat(mulNat(n, addNat(divNat(k, n), cofactor)), modNat(k, n)) =
+                      addNat(k, mulNat(n, cofactor))
+                    [by rewrite the-division-of-k the-sum-regrouped]
+                  @conclusion-the-remainder-is-unchanged |
+                    modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+                    [using specialize aDivisionDeterminesTheRemainder(n, modNat(k, n),
+                      addNat(divNat(k, n), cofactor), addNat(k, mulNat(n, cofactor))) n-is-nonzero
+                      the-remainder-is-below-n the-sum-has-the-quotient-plus-the-cofactor]
+                }
+              @nonzero-order-implies-the-remainder-is-unchanged |
+                n != ZERO_NAT -> modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+                [by discharge given-n-is-nonzero]
+            }
+          @discharge-cofactor |
+            forall cofactor: Nat;
+              n != ZERO_NAT -> modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+            [by generalize generalize-cofactor]
+        }
+      @discharge-k |
+        forall k, cofactor: Nat;
+          n != ZERO_NAT -> modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n, k, cofactor: Nat;
+      n != ZERO_NAT -> modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+    [by generalize generalize-n]
+qed
+
+// Raising to a power that gains nothing means the gap is a multiple of the order: the powers
+// agree exactly when the exponents are congruent, and the difference of the embedded exponents is
+// the embedded gap.
+lemma aPowerThatRepeatsAfterAGapHasAGapThatIsAMultipleOfTheOrder:
+  forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    forall k, gap: Nat;
+      power(root, addNat(k, gap)) = power(root, k) ->
+      exists cofactor: Nat; gap = mulNat(n, cofactor)
+proof
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-root-is-a-primitive-root |
+                isAPrimitiveRoot(root, n)
+                [using specialize aPrimitiveRootIsAPrimitiveRootAtANaturalOrder(root, n)
+                  root-is-primitive]
+              @the-root-is-nonzero |
+                nonzero(root)
+                [using specialize aPrimitiveRootIsNonzero(root, n) the-root-is-a-primitive-root]
+              @the-order-is-nonzero-exactly-when-positive |
+                n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+              @the-embedded-order-is-nonnegative |
+                nonnegInt(toInt(n))
+                [using specialize toIntNonneg(n)]
+              @the-power-of-the-root-is-defined |
+                nonzero(root) or nonnegInt(toInt(n))
+                [using tautology the-embedded-order-is-nonnegative]
+              @the-root-is-an-integer-primitive-root |
+                isPrimitiveRootInt(root, toInt(n))
+                [using specialize aNaturalPrimitiveRootIsAnIntegerPrimitiveRoot(root, n)
+                  the-power-of-the-root-is-defined the-root-is-nonzero the-root-is-a-primitive-root]
+              @generalize-k |
+                fix k: Nat {
+                  @generalize-gap |
+                    fix gap: Nat {
+                      @given-the-power-repeats |
+                        assume power(root, addNat(k, gap)) = power(root, k) {
+                          @the-power-repeats |
+                            power(root, addNat(k, gap)) = power(root, k)
+                            [by hypothesis given-the-power-repeats]
+                          @the-embedded-sum-is-nonnegative |
+                            nonnegInt(toInt(addNat(k, gap)))
+                            [using specialize toIntNonneg(addNat(k, gap))]
+                          @the-power-at-the-sum-is-defined |
+                            nonzero(root) or nonnegInt(toInt(addNat(k, gap)))
+                            [using tautology the-embedded-sum-is-nonnegative]
+                          @the-embedded-exponent-is-nonnegative |
+                            nonnegInt(toInt(k))
+                            [using specialize toIntNonneg(k)]
+                          @the-power-at-the-exponent-is-defined |
+                            nonzero(root) or nonnegInt(toInt(k))
+                            [using tautology the-embedded-exponent-is-nonnegative]
+                          @the-sum-power-is-the-integer-power |
+                            power(root, addNat(k, gap)) = powerInt(root, toInt(addNat(k, gap)))
+                            [using specialize aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent(
+                              root, addNat(k, gap))]
+                          @the-exponent-power-is-the-integer-power |
+                            power(root, k) = powerInt(root, toInt(k))
+                            [using specialize aNaturalPowerIsTheIntegerPowerAtTheEmbeddedExponent(
+                              root, k)]
+                          @the-sum-power-repeats-at-the-exponent |
+                            powerInt(root, toInt(addNat(k, gap))) = power(root, k)
+                            [by rewrite the-sum-power-is-the-integer-power the-power-repeats]
+                          @the-integer-powers-agree |
+                            powerInt(root, toInt(addNat(k, gap))) = powerInt(root, toInt(k))
+                            [by rewrite the-exponent-power-is-the-integer-power
+                              the-sum-power-repeats-at-the-exponent]
+                          @the-powers-agree-exactly-when-congruent |
+                            powerInt(root, toInt(addNat(k, gap))) = powerInt(root, toInt(k)) iff
+                            dividesInt(toInt(n), subInt(toInt(addNat(k, gap)), toInt(k)))
+                            [using specialize powersAgreeExactlyWhenTheExponentsAreCongruent(root,
+                              toInt(n), toInt(addNat(k, gap)), toInt(k))
+                              the-power-at-the-exponent-is-defined the-power-at-the-sum-is-defined
+                              the-power-of-the-root-is-defined the-root-is-nonzero
+                              the-root-is-an-integer-primitive-root]
+                          @the-difference-is-a-multiple |
+                            dividesInt(toInt(n), subInt(toInt(addNat(k, gap)), toInt(k)))
+                            [using tautology the-powers-agree-exactly-when-congruent
+                              the-integer-powers-agree]
+                          @the-embedded-sum |
+                            toInt(addNat(k, gap)) = addInt(toInt(k), toInt(gap))
+                            [using specialize toIntAdd(k, gap)]
+                          @the-difference-is-the-embedded-gap |
+                            subInt(toInt(addNat(k, gap)), toInt(k)) = toInt(gap)
+                            [using arithmetic(integer) the-embedded-sum]
+                          @the-embedded-gap-is-a-multiple |
+                            dividesInt(toInt(n), toInt(gap))
+                            [by rewrite the-difference-is-the-embedded-gap
+                              the-difference-is-a-multiple]
+                          @conclusion-the-gap-is-a-multiple |
+                            exists cofactor: Nat; gap = mulNat(n, cofactor)
+                            [using specialize dividesReflects(n, gap) the-order-is-nonzero
+                              the-embedded-gap-is-a-multiple]
+                        }
+                      @the-power-repeats-implies-the-gap-is-a-multiple |
+                        power(root, addNat(k, gap)) = power(root, k) ->
+                        exists cofactor: Nat; gap = mulNat(n, cofactor)
+                        [by discharge given-the-power-repeats]
+                    }
+                  @discharge-gap |
+                    forall gap: Nat;
+                      power(root, addNat(k, gap)) = power(root, k) ->
+                      exists cofactor: Nat; gap = mulNat(n, cofactor)
+                    [by generalize generalize-gap]
+                }
+              @discharge-k |
+                forall k, gap: Nat;
+                  power(root, addNat(k, gap)) = power(root, k) ->
+                  exists cofactor: Nat; gap = mulNat(n, cofactor)
+                [by generalize generalize-k]
+            }
+          @primitive-root-implies-a-repeating-gap-is-a-multiple |
+            isPrimitiveRoot(root, n) ->
+            forall k, gap: Nat;
+              power(root, addNat(k, gap)) = power(root, k) ->
+              exists cofactor: Nat; gap = mulNat(n, cofactor)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          forall k, gap: Nat;
+            power(root, addNat(k, gap)) = power(root, k) ->
+            exists cofactor: Nat; gap = mulNat(n, cofactor)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      forall k, gap: Nat;
+        power(root, addNat(k, gap)) = power(root, k) ->
+        exists cofactor: Nat; gap = mulNat(n, cofactor)
+    [by generalize generalize-root]
+qed
+
+// A power that repeats after a gap leaves the same remainder of the exponent: the gap is a
+// multiple of the order.
+lemma aPowerThatRepeatsAfterAGapKeepsTheRemainderOfTheExponent:
+  forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    forall k, gap: Nat;
+      power(root, addNat(k, gap)) = power(root, k) -> modNat(addNat(k, gap), n) = modNat(k, n)
+proof
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-order-is-nonzero-exactly-when-positive |
+                n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+              @generalize-k |
+                fix k: Nat {
+                  @generalize-gap |
+                    fix gap: Nat {
+                      @given-the-power-repeats |
+                        assume power(root, addNat(k, gap)) = power(root, k) {
+                          @the-power-repeats |
+                            power(root, addNat(k, gap)) = power(root, k)
+                            [by hypothesis given-the-power-repeats]
+                          @the-gap-is-a-multiple-exists |
+                            exists cofactor: Nat; gap = mulNat(n, cofactor)
+                            [using specialize aPowerThatRepeatsAfterAGapHasAGapThatIsAMultipleOfTheOrder(
+                              root, n, k, gap) root-is-primitive the-power-repeats]
+                          @with-witness-cofactor |
+                            unpack cofactor: Nat from the-gap-is-a-multiple-exists {
+                              @the-gap-is-the-multiple |
+                                gap = mulNat(n, cofactor)
+                                [by hypothesis with-witness-cofactor]
+                              @the-remainder-is-unchanged |
+                                modNat(addNat(k, mulNat(n, cofactor)), n) = modNat(k, n)
+                                [using specialize aRemainderIsUnchangedByAddingAMultipleOfTheModulus(
+                                  n, k, cofactor) the-order-is-nonzero]
+                              @conclusion-the-remainder-is-kept |
+                                modNat(addNat(k, gap), n) = modNat(k, n)
+                                [by rewrite the-gap-is-the-multiple the-remainder-is-unchanged]
+                            }
+                          @conclusion-the-remainder-is-kept-after-the-gap |
+                            modNat(addNat(k, gap), n) = modNat(k, n)
+                            [by unpacked with-witness-cofactor]
+                        }
+                      @the-power-repeats-implies-the-remainder-is-kept |
+                        power(root, addNat(k, gap)) = power(root, k) ->
+                        modNat(addNat(k, gap), n) = modNat(k, n)
+                        [by discharge given-the-power-repeats]
+                    }
+                  @discharge-gap |
+                    forall gap: Nat;
+                      power(root, addNat(k, gap)) = power(root, k) ->
+                      modNat(addNat(k, gap), n) = modNat(k, n)
+                    [by generalize generalize-gap]
+                }
+              @discharge-k |
+                forall k, gap: Nat;
+                  power(root, addNat(k, gap)) = power(root, k) ->
+                  modNat(addNat(k, gap), n) = modNat(k, n)
+                [by generalize generalize-k]
+            }
+          @primitive-root-implies-the-remainder-is-kept |
+            isPrimitiveRoot(root, n) ->
+            forall k, gap: Nat;
+              power(root, addNat(k, gap)) = power(root, k) ->
+              modNat(addNat(k, gap), n) = modNat(k, n)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          forall k, gap: Nat;
+            power(root, addNat(k, gap)) = power(root, k) -> modNat(addNat(k, gap), n) = modNat(k, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      forall k, gap: Nat;
+        power(root, addNat(k, gap)) = power(root, k) -> modNat(addNat(k, gap), n) = modNat(k, n)
+    [by generalize generalize-root]
+qed
+
+// Two exponents of the same power of a primitive n-th root leave the same remainder modulo n.
+theorem theCyclotomicCharacterIsUniqueModuloTheOrder:
+  forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    forall j, k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+proof
+  @generalize-root |
+    fix root: Element {
+      @generalize-n |
+        fix n: Nat {
+          @given-root-is-primitive |
+            assume isPrimitiveRoot(root, n) {
+              @root-is-primitive |
+                isPrimitiveRoot(root, n)
+                [by hypothesis given-root-is-primitive]
+              @the-order-is-nonzero-exactly-when-positive |
+                n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+              @the-order-is-nonzero |
+                n != ZERO_NAT
+                [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+              @generalize-j |
+                fix j: Nat {
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-the-powers-agree |
+                        assume power(root, j) = power(root, k) {
+                          @the-powers-agree |
+                            power(root, j) = power(root, k)
+                            [by hypothesis given-the-powers-agree]
+                          @the-powers-agree-flipped |
+                            power(root, k) = power(root, j)
+                            [by symmetry the-powers-agree]
+                          @one-exponent-is-below-the-other |
+                            lessOrEqualNat(k, j) or lessOrEqualNat(j, k)
+                            [using specialize lessOrEqualTotal(k, j)]
+                          @when-the-second-is-below |
+                            assume lessOrEqualNat(k, j) {
+                              @the-second-is-below |
+                                lessOrEqualNat(k, j)
+                                [by hypothesis when-the-second-is-below]
+                              @the-gap-formula |
+                                lessOrEqualNat(k, j) iff
+                                (exists distance: Nat; addNat(k, distance) = j)
+                                [using specialize lessOrEqualIsGapExistential(k, j)]
+                              @the-gap-exists |
+                                exists gap: Nat; addNat(k, gap) = j
+                                [using tautology the-gap-formula the-second-is-below]
+                              @with-witness-gap |
+                                unpack gap: Nat from the-gap-exists {
+                                  @the-gap-closes |
+                                    addNat(k, gap) = j
+                                    [by hypothesis with-witness-gap]
+                                  @the-sum-power-repeats |
+                                    power(root, addNat(k, gap)) = power(root, k)
+                                    [by rewrite the-gap-closes the-powers-agree]
+                                  @the-remainder-is-kept |
+                                    modNat(addNat(k, gap), n) = modNat(k, n)
+                                    [using specialize aPowerThatRepeatsAfterAGapKeepsTheRemainderOfTheExponent(
+                                      root, n, k, gap) root-is-primitive the-sum-power-repeats]
+                                  @conclusion-the-remainders-agree |
+                                    modNat(j, n) = modNat(k, n)
+                                    [by rewrite the-gap-closes the-remainder-is-kept]
+                                }
+                              @conclusion-the-remainders-agree-when-the-second-is-below |
+                                modNat(j, n) = modNat(k, n)
+                                [by unpacked with-witness-gap]
+                            }
+                          @when-the-first-is-below |
+                            assume lessOrEqualNat(j, k) {
+                              @the-first-is-below |
+                                lessOrEqualNat(j, k)
+                                [by hypothesis when-the-first-is-below]
+                              @the-first-gap-formula |
+                                lessOrEqualNat(j, k) iff
+                                (exists first_distance: Nat; addNat(j, first_distance) = k)
+                                [using specialize lessOrEqualIsGapExistential(j, k)]
+                              @the-first-gap-exists |
+                                exists first_gap: Nat; addNat(j, first_gap) = k
+                                [using tautology the-first-gap-formula the-first-is-below]
+                              @with-witness-first-gap |
+                                unpack first_gap: Nat from the-first-gap-exists {
+                                  @the-first-gap-closes |
+                                    addNat(j, first_gap) = k
+                                    [by hypothesis with-witness-first-gap]
+                                  @the-first-sum-power-repeats |
+                                    power(root, addNat(j, first_gap)) = power(root, j)
+                                    [by rewrite the-first-gap-closes the-powers-agree-flipped]
+                                  @the-first-remainder-is-kept |
+                                    modNat(addNat(j, first_gap), n) = modNat(j, n)
+                                    [using specialize aPowerThatRepeatsAfterAGapKeepsTheRemainderOfTheExponent(
+                                      root, n, j, first_gap) root-is-primitive
+                                      the-first-sum-power-repeats]
+                                  @the-first-remainders-agree |
+                                    modNat(k, n) = modNat(j, n)
+                                    [by rewrite the-first-gap-closes the-first-remainder-is-kept]
+                                  @conclusion-the-remainders-agree-flipped |
+                                    modNat(j, n) = modNat(k, n)
+                                    [by symmetry the-first-remainders-agree]
+                                }
+                              @conclusion-the-remainders-agree-when-the-first-is-below |
+                                modNat(j, n) = modNat(k, n)
+                                [by unpacked with-witness-first-gap]
+                            }
+                          @conclusion-the-remainders-agree-at-the-exponents |
+                            modNat(j, n) = modNat(k, n)
+                            [by common_conclusion one-exponent-is-below-the-other
+                              when-the-second-is-below when-the-first-is-below]
+                        }
+                      @the-powers-agree-implies-the-remainders-agree |
+                        power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+                        [by discharge given-the-powers-agree]
+                    }
+                  @discharge-k |
+                    forall k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+                    [by generalize generalize-k]
+                }
+              @discharge-j |
+                forall j, k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+                [by generalize generalize-j]
+            }
+          @primitive-root-implies-the-remainders-agree |
+            isPrimitiveRoot(root, n) ->
+            forall j, k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+            [by discharge given-root-is-primitive]
+        }
+      @discharge-n |
+        forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          forall j, k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      forall j, k: Nat; power(root, j) = power(root, k) -> modNat(j, n) = modNat(k, n)
+    [by generalize generalize-root]
+qed
+
+// THE CYCLOTOMIC CHARACTER at the exponent level: an automorphism acts on a primitive n-th root by
+// a power whose exponent is coprime to n and unique modulo n.
+theorem anAutomorphismActsOnAPrimitiveRootByACoprimeExponentUniqueModuloTheOrder:
+  forall f: AutomorphismFns; forall root: Element; forall n: Nat;
+    isPrimitiveRoot(root, n) ->
+    exists j: Nat;
+      gcdNat(j, n) = ONE_NAT and
+      apply(f, root) = power(root, j) and
+      (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+proof
+  @generalize-f |
+    fix f: AutomorphismFns {
+      @generalize-root |
+        fix root: Element {
+          @generalize-n |
+            fix n: Nat {
+              @given-root-is-primitive |
+                assume isPrimitiveRoot(root, n) {
+                  @root-is-primitive |
+                    isPrimitiveRoot(root, n)
+                    [by hypothesis given-root-is-primitive]
+                  @the-exponent-exists |
+                    exists exponent: Nat;
+                      gcdNat(exponent, n) = ONE_NAT and apply(f, root) = power(root, exponent)
+                    [using specialize theCyclotomicCharacterExists(f, root, n) root-is-primitive]
+                  @the-order-is-nonzero-exactly-when-positive |
+                    n != ZERO_NAT iff lessThanNat(ZERO_NAT, n)
+                    [using specialize aNaturalIsNonzeroExactlyWhenItIsPositive(n)]
+                  @the-order-is-nonzero |
+                    n != ZERO_NAT
+                    [using tautology the-order-is-nonzero-exactly-when-positive root-is-primitive]
+                  @with-witness-exponent |
+                    unpack exponent: Nat from the-exponent-exists {
+                      @the-exponent-has-the-properties |
+                        gcdNat(exponent, n) = ONE_NAT and apply(f, root) = power(root, exponent)
+                        [by hypothesis with-witness-exponent]
+                      @the-exponent-is-coprime |
+                        gcdNat(exponent, n) = ONE_NAT
+                        [using tautology the-exponent-has-the-properties]
+                      @the-image-is-the-power |
+                        apply(f, root) = power(root, exponent)
+                        [using tautology the-exponent-has-the-properties]
+                      @generalize-k |
+                        fix k: Nat {
+                          @given-the-image-is-another-power |
+                            assume apply(f, root) = power(root, k) {
+                              @the-image-is-another-power |
+                                apply(f, root) = power(root, k)
+                                [by hypothesis given-the-image-is-another-power]
+                              @the-image-is-another-power-flipped |
+                                power(root, k) = apply(f, root)
+                                [by symmetry the-image-is-another-power]
+                              @the-powers-agree-flipped |
+                                power(root, k) = power(root, exponent)
+                                [by rewrite the-image-is-the-power
+                                  the-image-is-another-power-flipped]
+                              @conclusion-the-remainders-agree |
+                                modNat(k, n) = modNat(exponent, n)
+                                [using specialize theCyclotomicCharacterIsUniqueModuloTheOrder(root,
+                                  n, k, exponent) root-is-primitive the-powers-agree-flipped]
+                            }
+                          @the-image-is-another-power-implies-the-remainders-agree |
+                            apply(f, root) = power(root, k) -> modNat(k, n) = modNat(exponent, n)
+                            [by discharge given-the-image-is-another-power]
+                        }
+                      @discharge-k |
+                        forall k: Nat;
+                          apply(f, root) = power(root, k) -> modNat(k, n) = modNat(exponent, n)
+                        [by generalize generalize-k]
+                      @the-exponent-has-all-the-properties |
+                        gcdNat(exponent, n) = ONE_NAT and
+                        apply(f, root) = power(root, exponent) and
+                        (forall k: Nat;
+                           apply(f, root) = power(root, k) -> modNat(k, n) = modNat(exponent, n))
+                        [using tautology the-exponent-is-coprime the-image-is-the-power discharge-k]
+                      @conclusion-the-exponent-is-determined |
+                        exists j: Nat;
+                          gcdNat(j, n) = ONE_NAT and
+                          apply(f, root) = power(root, j) and
+                          (forall k: Nat;
+                             apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+                        [by witness(exponent) the-exponent-has-all-the-properties]
+                    }
+                  @conclusion-the-character-exists |
+                    exists j: Nat;
+                      gcdNat(j, n) = ONE_NAT and
+                      apply(f, root) = power(root, j) and
+                      (forall k: Nat;
+                         apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+                    [by unpacked with-witness-exponent]
+                }
+              @primitive-root-implies-the-character-exists |
+                isPrimitiveRoot(root, n) ->
+                exists j: Nat;
+                  gcdNat(j, n) = ONE_NAT and
+                  apply(f, root) = power(root, j) and
+                  (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+                [by discharge given-root-is-primitive]
+            }
+          @discharge-n |
+            forall n: Nat;
+              isPrimitiveRoot(root, n) ->
+              exists j: Nat;
+                gcdNat(j, n) = ONE_NAT and
+                apply(f, root) = power(root, j) and
+                (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+            [by generalize generalize-n]
+        }
+      @discharge-root |
+        forall root: Element; forall n: Nat;
+          isPrimitiveRoot(root, n) ->
+          exists j: Nat;
+            gcdNat(j, n) = ONE_NAT and
+            apply(f, root) = power(root, j) and
+            (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+        [by generalize generalize-root]
+    }
+  @conclusion |
+    forall f: AutomorphismFns; forall root: Element; forall n: Nat;
+      isPrimitiveRoot(root, n) ->
+      exists j: Nat;
+        gcdNat(j, n) = ONE_NAT and
+        apply(f, root) = power(root, j) and
+        (forall k: Nat; apply(f, root) = power(root, k) -> modNat(k, n) = modNat(j, n))
+    [by generalize generalize-f]
+qed
