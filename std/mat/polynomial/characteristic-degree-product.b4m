@@ -1,0 +1,925 @@
+// std/mat/polynomial/characteristic-degree-product.b4m — THE DEGREE OF A PRODUCT OF POLYNOMIALS
+// OF DEGREE AT MOST ONE.
+//
+// The product over `segment(n)` of a family of polynomials of degree at most one has degree at most
+// `n`. When every factor also has the coefficient one at the first power, the coefficient of the
+// product at the power `n` is one. When one factor has degree at most zero, the product over
+// `segment(succ(m))` has degree at most `m`.
+
+theory product_steps <<< "std/set/monoid/ring/product-steps.b4m" // the proofs cite its theorem
+theory characteristic_degree_constant <<< "std/mat/polynomial/characteristic-degree-constant.b4m" // declares the constant polynomials the root does not forward; the proofs cite its theorem
+theory polynomial <<< "std/mat/polynomial.b4m" // the proofs cite its model
+theory monoid <<< "std/set/monoid.b4m"
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+
+sort Nat = peano.Nat
+sort PolyFamily = polynomial.PolyFamily
+
+const ZERO_NAT = peano.ZERO
+const ZERO_POLY = ring_poly.ZERO
+const ONE_POLY = ring_poly.ONE
+const ZERO_RING = ring_poly.ZERO_RING
+const ONE_RING = ring_poly.ONE_RING
+
+pred lessThanNat = peano.lessThan
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+pred isFinite = set.isFinite
+
+oper succNat = peano.succ
+oper addNat = peano.add
+oper mulPoly = polynomial.mulPoly
+oper valueAt = polynomial.valueAt
+oper setProduct = polynomial.setProduct
+oper segment = set.segment
+oper numeral = set.numeral
+oper coeff = ring_poly.coeff
+oper mulRing = ring_poly.mulRing
+
+fact inductionNat = peano.induction
+fact lessThanSelfNat = peano.lessThanSelf
+fact lessThanSuccSplitNat = peano.lessThanSuccSplit
+fact notLessThanZeroNat = peano.notLessThanZero
+fact addZeroRightNat = peano.addZeroRight
+fact addSuccRightNat = peano.addSuccRight
+fact lessThanSuccRightNat = peano.lessThanSuccRight
+fact aSegmentIsFinite = monoid.aSegmentIsFinite
+fact theProductOverTheEmptySegmentIsOne = product_steps.theProductOverTheEmptySegmentIsOne
+fact theProductOverTheNextSegmentMultipliesByTheTopFactor = product_steps.theProductOverTheNextSegmentMultipliesByTheTopFactor
+fact theDegreeSumBoundsTheProduct = ring_poly.theDegreeSumBoundsTheProduct
+fact theProductsLeadingCoefficient = ring_poly.theProductsLeadingCoefficient
+fact onePolyCoeffZero = ring_poly.onePolyCoeffZero
+fact mulRingOneLeft = ring_poly.mulRingOneLeft
+
+// What this file proves:
+
+intheory aProductOfPolynomialsOfDegreeAtMostOneHasDegreeAtMostTheirNumber
+intheory aProductOfMonicPolynomialsOfDegreeAtMostOneIsMonicOfTheirNumber
+intheory aProductWithAConstantFactorHasDegreeBelowTheirNumber
+
+// Strategy: induction on the number of factors; the next product multiplies by the top factor, and
+// degrees add.
+theorem aProductOfPolynomialsOfDegreeAtMostOneHasDegreeAtMostTheirNumber:
+  forall g: PolyFamily; forall n: Nat;
+    (forall j: Nat;
+       lessThanNat(j, n) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+    hasDegreeAtMost(setProduct(segment(n), g), n)
+proof
+  @the-one-polynomial-is-constant |
+    hasDegreeAtMost(ONE_POLY, ZERO_NAT)
+    [using theory(characteristic_degree_constant) theOnePolynomialIsConstant]
+  @generalize-g |
+    fix g: PolyFamily {
+      @base-case-proof |
+        assume (forall j: Nat;
+             lessThanNat(j, ZERO_NAT) ->
+             hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) {
+          @the-empty-segment-is-finite |
+            isFinite(segment(ZERO_NAT))
+            [using specialize aSegmentIsFinite(ZERO_NAT)]
+          @specialized-empty-product-law |
+            forall any_family: PolyFamily; setProduct(segment(ZERO_NAT), any_family) = ONE_POLY
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheEmptySegmentIsOne]
+          @specialized-empty-product |
+            setProduct(segment(ZERO_NAT), g) = ONE_POLY
+            [by apply_at(g) specialized-empty-product-law]
+          @conclusion-specialized-empty-product-has-degree-zero |
+            hasDegreeAtMost(setProduct(segment(ZERO_NAT), g), ZERO_NAT)
+            [by rewrite specialized-empty-product the-one-polynomial-is-constant]
+        }
+      @base-case |
+        (forall j: Nat;
+           lessThanNat(j, ZERO_NAT) ->
+           hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+        hasDegreeAtMost(setProduct(segment(ZERO_NAT), g), ZERO_NAT)
+        [by discharge base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @the-segment-is-finite |
+            isFinite(segment(k))
+            [using specialize aSegmentIsFinite(k)]
+          @the-next-segment-is-finite |
+            isFinite(segment(succNat(k)))
+            [using specialize aSegmentIsFinite(succNat(k))]
+          @specialized-next-product-law |
+            forall any_family: PolyFamily; forall any_length: Nat;
+              setProduct(segment(succNat(any_length)), any_family) =
+                mulPoly(setProduct(segment(any_length), any_family),
+                  valueAt(any_family, numeral(any_length)))
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheNextSegmentMultipliesByTheTopFactor]
+          @given-inductive-hypothesis |
+            assume ((forall j: Nat;
+                  lessThanNat(j, k) ->
+                  hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+               hasDegreeAtMost(setProduct(segment(k), g), k)) {
+              @inductive-hypothesis |
+                (forall j: Nat;
+                   lessThanNat(j, k) ->
+                   hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                hasDegreeAtMost(setProduct(segment(k), g), k)
+                [by hypothesis given-inductive-hypothesis]
+              @given-the-factors-have-degree-at-most-one |
+                assume (forall j: Nat;
+                     lessThanNat(j, succNat(k)) ->
+                     hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) {
+                  @the-factors-have-degree-at-most-one |
+                    (forall j: Nat;
+                       lessThanNat(j, succNat(k)) ->
+                       hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                    [by hypothesis given-the-factors-have-degree-at-most-one]
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-j-is-below-k |
+                        assume lessThanNat(j, k) {
+                          @j-is-below-k |
+                            lessThanNat(j, k)
+                            [by hypothesis given-j-is-below-k]
+                          @j-is-below-the-successor |
+                            lessThanNat(j, succNat(k))
+                            [using specialize lessThanSuccRightNat(j, k) j-is-below-k]
+                          @the-factor-law-at-j |
+                            lessThanNat(j, succNat(k)) ->
+                            hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                            [by apply_at(j) the-factors-have-degree-at-most-one]
+                          @conclusion-the-factor-has-degree-at-most-one-at-j |
+                            hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                            [by modus_ponens the-factor-law-at-j j-is-below-the-successor]
+                        }
+                      @j-is-below-k-implies-the-factor-has-degree-at-most-one |
+                        lessThanNat(j, k) ->
+                        hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                        [by discharge given-j-is-below-k]
+                    }
+                  @discharge-j |
+                    (forall j: Nat;
+                       lessThanNat(j, k) ->
+                       hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                    [by generalize generalize-j]
+                  @the-earlier-product-has-degree-at-most-k |
+                    hasDegreeAtMost(setProduct(segment(k), g), k)
+                    [by modus_ponens inductive-hypothesis discharge-j]
+                  @the-top-is-below |
+                    lessThanNat(k, succNat(k))
+                    [using specialize lessThanSelfNat(k)]
+                  @the-top-factor-has-degree-at-most-one |
+                    hasDegreeAtMost(valueAt(g, numeral(k)), succNat(ZERO_NAT))
+                    [using specialize the-factors-have-degree-at-most-one(k) the-top-is-below]
+                  @specialized-next-product |
+                    setProduct(segment(succNat(k)), g) =
+                      mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k)))
+                    [by apply_at(g, k) specialized-next-product-law]
+                  @the-degree-sum-bound |
+                    hasDegreeAtMost(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      addNat(k, succNat(ZERO_NAT)))
+                    [using specialize theDegreeSumBoundsTheProduct(setProduct(segment(k), g),
+                      valueAt(g, numeral(k)), k, succNat(ZERO_NAT))
+                      the-earlier-product-has-degree-at-most-k
+                      the-top-factor-has-degree-at-most-one]
+                  @the-degree-sum-is-the-successor |
+                    addNat(k, succNat(ZERO_NAT)) = succNat(k)
+                    [using simplify addSuccRightNat addZeroRightNat]
+                  @the-product-bound-at-the-successor |
+                    hasDegreeAtMost(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      succNat(k))
+                    [by rewrite the-degree-sum-is-the-successor the-degree-sum-bound]
+                  @conclusion-specialized-next-product-has-degree-at-most-the-successor |
+                    hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k))
+                    [by rewrite specialized-next-product the-product-bound-at-the-successor]
+                }
+              @the-factors-implies-specialized-next-product-has-degree-at-most-the-successor |
+                (forall j: Nat;
+                   lessThanNat(j, succNat(k)) ->
+                   hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k))
+                [by discharge given-the-factors-have-degree-at-most-one]
+            }
+          @induction-step-at-k |
+            ((forall j: Nat;
+                lessThanNat(j, k) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+             hasDegreeAtMost(setProduct(segment(k), g), k)) ->
+            ((forall j: Nat;
+                lessThanNat(j, succNat(k)) ->
+                hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+             hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          ((forall j: Nat;
+              lessThanNat(j, k) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+           hasDegreeAtMost(setProduct(segment(k), g), k)) ->
+          ((forall j: Nat;
+              lessThanNat(j, succNat(k)) ->
+              hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+           hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)))
+        [by generalize induction-step]
+      @conclusion-the-products-have-degree-at-most-their-number |
+        forall n: Nat;
+          (forall j: Nat;
+             lessThanNat(j, n) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+          hasDegreeAtMost(setProduct(segment(n), g), n)
+        [using instantiation inductionNat(
+          (fun k: Nat =>
+             (forall j: Nat;
+                lessThanNat(j, k) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+             hasDegreeAtMost(setProduct(segment(k), g), k))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall g: PolyFamily; forall n: Nat;
+      (forall j: Nat;
+         lessThanNat(j, n) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+      hasDegreeAtMost(setProduct(segment(n), g), n)
+    [by generalize generalize-g]
+qed
+
+// Strategy: the same induction, carrying the coefficient of the product at its top power: the
+// coefficients of the top powers multiply.
+theorem aProductOfMonicPolynomialsOfDegreeAtMostOneIsMonicOfTheirNumber:
+  forall g: PolyFamily; forall n: Nat;
+    (forall j: Nat;
+       lessThanNat(j, n) ->
+       (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+        coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+    (hasDegreeAtMost(setProduct(segment(n), g), n) and
+     coeff(setProduct(segment(n), g), n) = ONE_RING)
+proof
+  @the-one-polynomial-is-constant |
+    hasDegreeAtMost(ONE_POLY, ZERO_NAT)
+    [using theory(characteristic_degree_constant) theOnePolynomialIsConstant]
+  @the-one-polynomial-has-the-coefficient-one |
+    coeff(ONE_POLY, ZERO_NAT) = ONE_RING
+    [by cite onePolyCoeffZero]
+  @generalize-g |
+    fix g: PolyFamily {
+      @base-case-proof |
+        assume (forall j: Nat;
+             lessThanNat(j, ZERO_NAT) ->
+             (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+              coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) {
+          @the-empty-segment-is-finite |
+            isFinite(segment(ZERO_NAT))
+            [using specialize aSegmentIsFinite(ZERO_NAT)]
+          @specialized-empty-product-law |
+            forall any_family: PolyFamily; setProduct(segment(ZERO_NAT), any_family) = ONE_POLY
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheEmptySegmentIsOne]
+          @specialized-empty-product |
+            setProduct(segment(ZERO_NAT), g) = ONE_POLY
+            [by apply_at(g) specialized-empty-product-law]
+          @specialized-empty-product-has-degree-zero |
+            hasDegreeAtMost(setProduct(segment(ZERO_NAT), g), ZERO_NAT)
+            [by rewrite specialized-empty-product the-one-polynomial-is-constant]
+          @specialized-empty-product-has-the-coefficient-one |
+            coeff(setProduct(segment(ZERO_NAT), g), ZERO_NAT) = ONE_RING
+            [by rewrite specialized-empty-product the-one-polynomial-has-the-coefficient-one]
+          @conclusion-specialized-empty-product-is-monic-of-degree-zero |
+            (hasDegreeAtMost(setProduct(segment(ZERO_NAT), g), ZERO_NAT) and
+             coeff(setProduct(segment(ZERO_NAT), g), ZERO_NAT) = ONE_RING)
+            [by both specialized-empty-product-has-degree-zero
+              specialized-empty-product-has-the-coefficient-one]
+        }
+      @base-case |
+        (forall j: Nat;
+           lessThanNat(j, ZERO_NAT) ->
+           (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+            coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+        (hasDegreeAtMost(setProduct(segment(ZERO_NAT), g), ZERO_NAT) and
+         coeff(setProduct(segment(ZERO_NAT), g), ZERO_NAT) = ONE_RING)
+        [by discharge base-case-proof]
+      @induction-step |
+        fix k: Nat {
+          @the-segment-is-finite |
+            isFinite(segment(k))
+            [using specialize aSegmentIsFinite(k)]
+          @the-next-segment-is-finite |
+            isFinite(segment(succNat(k)))
+            [using specialize aSegmentIsFinite(succNat(k))]
+          @specialized-next-product-law |
+            forall any_family: PolyFamily; forall any_length: Nat;
+              setProduct(segment(succNat(any_length)), any_family) =
+                mulPoly(setProduct(segment(any_length), any_family),
+                  valueAt(any_family, numeral(any_length)))
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheNextSegmentMultipliesByTheTopFactor]
+          @given-inductive-hypothesis |
+            assume ((forall j: Nat;
+                  lessThanNat(j, k) ->
+                  (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                   coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+               (hasDegreeAtMost(setProduct(segment(k), g), k) and
+                coeff(setProduct(segment(k), g), k) = ONE_RING)) {
+              @inductive-hypothesis |
+                (forall j: Nat;
+                   lessThanNat(j, k) ->
+                   (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                    coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+                (hasDegreeAtMost(setProduct(segment(k), g), k) and
+                 coeff(setProduct(segment(k), g), k) = ONE_RING)
+                [by hypothesis given-inductive-hypothesis]
+              @given-the-factors-are-monic |
+                assume (forall j: Nat;
+                     lessThanNat(j, succNat(k)) ->
+                     (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                      coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) {
+                  @the-factors-are-monic |
+                    (forall j: Nat;
+                       lessThanNat(j, succNat(k)) ->
+                       (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                        coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING))
+                    [by hypothesis given-the-factors-are-monic]
+                  @generalize-j |
+                    fix j: Nat {
+                      @given-j-is-below-k |
+                        assume lessThanNat(j, k) {
+                          @j-is-below-k |
+                            lessThanNat(j, k)
+                            [by hypothesis given-j-is-below-k]
+                          @j-is-below-the-successor |
+                            lessThanNat(j, succNat(k))
+                            [using specialize lessThanSuccRightNat(j, k) j-is-below-k]
+                          @the-factor-law-at-j |
+                            lessThanNat(j, succNat(k)) ->
+                            (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                             coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)
+                            [by apply_at(j) the-factors-are-monic]
+                          @conclusion-the-factor-is-monic-at-j |
+                            hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                            coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING
+                            [by modus_ponens the-factor-law-at-j j-is-below-the-successor]
+                        }
+                      @j-is-below-k-implies-the-factor-is-monic |
+                        lessThanNat(j, k) ->
+                        (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                         coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)
+                        [by discharge given-j-is-below-k]
+                    }
+                  @discharge-j |
+                    (forall j: Nat;
+                       lessThanNat(j, k) ->
+                       (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                        coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING))
+                    [by generalize generalize-j]
+                  @the-earlier-product-is-monic |
+                    (hasDegreeAtMost(setProduct(segment(k), g), k) and
+                     coeff(setProduct(segment(k), g), k) = ONE_RING)
+                    [by modus_ponens inductive-hypothesis discharge-j]
+                  @the-earlier-product-has-degree-at-most-k |
+                    hasDegreeAtMost(setProduct(segment(k), g), k)
+                    [by and_lhs the-earlier-product-is-monic]
+                  @the-earlier-product-has-the-coefficient-one |
+                    coeff(setProduct(segment(k), g), k) = ONE_RING
+                    [by and_rhs the-earlier-product-is-monic]
+                  @the-top-is-below |
+                    lessThanNat(k, succNat(k))
+                    [using specialize lessThanSelfNat(k)]
+                  @the-top-factor-is-monic |
+                    hasDegreeAtMost(valueAt(g, numeral(k)), succNat(ZERO_NAT)) and
+                    coeff(valueAt(g, numeral(k)), succNat(ZERO_NAT)) = ONE_RING
+                    [using specialize the-factors-are-monic(k) the-top-is-below]
+                  @the-top-factor-has-degree-at-most-one |
+                    hasDegreeAtMost(valueAt(g, numeral(k)), succNat(ZERO_NAT))
+                    [by and_lhs the-top-factor-is-monic]
+                  @the-top-factor-has-the-coefficient-one |
+                    coeff(valueAt(g, numeral(k)), succNat(ZERO_NAT)) = ONE_RING
+                    [by and_rhs the-top-factor-is-monic]
+                  @specialized-next-product |
+                    setProduct(segment(succNat(k)), g) =
+                      mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k)))
+                    [by apply_at(g, k) specialized-next-product-law]
+                  @the-degree-sum-is-the-successor |
+                    addNat(k, succNat(ZERO_NAT)) = succNat(k)
+                    [using simplify addSuccRightNat addZeroRightNat]
+                  @the-degree-sum-bound |
+                    hasDegreeAtMost(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      addNat(k, succNat(ZERO_NAT)))
+                    [using specialize theDegreeSumBoundsTheProduct(setProduct(segment(k), g),
+                      valueAt(g, numeral(k)), k, succNat(ZERO_NAT))
+                      the-earlier-product-has-degree-at-most-k
+                      the-top-factor-has-degree-at-most-one]
+                  @the-product-bound-at-the-successor |
+                    hasDegreeAtMost(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      succNat(k))
+                    [by rewrite the-degree-sum-is-the-successor the-degree-sum-bound]
+                  @specialized-next-product-has-degree-at-most-the-successor |
+                    hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k))
+                    [by rewrite specialized-next-product the-product-bound-at-the-successor]
+                  @the-leading-coefficient |
+                    coeff(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      addNat(k, succNat(ZERO_NAT))) =
+                      mulRing(coeff(setProduct(segment(k), g), k),
+                        coeff(valueAt(g, numeral(k)), succNat(ZERO_NAT)))
+                    [using specialize theProductsLeadingCoefficient(setProduct(segment(k), g),
+                      valueAt(g, numeral(k)), k, succNat(ZERO_NAT))
+                      the-earlier-product-has-degree-at-most-k
+                      the-top-factor-has-degree-at-most-one]
+                  @the-product-of-the-coefficients |
+                    mulRing(ONE_RING, ONE_RING) = ONE_RING
+                    [using specialize mulRingOneLeft(ONE_RING)]
+                  @the-leading-coefficient-is-one |
+                    coeff(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))),
+                      addNat(k, succNat(ZERO_NAT))) =
+                      ONE_RING
+                    [using chain the-leading-coefficient the-earlier-product-has-the-coefficient-one
+                      the-top-factor-has-the-coefficient-one the-product-of-the-coefficients]
+                  @the-leading-coefficient-at-the-successor |
+                    coeff(mulPoly(setProduct(segment(k), g), valueAt(g, numeral(k))), succNat(k)) =
+                      ONE_RING
+                    [by rewrite the-degree-sum-is-the-successor the-leading-coefficient-is-one]
+                  @specialized-next-product-has-the-coefficient-one |
+                    coeff(setProduct(segment(succNat(k)), g), succNat(k)) = ONE_RING
+                    [by rewrite specialized-next-product the-leading-coefficient-at-the-successor]
+                  @conclusion-specialized-next-product-is-monic |
+                    (hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)) and
+                     coeff(setProduct(segment(succNat(k)), g), succNat(k)) = ONE_RING)
+                    [by both specialized-next-product-has-degree-at-most-the-successor
+                      specialized-next-product-has-the-coefficient-one]
+                }
+              @the-factors-are-monic-implies-specialized-next-product-is-monic |
+                (forall j: Nat;
+                   lessThanNat(j, succNat(k)) ->
+                   (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                    coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+                (hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)) and
+                 coeff(setProduct(segment(succNat(k)), g), succNat(k)) = ONE_RING)
+                [by discharge given-the-factors-are-monic]
+            }
+          @induction-step-at-k |
+            ((forall j: Nat;
+                lessThanNat(j, k) ->
+                (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                 coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+             (hasDegreeAtMost(setProduct(segment(k), g), k) and
+              coeff(setProduct(segment(k), g), k) = ONE_RING)) ->
+            ((forall j: Nat;
+                lessThanNat(j, succNat(k)) ->
+                (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                 coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+             (hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)) and
+              coeff(setProduct(segment(succNat(k)), g), succNat(k)) = ONE_RING))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          ((forall j: Nat;
+              lessThanNat(j, k) ->
+              (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+               coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+           (hasDegreeAtMost(setProduct(segment(k), g), k) and
+            coeff(setProduct(segment(k), g), k) = ONE_RING)) ->
+          ((forall j: Nat;
+              lessThanNat(j, succNat(k)) ->
+              (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+               coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+           (hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k)) and
+            coeff(setProduct(segment(succNat(k)), g), succNat(k)) = ONE_RING))
+        [by generalize induction-step]
+      @conclusion-the-products-are-monic |
+        forall n: Nat;
+          (forall j: Nat;
+             lessThanNat(j, n) ->
+             (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+              coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+          (hasDegreeAtMost(setProduct(segment(n), g), n) and
+           coeff(setProduct(segment(n), g), n) = ONE_RING)
+        [using instantiation inductionNat(
+          (fun k: Nat =>
+             (forall j: Nat;
+                lessThanNat(j, k) ->
+                (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+                 coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+             (hasDegreeAtMost(setProduct(segment(k), g), k) and
+              coeff(setProduct(segment(k), g), k) = ONE_RING))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall g: PolyFamily; forall n: Nat;
+      (forall j: Nat;
+         lessThanNat(j, n) ->
+         (hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)) and
+          coeff(valueAt(g, numeral(j)), succNat(ZERO_NAT)) = ONE_RING)) ->
+      (hasDegreeAtMost(setProduct(segment(n), g), n) and
+       coeff(setProduct(segment(n), g), n) = ONE_RING)
+    [by generalize generalize-g]
+qed
+
+// The factors below a larger number are factors below a smaller one.
+lemma theFactorsBelowASmallerNumberHaveDegreeAtMostOne:
+  forall g: PolyFamily; forall bound: Nat;
+    (forall j: Nat;
+       lessThanNat(j, succNat(bound)) ->
+       hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+    (forall j: Nat;
+       lessThanNat(j, bound) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+proof
+  @generalize-g |
+    fix g: PolyFamily {
+      @generalize-bound |
+        fix bound: Nat {
+          @given-the-factors-below-the-successor |
+            assume (forall j: Nat;
+                 lessThanNat(j, succNat(bound)) ->
+                 hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) {
+              @the-factors-below-the-successor |
+                (forall j: Nat;
+                   lessThanNat(j, succNat(bound)) ->
+                   hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                [by hypothesis given-the-factors-below-the-successor]
+              @generalize-j |
+                fix j: Nat {
+                  @given-j-is-below-bound |
+                    assume lessThanNat(j, bound) {
+                      @j-is-below-bound |
+                        lessThanNat(j, bound)
+                        [by hypothesis given-j-is-below-bound]
+                      @j-is-below-the-successor |
+                        lessThanNat(j, succNat(bound))
+                        [using specialize lessThanSuccRightNat(j, bound) j-is-below-bound]
+                      @the-factor-law-at-j |
+                        lessThanNat(j, succNat(bound)) ->
+                        hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                        [by apply_at(j) the-factors-below-the-successor]
+                      @conclusion-the-factor-has-degree-at-most-one-at-j |
+                        hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                        [by modus_ponens the-factor-law-at-j j-is-below-the-successor]
+                    }
+                  @j-is-below-bound-implies-the-factor-has-degree-at-most-one |
+                    lessThanNat(j, bound) ->
+                    hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))
+                    [by discharge given-j-is-below-bound]
+                }
+              @discharge-j |
+                (forall j: Nat;
+                   lessThanNat(j, bound) ->
+                   hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                [by generalize generalize-j]
+            }
+          @the-factors-below-the-successor-implies-the-factors-below-bound |
+            (forall j: Nat;
+               lessThanNat(j, succNat(bound)) ->
+               hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+            (forall j: Nat;
+               lessThanNat(j, bound) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+            [by discharge given-the-factors-below-the-successor]
+        }
+      @discharge-bound |
+        forall bound: Nat;
+          (forall j: Nat;
+             lessThanNat(j, succNat(bound)) ->
+             hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+          (forall j: Nat;
+             lessThanNat(j, bound) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+        [by generalize generalize-bound]
+    }
+  @conclusion |
+    forall g: PolyFamily; forall bound: Nat;
+      (forall j: Nat;
+         lessThanNat(j, succNat(bound)) ->
+         hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+      (forall j: Nat;
+         lessThanNat(j, bound) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+    [by generalize generalize-g]
+qed
+
+// Strategy: induction on the number below the number of factors; the top factor is either the
+// constant one, so the degrees add to the earlier bound, or another, so the induction bound holds.
+theorem aProductWithAConstantFactorHasDegreeBelowTheirNumber:
+  forall g: PolyFamily; forall position: Nat; forall m: Nat;
+    (forall j: Nat;
+       lessThanNat(j, succNat(m)) -> hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+    lessThanNat(position, succNat(m)) ->
+    hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+    hasDegreeAtMost(setProduct(segment(succNat(m)), g), m)
+proof
+  @the-one-polynomial-is-constant |
+    hasDegreeAtMost(ONE_POLY, ZERO_NAT)
+    [using theory(characteristic_degree_constant) theOnePolynomialIsConstant]
+  @generalize-g |
+    fix g: PolyFamily {
+      @generalize-position |
+        fix position: Nat {
+          @the-empty-segment-is-finite |
+            isFinite(segment(ZERO_NAT))
+            [using specialize aSegmentIsFinite(ZERO_NAT)]
+          @the-one-segment-is-finite |
+            isFinite(segment(succNat(ZERO_NAT)))
+            [using specialize aSegmentIsFinite(succNat(ZERO_NAT))]
+          @specialized-empty-product-law |
+            forall any_family: PolyFamily; setProduct(segment(ZERO_NAT), any_family) = ONE_POLY
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheEmptySegmentIsOne]
+          @specialized-empty-product |
+            setProduct(segment(ZERO_NAT), g) = ONE_POLY
+            [by apply_at(g) specialized-empty-product-law]
+          @the-one-product-law |
+            forall any_family: PolyFamily; forall any_length: Nat;
+              setProduct(segment(succNat(any_length)), any_family) =
+                mulPoly(setProduct(segment(any_length), any_family),
+                  valueAt(any_family, numeral(any_length)))
+            [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheNextSegmentMultipliesByTheTopFactor]
+          @base-case-proof |
+            assume (forall j: Nat;
+                 lessThanNat(j, succNat(ZERO_NAT)) ->
+                 hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) {
+              @given-position-is-below-one |
+                assume lessThanNat(position, succNat(ZERO_NAT)) {
+                  @position-is-below-one |
+                    lessThanNat(position, succNat(ZERO_NAT))
+                    [by hypothesis given-position-is-below-one]
+                  @position-is-below-zero-or-zero |
+                    lessThanNat(position, ZERO_NAT) or position = ZERO_NAT
+                    [using specialize lessThanSuccSplitNat(position, ZERO_NAT)
+                      position-is-below-one]
+                  @position-is-not-below-zero |
+                    not lessThanNat(position, ZERO_NAT)
+                    [using specialize notLessThanZeroNat(position)]
+                  @position-is-zero |
+                    position = ZERO_NAT
+                    [using tautology position-is-below-zero-or-zero position-is-not-below-zero]
+                  @given-the-factor-is-constant |
+                    assume hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) {
+                      @the-factor-at-position-is-constant |
+                        hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT)
+                        [by hypothesis given-the-factor-is-constant]
+                      @the-first-factor-is-constant |
+                        hasDegreeAtMost(valueAt(g, numeral(ZERO_NAT)), ZERO_NAT)
+                        [by rewrite position-is-zero the-factor-at-position-is-constant]
+                      @specialized-first-product |
+                        setProduct(segment(succNat(ZERO_NAT)), g) =
+                          mulPoly(setProduct(segment(ZERO_NAT), g), valueAt(g, numeral(ZERO_NAT)))
+                        [by apply_at(g, ZERO_NAT) the-one-product-law]
+                      @specialized-first-product-is-the-factor |
+                        setProduct(segment(succNat(ZERO_NAT)), g) =
+                          mulPoly(ONE_POLY, valueAt(g, numeral(ZERO_NAT)))
+                        [by rewrite specialized-empty-product specialized-first-product]
+                      @the-degree-sum-bound |
+                        hasDegreeAtMost(mulPoly(ONE_POLY, valueAt(g, numeral(ZERO_NAT))),
+                          addNat(ZERO_NAT, ZERO_NAT))
+                        [using specialize theDegreeSumBoundsTheProduct(ONE_POLY,
+                          valueAt(g, numeral(ZERO_NAT)), ZERO_NAT, ZERO_NAT)
+                          the-one-polynomial-is-constant the-first-factor-is-constant]
+                      @the-degree-sum-is-zero |
+                        addNat(ZERO_NAT, ZERO_NAT) = ZERO_NAT
+                        [using specialize addZeroRightNat(ZERO_NAT)]
+                      @the-product-bound-is-zero |
+                        hasDegreeAtMost(mulPoly(ONE_POLY, valueAt(g, numeral(ZERO_NAT))), ZERO_NAT)
+                        [by rewrite the-degree-sum-is-zero the-degree-sum-bound]
+                      @conclusion-specialized-first-product-has-degree-zero |
+                        hasDegreeAtMost(setProduct(segment(succNat(ZERO_NAT)), g), ZERO_NAT)
+                        [by rewrite specialized-first-product-is-the-factor
+                          the-product-bound-is-zero]
+                    }
+                  @the-factor-is-constant-implies-specialized-first-product-has-degree-zero |
+                    hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                    hasDegreeAtMost(setProduct(segment(succNat(ZERO_NAT)), g), ZERO_NAT)
+                    [by discharge given-the-factor-is-constant]
+                }
+              @position-is-below-one-implies-the-factor-is-constant-implies-specialized-first-product-has-degree-zero |
+                lessThanNat(position, succNat(ZERO_NAT)) ->
+                hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                hasDegreeAtMost(setProduct(segment(succNat(ZERO_NAT)), g), ZERO_NAT)
+                [by discharge given-position-is-below-one]
+            }
+          @base-case |
+            (forall j: Nat;
+               lessThanNat(j, succNat(ZERO_NAT)) ->
+               hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+            lessThanNat(position, succNat(ZERO_NAT)) ->
+            hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+            hasDegreeAtMost(setProduct(segment(succNat(ZERO_NAT)), g), ZERO_NAT)
+            [by discharge base-case-proof]
+          @induction-step |
+            fix k: Nat {
+              @the-segment-is-finite |
+                isFinite(segment(succNat(k)))
+                [using specialize aSegmentIsFinite(succNat(k))]
+              @the-next-segment-is-finite |
+                isFinite(segment(succNat(succNat(k))))
+                [using specialize aSegmentIsFinite(succNat(succNat(k)))]
+              @specialized-next-product-law |
+                forall any_family: PolyFamily; forall any_length: Nat;
+                  setProduct(segment(succNat(any_length)), any_family) =
+                    mulPoly(setProduct(segment(any_length), any_family),
+                      valueAt(any_family, numeral(any_length)))
+                [using model(polynomial.PolyMatHasTheMatrices) theProductOverTheNextSegmentMultipliesByTheTopFactor]
+              @given-inductive-hypothesis |
+                assume ((forall j: Nat;
+                      lessThanNat(j, succNat(k)) ->
+                      hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                   lessThanNat(position, succNat(k)) ->
+                   hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                   hasDegreeAtMost(setProduct(segment(succNat(k)), g), k)) {
+                  @inductive-hypothesis |
+                    ((forall j: Nat;
+                        lessThanNat(j, succNat(k)) ->
+                        hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                     lessThanNat(position, succNat(k)) ->
+                     hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                     hasDegreeAtMost(setProduct(segment(succNat(k)), g), k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-the-factors-have-degree-at-most-one |
+                    assume (forall j: Nat;
+                         lessThanNat(j, succNat(succNat(k))) ->
+                         hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) {
+                      @the-factors-have-degree-at-most-one |
+                        (forall j: Nat;
+                           lessThanNat(j, succNat(succNat(k))) ->
+                           hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                        [by hypothesis given-the-factors-have-degree-at-most-one]
+                      @the-earlier-factors-have-degree-at-most-one |
+                        (forall j: Nat;
+                           lessThanNat(j, succNat(k)) ->
+                           hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT)))
+                        [using specialize theFactorsBelowASmallerNumberHaveDegreeAtMostOne(g,
+                          succNat(k)) the-factors-have-degree-at-most-one]
+                      @the-top-is-below |
+                        lessThanNat(succNat(k), succNat(succNat(k)))
+                        [using specialize lessThanSelfNat(succNat(k))]
+                      @the-top-factor-has-degree-at-most-one |
+                        hasDegreeAtMost(valueAt(g, numeral(succNat(k))), succNat(ZERO_NAT))
+                        [using specialize the-factors-have-degree-at-most-one(succNat(k))
+                          the-top-is-below]
+                      @specialized-next-product |
+                        setProduct(segment(succNat(succNat(k))), g) =
+                          mulPoly(setProduct(segment(succNat(k)), g),
+                            valueAt(g, numeral(succNat(k))))
+                        [by apply_at(g, succNat(k)) specialized-next-product-law]
+                      @given-position-is-below-the-top |
+                        assume lessThanNat(position, succNat(succNat(k))) {
+                          @position-is-below-the-top |
+                            lessThanNat(position, succNat(succNat(k)))
+                            [by hypothesis given-position-is-below-the-top]
+                          @position-is-below-the-earlier-or-is-it |
+                            lessThanNat(position, succNat(k)) or position = succNat(k)
+                            [using specialize lessThanSuccSplitNat(position, succNat(k))
+                              position-is-below-the-top]
+                          @given-the-factor-is-constant |
+                            assume hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) {
+                              @the-factor-at-position-is-constant |
+                                hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT)
+                                [by hypothesis given-the-factor-is-constant]
+                              @when-position-is-an-earlier-position |
+                                assume lessThanNat(position, succNat(k)) {
+                                  @position-is-an-earlier-position |
+                                    lessThanNat(position, succNat(k))
+                                    [by hypothesis when-position-is-an-earlier-position]
+                                  @the-earlier-product-has-degree-at-most-k |
+                                    hasDegreeAtMost(setProduct(segment(succNat(k)), g), k)
+                                    [using specialize inductive-hypothesis
+                                      the-earlier-factors-have-degree-at-most-one
+                                      position-is-an-earlier-position
+                                      the-factor-at-position-is-constant]
+                                  @the-degree-sum-bound |
+                                    hasDegreeAtMost(
+                                      mulPoly(setProduct(segment(succNat(k)), g),
+                                        valueAt(g, numeral(succNat(k)))),
+                                      addNat(k, succNat(ZERO_NAT)))
+                                    [using specialize theDegreeSumBoundsTheProduct(
+                                      setProduct(segment(succNat(k)), g),
+                                      valueAt(g, numeral(succNat(k))), k, succNat(ZERO_NAT))
+                                      the-earlier-product-has-degree-at-most-k
+                                      the-top-factor-has-degree-at-most-one]
+                                  @the-degree-sum-is-the-successor |
+                                    addNat(k, succNat(ZERO_NAT)) = succNat(k)
+                                    [using simplify addSuccRightNat addZeroRightNat]
+                                  @the-product-bound-at-the-successor |
+                                    hasDegreeAtMost(
+                                      mulPoly(setProduct(segment(succNat(k)), g),
+                                        valueAt(g, numeral(succNat(k)))), succNat(k))
+                                    [by rewrite the-degree-sum-is-the-successor
+                                      the-degree-sum-bound]
+                                  @conclusion-specialized-next-product-has-degree-at-most-the-successor-here |
+                                    hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g),
+                                      succNat(k))
+                                    [by rewrite specialized-next-product
+                                      the-product-bound-at-the-successor]
+                                }
+                              @when-position-is-the-top-position |
+                                assume position = succNat(k) {
+                                  @position-is-the-top-position |
+                                    position = succNat(k)
+                                    [by hypothesis when-position-is-the-top-position]
+                                  @the-top-factor-is-constant |
+                                    hasDegreeAtMost(valueAt(g, numeral(succNat(k))), ZERO_NAT)
+                                    [by rewrite position-is-the-top-position
+                                      the-factor-at-position-is-constant]
+                                  @the-earlier-product-has-degree-at-most-its-number |
+                                    hasDegreeAtMost(setProduct(segment(succNat(k)), g), succNat(k))
+                                    [using specialize aProductOfPolynomialsOfDegreeAtMostOneHasDegreeAtMostTheirNumber(
+                                      g, succNat(k)) the-earlier-factors-have-degree-at-most-one]
+                                  @the-degree-sum-bound |
+                                    hasDegreeAtMost(
+                                      mulPoly(setProduct(segment(succNat(k)), g),
+                                        valueAt(g, numeral(succNat(k)))),
+                                      addNat(succNat(k), ZERO_NAT))
+                                    [using specialize theDegreeSumBoundsTheProduct(
+                                      setProduct(segment(succNat(k)), g),
+                                      valueAt(g, numeral(succNat(k))), succNat(k), ZERO_NAT)
+                                      the-earlier-product-has-degree-at-most-its-number
+                                      the-top-factor-is-constant]
+                                  @the-degree-sum-is-the-successor |
+                                    addNat(succNat(k), ZERO_NAT) = succNat(k)
+                                    [using specialize addZeroRightNat(succNat(k))]
+                                  @the-product-bound-at-the-successor |
+                                    hasDegreeAtMost(
+                                      mulPoly(setProduct(segment(succNat(k)), g),
+                                        valueAt(g, numeral(succNat(k)))), succNat(k))
+                                    [by rewrite the-degree-sum-is-the-successor
+                                      the-degree-sum-bound]
+                                  @conclusion-specialized-next-product-has-degree-at-most-the-successor-there |
+                                    hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g),
+                                      succNat(k))
+                                    [by rewrite specialized-next-product
+                                      the-product-bound-at-the-successor]
+                                }
+                              @conclusion-specialized-next-product-has-degree-at-most-the-successor |
+                                hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g),
+                                  succNat(k))
+                                [by common_conclusion position-is-below-the-earlier-or-is-it
+                                  when-position-is-an-earlier-position
+                                  when-position-is-the-top-position]
+                            }
+                          @the-factor-is-constant-implies-specialized-next-product-has-degree-at-most-the-successor |
+                            hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                            hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g), succNat(k))
+                            [by discharge given-the-factor-is-constant]
+                        }
+                      @position-is-below-the-top-implies-specialized-next-product-has-degree-at-most-the-successor |
+                        lessThanNat(position, succNat(succNat(k))) ->
+                        hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                        hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g), succNat(k))
+                        [by discharge given-position-is-below-the-top]
+                    }
+                  @the-factors-have-degree-at-most-one-implies-specialized-next-product-has-degree-at-most-the-successor |
+                    (forall j: Nat;
+                       lessThanNat(j, succNat(succNat(k))) ->
+                       hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                    lessThanNat(position, succNat(succNat(k))) ->
+                    hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                    hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g), succNat(k))
+                    [by discharge given-the-factors-have-degree-at-most-one]
+                }
+              @induction-step-at-k |
+                ((forall j: Nat;
+                    lessThanNat(j, succNat(k)) ->
+                    hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                 lessThanNat(position, succNat(k)) ->
+                 hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                 hasDegreeAtMost(setProduct(segment(succNat(k)), g), k)) ->
+                ((forall j: Nat;
+                    lessThanNat(j, succNat(succNat(k))) ->
+                    hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                 lessThanNat(position, succNat(succNat(k))) ->
+                 hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                 hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g), succNat(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall j: Nat;
+                  lessThanNat(j, succNat(k)) ->
+                  hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+               lessThanNat(position, succNat(k)) ->
+               hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+               hasDegreeAtMost(setProduct(segment(succNat(k)), g), k)) ->
+              ((forall j: Nat;
+                  lessThanNat(j, succNat(succNat(k))) ->
+                  hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+               lessThanNat(position, succNat(succNat(k))) ->
+               hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+               hasDegreeAtMost(setProduct(segment(succNat(succNat(k))), g), succNat(k)))
+            [by generalize induction-step]
+          @conclusion-the-products-have-degree-below-their-number |
+            forall m: Nat;
+              (forall j: Nat;
+                 lessThanNat(j, succNat(m)) ->
+                 hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+              lessThanNat(position, succNat(m)) ->
+              hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+              hasDegreeAtMost(setProduct(segment(succNat(m)), g), m)
+            [using instantiation inductionNat(
+              (fun k: Nat =>
+                 ((forall j: Nat;
+                     lessThanNat(j, succNat(k)) ->
+                     hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+                  lessThanNat(position, succNat(k)) ->
+                  hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+                  hasDegreeAtMost(setProduct(segment(succNat(k)), g), k)))) base-case
+              induction-step-for-all-k]
+        }
+      @discharge-position |
+        forall position: Nat; forall m: Nat;
+          (forall j: Nat;
+             lessThanNat(j, succNat(m)) ->
+             hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+          lessThanNat(position, succNat(m)) ->
+          hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+          hasDegreeAtMost(setProduct(segment(succNat(m)), g), m)
+        [by generalize generalize-position]
+    }
+  @conclusion |
+    forall g: PolyFamily; forall position: Nat; forall m: Nat;
+      (forall j: Nat;
+         lessThanNat(j, succNat(m)) ->
+         hasDegreeAtMost(valueAt(g, numeral(j)), succNat(ZERO_NAT))) ->
+      lessThanNat(position, succNat(m)) ->
+      hasDegreeAtMost(valueAt(g, numeral(position)), ZERO_NAT) ->
+      hasDegreeAtMost(setProduct(segment(succNat(m)), g), m)
+    [by generalize generalize-g]
+qed
