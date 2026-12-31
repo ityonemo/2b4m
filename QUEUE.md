@@ -147,7 +147,7 @@ Remaining:
 
 Wave 1, partly built. Depends on: roots of unity. Unlocks: about 25 rows (`polynomial/splitting`, `polynomial/cyclotomic`, `polynomial/multiset-roots`), the cyclotomic and splitting-field use of the roots of Xⁿ−1, and the ℤ_n side of the Dirichlet-character rows.
 
-Left: the cyclotomic character's map into the units modulo n: choose its target sort and where the order theory on the Galois `Element` lives (model onto `field_poly.Field`, or a Nat-power order theory), then uniqueness of the exponent modulo n and its existence. A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
+Left: the cyclotomic character, stated at the exponent level (user, 2026-12-30): for an automorphism `f` there is a `j` coprime to `n`, unique modulo `n`, with `f(root) = root^j`. The order theory comes by a model of `Element` onto `field_poly.Field` (reprove the Nat order theory only if the model fails). A cyclotomic root being primitive over a domain with a characteristic hypothesis needs a domain-carrier decision. The splitting-field and correspondence files wait for finite Galois theory.
 
 ## Then: std: residue classes that carry their modulus
 
@@ -169,7 +169,7 @@ Wave 1, partly built. Depends on: the matrix convention, finite sums and product
 
 Remaining, besides the items below: reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
-Remaining: the determinant over the set of all permutations (through `embedFn`, PINNED #26; the listing-or-image design needs a ruling), the degree and monic leading term of the characteristic polynomial, its invariance under similarity (needs `embed` multiplicative over polynomial matrices), and Cayley-Hamilton (evaluating a polynomial at a matrix, and the adjugate of `xI - A` as a polynomial with matrix coefficients). The GRH cites of the provisional `std/matrix.b4m` are reconciled on the submodule side.
+Remaining: the determinant over the set of all permutations (user, 2026-12-30: a `setSum` over the embedded set of permutations, through `embedFn`, PINNED #26; the listing-based sum stays as the fallback), the degree and monic leading term of the characteristic polynomial, its invariance under similarity (needs `embed` multiplicative over polynomial matrices), and Cayley-Hamilton (evaluating a polynomial at a matrix, and the adjugate of `xI - A` as a polynomial with matrix coefficients). The GRH cites of the provisional `std/matrix.b4m` are reconciled on the submodule side.
 
 ## Then: std: measure and the Lebesgue integral
 
