@@ -225,3 +225,16 @@ quick pass in a worktree passes text that the strong pass on main rejects, and e
 surface a different finding on unchanged text. The style guide says a re-fixed variable takes a
 role name and never a digit suffix, while a review finding asks to index it (`a`, then `a2`) and
 then demands the label spell the exact name. One of the two should win.
+
+**120. A group model onto a refinement of an already refined sort fails strictly, and one shape
+crashes the checker.** `Good = VecN where good` with `model GoodIsAGroup { group.Group: Good … }`
+and a transfer through `[using model(GoodIsAGroup) group.opInverseRight]`: the nominated closures
+(`-| sumLen, sumIsGood`, one per layer) are not applied to the membership guard of a compound
+term (`apply_at` reports the conjunction `hasLengthN(…) and good(…)`), a single combined closure
+reports "not universally quantified", and flattening to `Vec where inGood(v) iff hasLengthN(v)
+and good(v)` leaves `hasLengthN(a)` unproved. With dischargers stated over `VecN`
+(`vec_n.addNIsAssociative` and the other two) plus a transfer theorem, strict `check` exits 139
+(segfault); `--fast` and `--draft` pass, and the model alone passes strictly. The same model onto
+a single refinement, or onto an abstract carrier refined once, passes. Workaround: state the
+second refinement in a template over an abstract carrier and map the carrier onto `VecN` at the
+instance. Fixtures: `drafts/refine-in-refine/{c2,c3,t2,t3,t6,p2}.b4m`.
