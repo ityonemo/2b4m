@@ -40,6 +40,7 @@ sort ComplexMap = monoid_complex.ComplexMap
 oper monusNat = peano.monus
 
 const ZERO_COMPLEX = complex.ZERO
+const ONE_COMPLEX = complex.ONE
 
 oper addComplex = complex.add
 oper negComplex = complex.neg
@@ -58,7 +59,7 @@ sort ComplexPoly
 
 oper coeff(p: ComplexPoly, i: Nat) => Complex
 
-const ZERO: ComplexPoly
+const ZERO: ComplexPoly = monomial(ZERO_COMPLEX, ZERO_NAT)
 
 oper add(p: ComplexPoly, q: ComplexPoly) => ComplexPoly:
   coeff(add(p, q), i) = addComplex(coeff(p, i), coeff(q, i)).
@@ -81,7 +82,10 @@ oper monomial(z: Complex, k: Nat) => ComplexPoly:
 pred hasDegreeAtMost(p: ComplexPoly, n: Nat) iff
   (forall i: Nat; peano.lessThan(n, i) -> coeff(p, i) = ZERO_COMPLEX)
 
-oper degree(p: ComplexPoly) => Nat requires p != ZERO
+oper degree(p: ComplexPoly) => Nat requires p != ZERO:
+  hasDegreeAtMost(p, degree(p)) and (not (coeff(p, degree(p)) = ZERO_COMPLEX)) when p != ZERO.
+  existence: aNonzeroPolynomialHasADegree,
+  uniqueness: aPolynomialHasAtMostOneDegree
 
 // Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
 // the l-value rule requires a recursive definition's l-value arguments to be parameters
@@ -122,13 +126,8 @@ axiom monomialExists:
   forall z: Complex; forall k: Nat; exists r: ComplexPoly; forall i: Nat;
     coeff(r, k) = z and ((not (i = k)) -> coeff(r, i) = ZERO_COMPLEX)
 
-axiom zeroCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_COMPLEX
-
-axiom degreeIsALeadingIndex:
-  forall p: ComplexPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_COMPLEX))
-
-axiom degreeBoundsTheCoefficients:
-  forall p: ComplexPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+// Every ℂ[x] element has finitely many nonzero coefficients: some index bounds them all.
+axiom everyPolynomialIsBounded: forall p: ComplexPoly; exists n: Nat; hasDegreeAtMost(p, n)
 
 // the convolution, reindexed as F[x] states it: a BASE and a LENGTH whose sum is invariant,
 // so no index is ever subtracted.
@@ -235,16 +234,11 @@ oper tripleRows(p: ComplexPoly, q: ComplexPoly, r: ComplexPoly, i: Nat, m: Nat, 
     when m != ZERO_NAT.
   termination(peano): _, {tripleRowsIsGrounded, tripleRowsComplexPolyGrounded}
 
-// The unit polynomial, as its OWN constant with its own coefficient axioms — the shape
-// `ring_poly.ONE` maps onto. F[x] instead derives it from `monomial(oneF, ZERO_COMPLEX)`, which
-// makes its unit a defined expression; a model target must be a SYMBOL, so ℂ[x] declares the
-// constant directly, exactly as ℚ[x] does.
+// The unit polynomial, as its OWN constant defined as the unit monomial — the shape
+// `ring_poly.ONE` maps onto: a model target must be a SYMBOL, so ℂ[x] declares the constant
+// directly.
 
-const ONE: ComplexPoly
-
-axiom oneCoeffZero: coeff(ONE, ZERO_NAT) = complex.ONE
-
-axiom oneCoeffHigher: forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_COMPLEX
+const ONE: ComplexPoly = monomial(ONE_COMPLEX, ZERO_NAT)
 
 // What this file proves:
 
@@ -252,6 +246,11 @@ intheory mulIsCommutative
 intheory mulIsAssociative
 intheory addIsCommutative
 intheory addIsAssociative
+intheory zeroCoeff
+intheory oneCoeffZero
+intheory oneCoeffHigher
+intheory degreeIsALeadingIndex
+intheory degreeBoundsTheCoefficients
 intheory mulOneLeft
 intheory addCoeff
 intheory negCoeff
@@ -263,9 +262,6 @@ intheory evalSucc
 
 // ℂ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
-// ONE_COMPLEX_POLY IS the unit monomial: both have ONE at index 0 and vanish elsewhere, so
-// extensionality identifies them. This is what the model owes for mapping F[x]'s
-// `monomialOne` onto ℂ[x]'s own constant.
 // ℂ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 model ComplexPolyIsAccessed {
   accessed.Sort: ComplexPoly
@@ -275,73 +271,649 @@ model ComplexPolyIsAccessed {
   accessed.carrierExtensionality <- complexPolyExtensionality
 }
 
-lemma oneIsTheUnitMonomial: ONE = monomial(complex.ONE, ZERO_NAT)
+// A bound below which no other bound lies has a nonzero coefficient at its own index: a
+// vanishing coefficient there lets the bound drop to the predecessor, or, at index zero, makes
+// the polynomial the zero polynomial.
+lemma aLeastBoundHasANonzeroCoefficient:
+  forall p: ComplexPoly; forall m: Nat;
+    (not (p = ZERO)) ->
+    hasDegreeAtMost(p, m) ->
+    (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+    (not (coeff(p, m) = ZERO_COMPLEX))
 proof
-  @the-coefficients-agree |
+  @generalize-p |
+    fix p: ComplexPoly {
+      @generalize-m |
+        fix m: Nat {
+          @given-p-nonzero |
+            assume not (p = ZERO) {
+              @given-m-bounds |
+                assume hasDegreeAtMost(p, m) {
+                  @given-m-is-least |
+                    assume forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j) {
+                      @a-bound-means-the-coefficients-above-it-vanish |
+                        hasDegreeAtMost(p, m) iff
+                        (forall i: Nat; peano.lessThan(m, i) -> coeff(p, i) = ZERO_COMPLEX)
+                        [using specialize definition(hasDegreeAtMost)(p, m)]
+                      @m-bounds-restated |
+                        hasDegreeAtMost(p, m)
+                        [by hypothesis given-m-bounds]
+                      @coefficients-above-m-vanish |
+                        forall i: Nat; peano.lessThan(m, i) -> coeff(p, i) = ZERO_COMPLEX
+                        [using tautology a-bound-means-the-coefficients-above-it-vanish
+                          m-bounds-restated]
+                      @m-is-least |
+                        forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)
+                        [by hypothesis given-m-is-least]
+                      @given-the-coefficient-vanishes |
+                        assume coeff(p, m) = ZERO_COMPLEX {
+                          @the-coefficient-vanishes |
+                            coeff(p, m) = ZERO_COMPLEX
+                            [by hypothesis given-the-coefficient-vanishes]
+                          @given-m-is-zero |
+                            assume m = ZERO_NAT {
+                              @m-is-zero |
+                                m = ZERO_NAT
+                                [by hypothesis given-m-is-zero]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @i-splits |
+                                    i = ZERO_NAT or peano.lessThan(ZERO_NAT, i)
+                                    [using specialize peano.zeroOrPositive(i)]
+                                  @when-i-is-zero |
+                                    assume i = ZERO_NAT {
+                                      @i-is-zero |
+                                        i = ZERO_NAT
+                                        [by hypothesis when-i-is-zero]
+                                      @vanishes-at-zero |
+                                        coeff(p, ZERO_NAT) = ZERO_COMPLEX
+                                        [by rewrite m-is-zero the-coefficient-vanishes]
+                                      @coefficient-at-i-vanishes |
+                                        coeff(p, i) = ZERO_COMPLEX
+                                        [by rewrite i-is-zero vanishes-at-zero]
+                                      @zero-polynomial-at-i |
+                                        coeff(ZERO, i) = ZERO_COMPLEX
+                                        [using specialize zeroCoeff(i)]
+                                      @zero-polynomial-at-i-flipped |
+                                        ZERO_COMPLEX = coeff(ZERO, i)
+                                        [by symmetry zero-polynomial-at-i]
+                                      @conclusion-when-i-is-zero |
+                                        coeff(p, i) = coeff(ZERO, i)
+                                        [using chain coefficient-at-i-vanishes
+                                          zero-polynomial-at-i-flipped]
+                                    }
+                                  @when-i-is-positive |
+                                    assume peano.lessThan(ZERO_NAT, i) {
+                                      @i-is-positive |
+                                        peano.lessThan(ZERO_NAT, i)
+                                        [by hypothesis when-i-is-positive]
+                                      @i-is-above-m |
+                                        peano.lessThan(m, i)
+                                        [by rewrite m-is-zero i-is-positive]
+                                      @coefficient-at-i-vanishes |
+                                        coeff(p, i) = ZERO_COMPLEX
+                                        [using specialize coefficients-above-m-vanish(i)
+                                          i-is-above-m]
+                                      @zero-polynomial-at-i |
+                                        coeff(ZERO, i) = ZERO_COMPLEX
+                                        [using specialize zeroCoeff(i)]
+                                      @zero-polynomial-at-i-flipped |
+                                        ZERO_COMPLEX = coeff(ZERO, i)
+                                        [by symmetry zero-polynomial-at-i]
+                                      @conclusion-when-i-is-positive |
+                                        coeff(p, i) = coeff(ZERO, i)
+                                        [using chain coefficient-at-i-vanishes
+                                          zero-polynomial-at-i-flipped]
+                                    }
+                                  @conclusion-the-coefficients-agree |
+                                    coeff(p, i) = coeff(ZERO, i)
+                                    [by common_conclusion i-splits when-i-is-zero
+                                      when-i-is-positive]
+                                }
+                              @discharge-i |
+                                forall i: Nat; coeff(p, i) = coeff(ZERO, i)
+                                [by generalize generalize-i]
+                              @p-is-the-zero-polynomial |
+                                p = ZERO
+                                [using specialize complexPolyExtensionality(p, ZERO) discharge-i]
+                              @p-nonzero-in-the-zero-case |
+                                not (p = ZERO)
+                                [by hypothesis given-p-nonzero]
+                              @conclusion-m-is-nonzero |
+                                not (m = ZERO_NAT)
+                                [by ex_falso p-is-the-zero-polynomial p-nonzero-in-the-zero-case]
+                            }
+                          @zero-implies-nonzero |
+                            (m = ZERO_NAT) -> (not (m = ZERO_NAT))
+                            [by discharge given-m-is-zero]
+                          @m-is-nonzero |
+                            not (m = ZERO_NAT)
+                            [using tautology zero-implies-nonzero]
+                          @successor-of-the-predecessor |
+                            peano.succ(peano.prev(m)) = m
+                            [using specialize peano.succOfPrevIsIdentity(m) m-is-nonzero]
+                          @the-predecessor-is-below-its-successor |
+                            peano.lessThan(peano.prev(m), peano.succ(peano.prev(m)))
+                            [using specialize peano.lessThanSelf(peano.prev(m))]
+                          @the-predecessor-is-below-m |
+                            peano.lessThan(peano.prev(m), m)
+                            [by rewrite successor-of-the-predecessor
+                              the-predecessor-is-below-its-successor]
+                          @generalize-later-index |
+                            fix later_index: Nat {
+                              @given-later-index-above-the-predecessor |
+                                assume peano.lessThan(peano.prev(m), later_index) {
+                                  @later-index-is-above-the-predecessor |
+                                    peano.lessThan(peano.prev(m), later_index)
+                                    [by hypothesis given-later-index-above-the-predecessor]
+                                  @successor-bound |
+                                    peano.lessOrEqual(peano.succ(peano.prev(m)), later_index)
+                                    [using specialize peano.aStrictBoundIsASuccessorBound(
+                                      peano.prev(m), later_index)
+                                      later-index-is-above-the-predecessor]
+                                  @m-is-at-most-later-index |
+                                    peano.lessOrEqual(m, later_index)
+                                    [by rewrite successor-of-the-predecessor successor-bound]
+                                  @m-is-below-later-index-or-equal |
+                                    peano.lessThan(m, later_index) or m = later_index
+                                    [using specialize peano.lessOrEqualSplit(m, later_index)
+                                      m-is-at-most-later-index]
+                                  @when-m-is-below-later-index |
+                                    assume peano.lessThan(m, later_index) {
+                                      @m-is-below-later-index |
+                                        peano.lessThan(m, later_index)
+                                        [by hypothesis when-m-is-below-later-index]
+                                      @conclusion-when-m-is-below-later-index |
+                                        coeff(p, later_index) = ZERO_COMPLEX
+                                        [using specialize coefficients-above-m-vanish(later_index)
+                                          m-is-below-later-index]
+                                    }
+                                  @when-m-is-later-index |
+                                    assume m = later_index {
+                                      @m-is-later-index |
+                                        m = later_index
+                                        [by hypothesis when-m-is-later-index]
+                                      @conclusion-when-m-is-later-index |
+                                        coeff(p, later_index) = ZERO_COMPLEX
+                                        [by rewrite m-is-later-index the-coefficient-vanishes]
+                                    }
+                                  @conclusion-the-coefficient-vanishes |
+                                    coeff(p, later_index) = ZERO_COMPLEX
+                                    [by common_conclusion m-is-below-later-index-or-equal
+                                      when-m-is-below-later-index when-m-is-later-index]
+                                }
+                              @later-index-above-the-predecessor-implies-it-vanishes |
+                                peano.lessThan(peano.prev(m), later_index) ->
+                                coeff(p, later_index) = ZERO_COMPLEX
+                                [by discharge given-later-index-above-the-predecessor]
+                            }
+                          @discharge-later-index |
+                            forall later_index: Nat;
+                              peano.lessThan(peano.prev(m), later_index) ->
+                              coeff(p, later_index) = ZERO_COMPLEX
+                            [by generalize generalize-later-index]
+                          @a-bound-at-the-predecessor-means-the-coefficients-above-it-vanish |
+                            hasDegreeAtMost(p, peano.prev(m)) iff
+                            (forall i: Nat;
+                               peano.lessThan(peano.prev(m), i) -> coeff(p, i) = ZERO_COMPLEX)
+                            [using specialize definition(hasDegreeAtMost)(p, peano.prev(m))]
+                          @the-predecessor-bounds |
+                            hasDegreeAtMost(p, peano.prev(m))
+                            [using tautology
+                              a-bound-at-the-predecessor-means-the-coefficients-above-it-vanish
+                              discharge-later-index]
+                          @m-is-at-most-its-predecessor |
+                            peano.lessOrEqual(m, peano.prev(m))
+                            [using specialize m-is-least(peano.prev(m)) the-predecessor-bounds]
+                          @at-most-means-not-greater |
+                            peano.lessOrEqual(m, peano.prev(m)) iff
+                            (not peano.lessThan(peano.prev(m), m))
+                            [using specialize peano.lessOrEqualIsNotGreater(m, peano.prev(m))]
+                          @m-is-not-at-most-its-predecessor |
+                            not peano.lessOrEqual(m, peano.prev(m))
+                            [using tautology at-most-means-not-greater the-predecessor-is-below-m]
+                          @conclusion-vanishing-is-absurd |
+                            not (coeff(p, m) = ZERO_COMPLEX)
+                            [by ex_falso m-is-at-most-its-predecessor
+                              m-is-not-at-most-its-predecessor]
+                        }
+                      @vanishing-implies-nonzero |
+                        (coeff(p, m) = ZERO_COMPLEX) -> (not (coeff(p, m) = ZERO_COMPLEX))
+                        [by discharge given-the-coefficient-vanishes]
+                      @conclusion-the-coefficient-is-nonzero |
+                        not (coeff(p, m) = ZERO_COMPLEX)
+                        [using tautology vanishing-implies-nonzero]
+                    }
+                  @least-implies-nonzero |
+                    (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+                    (not (coeff(p, m) = ZERO_COMPLEX))
+                    [by discharge given-m-is-least]
+                }
+              @bound-implies-least-implies-nonzero |
+                hasDegreeAtMost(p, m) ->
+                (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+                (not (coeff(p, m) = ZERO_COMPLEX))
+                [by discharge given-m-bounds]
+            }
+          @nonzero-implies-the-rest |
+            (not (p = ZERO)) ->
+            hasDegreeAtMost(p, m) ->
+            (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+            (not (coeff(p, m) = ZERO_COMPLEX))
+            [by discharge given-p-nonzero]
+        }
+      @discharge-m |
+        forall m: Nat;
+          (not (p = ZERO)) ->
+          hasDegreeAtMost(p, m) ->
+          (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+          (not (coeff(p, m) = ZERO_COMPLEX))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall p: ComplexPoly; forall m: Nat;
+      (not (p = ZERO)) ->
+      hasDegreeAtMost(p, m) ->
+      (forall j: Nat; hasDegreeAtMost(p, j) -> peano.lessOrEqual(m, j)) ->
+      (not (coeff(p, m) = ZERO_COMPLEX))
+    [by generalize generalize-p]
+qed
+
+// A coefficient above a bound vanishes.
+lemma aCoefficientAboveABoundVanishes:
+  forall p: ComplexPoly; forall bound: Nat; forall higher_index: Nat;
+    hasDegreeAtMost(p, bound) ->
+    peano.lessThan(bound, higher_index) ->
+    coeff(p, higher_index) = ZERO_COMPLEX
+proof
+  @generalize-p |
+    fix p: ComplexPoly {
+      @generalize-bound |
+        fix bound: Nat {
+          @generalize-higher-index |
+            fix higher_index: Nat {
+              @a-bound-means-the-coefficients-above-it-vanish |
+                hasDegreeAtMost(p, bound) iff
+                (forall i: Nat; peano.lessThan(bound, i) -> coeff(p, i) = ZERO_COMPLEX)
+                [using specialize definition(hasDegreeAtMost)(p, bound)]
+              @given-bound-bounds |
+                assume hasDegreeAtMost(p, bound) {
+                  @bound-bounds |
+                    hasDegreeAtMost(p, bound)
+                    [by hypothesis given-bound-bounds]
+                  @every-coefficient-above-bound-vanishes |
+                    forall i: Nat; peano.lessThan(bound, i) -> coeff(p, i) = ZERO_COMPLEX
+                    [using tautology a-bound-means-the-coefficients-above-it-vanish bound-bounds]
+                  @given-higher-index-is-above-bound |
+                    assume peano.lessThan(bound, higher_index) {
+                      @higher-index-is-above-bound |
+                        peano.lessThan(bound, higher_index)
+                        [by hypothesis given-higher-index-is-above-bound]
+                      @conclusion-the-coefficient-vanishes |
+                        coeff(p, higher_index) = ZERO_COMPLEX
+                        [using specialize every-coefficient-above-bound-vanishes(higher_index)
+                          higher-index-is-above-bound]
+                    }
+                  @higher-index-above-bound-implies-the-coefficient-vanishes |
+                    peano.lessThan(bound, higher_index) -> coeff(p, higher_index) = ZERO_COMPLEX
+                    [by discharge given-higher-index-is-above-bound]
+                }
+              @bound-bounds-implies-the-coefficient-vanishes |
+                hasDegreeAtMost(p, bound) ->
+                peano.lessThan(bound, higher_index) ->
+                coeff(p, higher_index) = ZERO_COMPLEX
+                [by discharge given-bound-bounds]
+            }
+          @discharge-higher-index |
+            forall higher_index: Nat;
+              hasDegreeAtMost(p, bound) ->
+              peano.lessThan(bound, higher_index) ->
+              coeff(p, higher_index) = ZERO_COMPLEX
+            [by generalize generalize-higher-index]
+        }
+      @discharge-bound |
+        forall bound: Nat; forall higher_index: Nat;
+          hasDegreeAtMost(p, bound) ->
+          peano.lessThan(bound, higher_index) ->
+          coeff(p, higher_index) = ZERO_COMPLEX
+        [by generalize generalize-bound]
+    }
+  @conclusion |
+    forall p: ComplexPoly; forall bound: Nat; forall higher_index: Nat;
+      hasDegreeAtMost(p, bound) ->
+      peano.lessThan(bound, higher_index) ->
+      coeff(p, higher_index) = ZERO_COMPLEX
+    [by generalize generalize-p]
+qed
+
+// The least bound of a nonzero polynomial is its degree: it exists because the bounds are
+// inhabited and well ordered.
+lemma aNonzeroPolynomialHasADegree:
+  forall p: ComplexPoly;
+    (not (p = ZERO)) ->
+    (not (p = ZERO)) ->
+    exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+proof
+  @generalize-p |
+    fix p: ComplexPoly {
+      @given-p-nonzero |
+        assume not (p = ZERO) {
+          @given-p-nonzero-again |
+            assume not (p = ZERO) {
+              @p-nonzero |
+                not (p = ZERO)
+                [by hypothesis given-p-nonzero]
+              @a-bound-exists |
+                exists n: Nat; hasDegreeAtMost(p, n)
+                [using specialize everyPolynomialIsBounded(p)]
+              @a-least-bound-exists |
+                exists least: Nat;
+                  hasDegreeAtMost(p, least) and
+                  (forall m: Nat; hasDegreeAtMost(p, m) -> peano.lessOrEqual(least, m))
+                [using instantiation peano.wellOrdering((fun m: Nat => hasDegreeAtMost(p, m)))
+                  a-bound-exists]
+              @with-the-least-bound |
+                unpack least_bound: Nat from a-least-bound-exists {
+                  @the-least-bound-facts |
+                    hasDegreeAtMost(p, least_bound) and
+                    (forall m: Nat; hasDegreeAtMost(p, m) -> peano.lessOrEqual(least_bound, m))
+                    [by hypothesis with-the-least-bound]
+                  @the-least-bound-bounds |
+                    hasDegreeAtMost(p, least_bound)
+                    [by and_lhs the-least-bound-facts]
+                  @the-least-bound-is-least |
+                    forall m: Nat; hasDegreeAtMost(p, m) -> peano.lessOrEqual(least_bound, m)
+                    [by and_rhs the-least-bound-facts]
+                  @the-leading-coefficient-is-nonzero |
+                    not (coeff(p, least_bound) = ZERO_COMPLEX)
+                    [using specialize aLeastBoundHasANonzeroCoefficient(p, least_bound) p-nonzero
+                      the-least-bound-bounds the-least-bound-is-least]
+                  @the-least-bound-is-a-degree |
+                    hasDegreeAtMost(p, least_bound) and (not (coeff(p, least_bound) = ZERO_COMPLEX))
+                    [by both the-least-bound-bounds the-leading-coefficient-is-nonzero]
+                  @conclusion-the-degree-witness |
+                    exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+                    [by witness(least_bound) the-least-bound-is-a-degree]
+                }
+              @conclusion-a-degree-exists |
+                exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+                [by unpacked with-the-least-bound]
+            }
+          @given-p-nonzero-implies-a-degree |
+            (not (p = ZERO)) ->
+            exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+            [by discharge given-p-nonzero-again]
+        }
+      @p-nonzero-implies-a-degree |
+        (not (p = ZERO)) ->
+        (not (p = ZERO)) ->
+        exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+        [by discharge given-p-nonzero]
+    }
+  @conclusion |
+    forall p: ComplexPoly;
+      (not (p = ZERO)) ->
+      (not (p = ZERO)) ->
+      exists n1: Nat; hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+    [by generalize generalize-p]
+qed
+
+// Two indices that are both bounds with a nonzero coefficient coincide: the smaller one would
+// bound the coefficient at the larger.
+lemma aPolynomialHasAtMostOneDegree:
+  forall p: ComplexPoly; forall n1: Nat; forall n2: Nat;
+    (hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))) ->
+    (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) ->
+    n1 = n2
+proof
+  @generalize-p |
+    fix p: ComplexPoly {
+      @generalize-n1 |
+        fix n1: Nat {
+          @generalize-n2 |
+            fix n2: Nat {
+              @given-n1-is-a-degree |
+                assume hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX)) {
+                  @n1-is-a-degree |
+                    hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))
+                    [by hypothesis given-n1-is-a-degree]
+                  @n1-bounds |
+                    hasDegreeAtMost(p, n1)
+                    [using tautology n1-is-a-degree]
+                  @n1-coefficient-is-nonzero |
+                    not (coeff(p, n1) = ZERO_COMPLEX)
+                    [using tautology n1-is-a-degree]
+                  @given-n2-is-a-degree |
+                    assume hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX)) {
+                      @n2-is-a-degree |
+                        hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))
+                        [by hypothesis given-n2-is-a-degree]
+                      @n2-bounds |
+                        hasDegreeAtMost(p, n2)
+                        [using tautology n2-is-a-degree]
+                      @n2-coefficient-is-nonzero |
+                        not (coeff(p, n2) = ZERO_COMPLEX)
+                        [using tautology n2-is-a-degree]
+                      @the-indices-compare |
+                        (peano.lessThan(n1, n2) or n1 = n2) or peano.lessThan(n2, n1)
+                        [using specialize peano.trichotomy(n1, n2)]
+                      @when-n1-is-not-above |
+                        assume peano.lessThan(n1, n2) or n1 = n2 {
+                          @n1-is-not-above-n2 |
+                            peano.lessThan(n1, n2) or n1 = n2
+                            [by hypothesis when-n1-is-not-above]
+                          @when-n1-is-below-n2 |
+                            assume peano.lessThan(n1, n2) {
+                              @n1-is-below-n2 |
+                                peano.lessThan(n1, n2)
+                                [by hypothesis when-n1-is-below-n2]
+                              @n2-coefficient-vanishes |
+                                coeff(p, n2) = ZERO_COMPLEX
+                                [using specialize aCoefficientAboveABoundVanishes(p, n1, n2)
+                                  n1-bounds n1-is-below-n2]
+                              @conclusion-when-n1-is-below-n2 |
+                                n1 = n2
+                                [by ex_falso n2-coefficient-vanishes n2-coefficient-is-nonzero]
+                            }
+                          @when-n1-is-n2 |
+                            assume n1 = n2 {
+                              @conclusion-when-n1-is-n2 |
+                                n1 = n2
+                                [by hypothesis when-n1-is-n2]
+                            }
+                          @conclusion-when-n1-is-not-above |
+                            n1 = n2
+                            [by common_conclusion n1-is-not-above-n2 when-n1-is-below-n2
+                              when-n1-is-n2]
+                        }
+                      @when-n2-is-below-n1 |
+                        assume peano.lessThan(n2, n1) {
+                          @n2-is-below-n1 |
+                            peano.lessThan(n2, n1)
+                            [by hypothesis when-n2-is-below-n1]
+                          @n1-coefficient-vanishes |
+                            coeff(p, n1) = ZERO_COMPLEX
+                            [using specialize aCoefficientAboveABoundVanishes(p, n2, n1) n2-bounds
+                              n2-is-below-n1]
+                          @conclusion-when-n2-is-below-n1 |
+                            n1 = n2
+                            [by ex_falso n1-coefficient-vanishes n1-coefficient-is-nonzero]
+                        }
+                      @conclusion-the-indices-coincide |
+                        n1 = n2
+                        [by common_conclusion the-indices-compare when-n1-is-not-above
+                          when-n2-is-below-n1]
+                    }
+                  @n2-is-a-degree-implies-the-indices-coincide |
+                    (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) -> n1 = n2
+                    [by discharge given-n2-is-a-degree]
+                }
+              @n1-is-a-degree-implies-the-rest |
+                (hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))) ->
+                (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) ->
+                n1 = n2
+                [by discharge given-n1-is-a-degree]
+            }
+          @discharge-n2 |
+            forall n2: Nat;
+              (hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))) ->
+              (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) ->
+              n1 = n2
+            [by generalize generalize-n2]
+        }
+      @discharge-n1 |
+        forall n1: Nat; forall n2: Nat;
+          (hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))) ->
+          (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) ->
+          n1 = n2
+        [by generalize generalize-n1]
+    }
+  @conclusion |
+    forall p: ComplexPoly; forall n1: Nat; forall n2: Nat;
+      (hasDegreeAtMost(p, n1) and (not (coeff(p, n1) = ZERO_COMPLEX))) ->
+      (hasDegreeAtMost(p, n2) and (not (coeff(p, n2) = ZERO_COMPLEX))) ->
+      n1 = n2
+    [by generalize generalize-p]
+qed
+
+// The zero polynomial is the monomial with the zero coefficient at the zero index, so every
+// coefficient of it is zero.
+theorem zeroCoeff: forall i: Nat; coeff(ZERO, i) = ZERO_COMPLEX
+proof
+  @the-zero-polynomial-is-a-monomial |
+    ZERO = monomial(ZERO_COMPLEX, ZERO_NAT)
+    [by definition ZERO]
+  @generalize-i |
     fix i: Nat {
-      @the-case-split |
-        i = ZERO_NAT or (exists j: Nat; i = peano.succ(j))
-        [using specialize peano.zeroOrSucc(i)]
+      @index-splits |
+        i = ZERO_NAT or (not (i = ZERO_NAT))
+        [using tautology]
       @when-zero |
         assume i = ZERO_NAT {
-          @i-is-zero |
+          @is-zero |
             i = ZERO_NAT
             [by hypothesis when-zero]
-          @the-unit-at-zero |
-            coeff(ONE, ZERO_NAT) = complex.ONE
-            [by cite oneCoeffZero]
-          @the-monomial-at-zero |
-            coeff(monomial(complex.ONE, ZERO_NAT), ZERO_NAT) = complex.ONE
-            [using specialize monomialCoeffAtItsIndex(complex.ONE, ZERO_NAT)]
-          @agree-at-zero |
-            coeff(ONE, ZERO_NAT) = coeff(monomial(complex.ONE, ZERO_NAT), ZERO_NAT)
-            [using simplify the-unit-at-zero the-monomial-at-zero]
-          @conclusion-zero |
-            coeff(ONE, i) = coeff(monomial(complex.ONE, ZERO_NAT), i)
-            [by rewrite i-is-zero agree-at-zero]
+          @monomial-at-zero |
+            coeff(monomial(ZERO_COMPLEX, ZERO_NAT), ZERO_NAT) = ZERO_COMPLEX
+            [using specialize monomialCoeffAtItsIndex(ZERO_COMPLEX, ZERO_NAT)]
+          @zero-polynomial-at-zero |
+            coeff(ZERO, ZERO_NAT) = ZERO_COMPLEX
+            [by rewrite the-zero-polynomial-is-a-monomial monomial-at-zero]
+          @conclusion-when-zero |
+            coeff(ZERO, i) = ZERO_COMPLEX
+            [by rewrite is-zero zero-polynomial-at-zero]
         }
-      @when-positive |
-        assume exists j: Nat; i = peano.succ(j) {
-          @the-predecessor-exists |
-            exists j: Nat; i = peano.succ(j)
-            [by hypothesis when-positive]
-          @with-the-predecessor |
-            unpack j: Nat from the-predecessor-exists {
-              @i-steps |
-                i = peano.succ(j)
-                [by hypothesis with-the-predecessor]
-              @the-unit-above |
-                coeff(ONE, peano.succ(j)) = ZERO_COMPLEX
-                [using specialize oneCoeffHigher(j)]
-              @the-index-differs |
-                not (peano.succ(j) = ZERO_NAT)
-                [using specialize peano.succNotZero(j)]
-              @the-monomial-above |
-                coeff(monomial(complex.ONE, ZERO_NAT), peano.succ(j)) = ZERO_COMPLEX
-                [using specialize monomialCoeffElsewhere(complex.ONE, ZERO_NAT, peano.succ(j))
-                  the-index-differs]
-              @agree-above |
-                coeff(ONE, peano.succ(j)) = coeff(monomial(complex.ONE, ZERO_NAT), peano.succ(j))
-                [using simplify the-unit-above the-monomial-above]
-              @conclusion-positive |
-                coeff(ONE, i) = coeff(monomial(complex.ONE, ZERO_NAT), i)
-                [by rewrite i-steps agree-above]
-            }
-          @conclusion-the-positive-case |
-            coeff(ONE, i) = coeff(monomial(complex.ONE, ZERO_NAT), i)
-            [by unpacked with-the-predecessor]
+      @when-nonzero |
+        assume not (i = ZERO_NAT) {
+          @is-nonzero |
+            not (i = ZERO_NAT)
+            [by hypothesis when-nonzero]
+          @monomial-away |
+            coeff(monomial(ZERO_COMPLEX, ZERO_NAT), i) = ZERO_COMPLEX
+            [using specialize monomialCoeffElsewhere(ZERO_COMPLEX, ZERO_NAT, i) is-nonzero]
+          @conclusion-when-nonzero |
+            coeff(ZERO, i) = ZERO_COMPLEX
+            [by rewrite the-zero-polynomial-is-a-monomial monomial-away]
         }
-      @conclusion-at-i |
-        coeff(ONE, i) = coeff(monomial(complex.ONE, ZERO_NAT), i)
-        [by common_conclusion the-case-split when-zero when-positive]
+      @conclusion-the-coefficient-is-zero |
+        coeff(ZERO, i) = ZERO_COMPLEX
+        [by common_conclusion index-splits when-zero when-nonzero]
     }
-  @all-coefficients-agree |
-    forall i: Nat; coeff(ONE, i) = coeff(monomial(complex.ONE, ZERO_NAT), i)
-    [by generalize the-coefficients-agree]
+  @conclusion |
+    forall i: Nat; coeff(ZERO, i) = ZERO_COMPLEX
+    [by generalize generalize-i]
+qed
+
+// The unit polynomial is the monomial with coefficient one at the zero index.
+theorem oneCoeffZero: coeff(ONE, ZERO_NAT) = complex.ONE
+proof
+  @the-unit-polynomial-is-a-monomial |
+    ONE = monomial(ONE_COMPLEX, ZERO_NAT)
+    [by definition ONE]
+  @monomial-at-zero |
+    coeff(monomial(ONE_COMPLEX, ZERO_NAT), ZERO_NAT) = ONE_COMPLEX
+    [using specialize monomialCoeffAtItsIndex(ONE_COMPLEX, ZERO_NAT)]
+  @conclusion |
+    coeff(ONE, ZERO_NAT) = complex.ONE
+    [by rewrite the-unit-polynomial-is-a-monomial monomial-at-zero]
+qed
+
+theorem oneCoeffHigher: forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_COMPLEX
+proof
+  @the-unit-polynomial-is-a-monomial |
+    ONE = monomial(ONE_COMPLEX, ZERO_NAT)
+    [by definition ONE]
+  @generalize-i |
+    fix i: Nat {
+      @a-successor-is-nonzero |
+        peano.succ(i) != ZERO_NAT
+        [using specialize peano.succNotZero(i)]
+      @monomial-above |
+        coeff(monomial(ONE_COMPLEX, ZERO_NAT), peano.succ(i)) = ZERO_COMPLEX
+        [using specialize monomialCoeffElsewhere(ONE_COMPLEX, ZERO_NAT, peano.succ(i))
+          a-successor-is-nonzero]
+      @conclusion-the-coefficient-above-vanishes |
+        coeff(ONE, peano.succ(i)) = ZERO_COMPLEX
+        [by rewrite the-unit-polynomial-is-a-monomial monomial-above]
+    }
+  @conclusion |
+    forall i: Nat; coeff(ONE, peano.succ(i)) = ZERO_COMPLEX
+    [by generalize generalize-i]
+qed
+
+theorem degreeIsALeadingIndex:
+  forall p: ComplexPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_COMPLEX))
+proof
+  @generalize-p |
+    fix p: ComplexPoly {
+      @given-p-nonzero |
+        assume not (p = ZERO) {
+          @the-degree-clause |
+            hasDegreeAtMost(p, degree(p)) and (not (coeff(p, degree(p)) = ZERO_COMPLEX))
+            [by definition degree]
+          @conclusion-the-leading-coefficient-is-nonzero |
+            not (coeff(p, degree(p)) = ZERO_COMPLEX)
+            [using tautology the-degree-clause]
+        }
+      @p-nonzero-implies-the-leading-coefficient-is-nonzero |
+        (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_COMPLEX))
+        [by discharge given-p-nonzero]
+    }
+  @conclusion |
+    forall p: ComplexPoly; (not (p = ZERO)) -> (not (coeff(p, degree(p)) = ZERO_COMPLEX))
+    [by generalize generalize-p]
+qed
+
+theorem degreeBoundsTheCoefficients:
+  forall p: ComplexPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+proof
+  @generalize-p |
+    fix p: ComplexPoly {
+      @given-p-nonzero |
+        assume not (p = ZERO) {
+          @the-degree-clause |
+            hasDegreeAtMost(p, degree(p)) and (not (coeff(p, degree(p)) = ZERO_COMPLEX))
+            [by definition degree]
+          @conclusion-the-degree-bounds-the-coefficients |
+            hasDegreeAtMost(p, degree(p))
+            [using tautology the-degree-clause]
+        }
+      @p-nonzero-implies-the-degree-bounds-the-coefficients |
+        (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+        [by discharge given-p-nonzero]
+    }
+  @conclusion |
+    forall p: ComplexPoly; (not (p = ZERO)) -> hasDegreeAtMost(p, degree(p))
+    [by generalize generalize-p]
+qed
+
+// The unit polynomial IS the unit monomial, by its definition. This is what the model owes for
+// mapping F[x]'s `monomialOne` onto ℂ[x]'s own constant.
+lemma oneIsTheUnitMonomial: ONE = monomial(complex.ONE, ZERO_NAT)
+proof
   @conclusion |
     ONE = monomial(complex.ONE, ZERO_NAT)
-    [using specialize complexPolyExtensionality(ONE, monomial(complex.ONE, ZERO_NAT))
-      all-coefficients-agree]
+    [by definition ONE]
 qed
 
 // -- F[x]'s corpus, transferred ------------------------------------------------------------
