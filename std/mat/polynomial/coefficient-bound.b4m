@@ -1,0 +1,1641 @@
+// std/mat/polynomial/coefficient-bound.b4m — DEGREE BOUNDS OF A MATRIX OF POLYNOMIALS.
+//
+// A degree bound can be raised, and every polynomial has one. The entries of a matrix of
+// polynomials have a common bound, and above it every coefficient matrix is the zero matrix of the
+// shape of the matrix.
+
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory polynomial <<< "std/mat/polynomial.b4m"
+theory coefficient <<< "std/mat/polynomial/coefficient.b4m"
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Nat = peano.Nat
+sort Poly = ring_poly.Poly
+sort PolyMat = polynomial.PolyMat
+
+const ZERO_RING = ring_poly.ZERO_RING
+const ZERO_POLY = ring_poly.ZERO
+const ZERO_NAT = peano.ZERO
+
+oper degree = ring_poly.degree
+oper addNat = peano.add
+oper succNat = peano.succ
+oper rows = polynomial.rows
+oper cols = polynomial.cols
+oper entry = polynomial.entry
+oper rowsMat = mat.rows
+oper colsMat = mat.cols
+oper entryMat = mat.entry
+oper zeroMat = mat.zero
+oper coefficientMatrix = coefficient.coefficientMatrix
+oper coeff = ring_poly.coeff
+
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+pred lessThanNat = peano.lessThan
+pred lessOrEqualNat = peano.lessOrEqual
+
+intheory aDegreeBoundCanBeRaised
+intheory aPolynomialHasADegreeBound
+intheory anEntryOfAMatrixHasADegreeBound
+intheory aMatrixOfPolynomialsHasACommonDegreeBound
+intheory aCoefficientMatrixAboveTheDegreeBoundIsZero
+
+lemma aStrictBoundAboveALargerNumberIsAboveTheSmallerOne:
+  forall n, m, i: Nat; lessOrEqualNat(n, m) -> lessThanNat(m, i) -> lessThanNat(n, i)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @generalize-i |
+            fix i: Nat {
+              @given-n-is-below-m |
+                assume lessOrEqualNat(n, m) {
+                  @n-is-below-m |
+                    lessOrEqualNat(n, m)
+                    [by hypothesis given-n-is-below-m]
+                  @given-i-is-above-m |
+                    assume lessThanNat(m, i) {
+                      @i-is-above-m |
+                        lessThanNat(m, i)
+                        [by hypothesis given-i-is-above-m]
+                      @n-is-strictly-below-m-or-equal |
+                        lessThanNat(n, m) or n = m
+                        [using specialize peano.lessOrEqualSplit(n, m) n-is-below-m]
+                      @when-n-is-strictly-below-m |
+                        assume lessThanNat(n, m) {
+                          @n-is-strictly-below-m |
+                            lessThanNat(n, m)
+                            [by hypothesis when-n-is-strictly-below-m]
+                          @conclusion-n-is-below-i-through-m |
+                            lessThanNat(n, i)
+                            [using specialize peano.lessThanTransitive(n, m, i)
+                              n-is-strictly-below-m i-is-above-m]
+                        }
+                      @when-n-is-m |
+                        assume n = m {
+                          @n-is-m |
+                            n = m
+                            [by hypothesis when-n-is-m]
+                          @conclusion-n-is-below-i-as-m |
+                            lessThanNat(n, i)
+                            [by rewrite n-is-m i-is-above-m]
+                        }
+                      @conclusion-n-is-below-i |
+                        lessThanNat(n, i)
+                        [by common_conclusion n-is-strictly-below-m-or-equal
+                          when-n-is-strictly-below-m when-n-is-m]
+                    }
+                  @i-is-above-m-implies-i-is-above-n |
+                    lessThanNat(m, i) -> lessThanNat(n, i)
+                    [by discharge given-i-is-above-m]
+                }
+              @n-is-below-m-implies-i-is-above-m-implies-i-is-above-n |
+                lessOrEqualNat(n, m) -> lessThanNat(m, i) -> lessThanNat(n, i)
+                [by discharge given-n-is-below-m]
+            }
+          @discharge-i |
+            forall i: Nat; lessOrEqualNat(n, m) -> lessThanNat(m, i) -> lessThanNat(n, i)
+            [by generalize generalize-i]
+        }
+      @discharge-m |
+        forall m, i: Nat; lessOrEqualNat(n, m) -> lessThanNat(m, i) -> lessThanNat(n, i)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m, i: Nat; lessOrEqualNat(n, m) -> lessThanNat(m, i) -> lessThanNat(n, i)
+    [by generalize generalize-n]
+qed
+
+theorem aDegreeBoundCanBeRaised:
+  forall p: Poly; forall n, m: Nat;
+    hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @given-p-is-bounded-by-n |
+                assume hasDegreeAtMost(p, n) {
+                  @p-is-bounded-by-n |
+                    hasDegreeAtMost(p, n)
+                    [by hypothesis given-p-is-bounded-by-n]
+                  @given-n-is-below-m |
+                    assume lessOrEqualNat(n, m) {
+                      @n-is-below-m |
+                        lessOrEqualNat(n, m)
+                        [by hypothesis given-n-is-below-m]
+                      @bound-clause-at-n |
+                        hasDegreeAtMost(p, n) iff
+                        (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_RING)
+                        [using specialize definition(hasDegreeAtMost)(p, n)]
+                      @coefficients-above-n-vanish |
+                        forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_RING
+                        [using tautology bound-clause-at-n p-is-bounded-by-n]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-is-above-m |
+                            assume lessThanNat(m, i) {
+                              @i-is-above-m |
+                                lessThanNat(m, i)
+                                [by hypothesis given-i-is-above-m]
+                              @i-is-above-n |
+                                lessThanNat(n, i)
+                                [using specialize aStrictBoundAboveALargerNumberIsAboveTheSmallerOne(
+                                  n, m, i) n-is-below-m i-is-above-m]
+                              @conclusion-coefficient-vanishes |
+                                coeff(p, i) = ZERO_RING
+                                [using specialize coefficients-above-n-vanish(i) i-is-above-n]
+                            }
+                          @i-is-above-m-implies-coefficient-vanishes |
+                            lessThanNat(m, i) -> coeff(p, i) = ZERO_RING
+                            [by discharge given-i-is-above-m]
+                        }
+                      @discharge-i |
+                        forall i: Nat; lessThanNat(m, i) -> coeff(p, i) = ZERO_RING
+                        [by generalize generalize-i]
+                      @bound-clause-at-m |
+                        hasDegreeAtMost(p, m) iff
+                        (forall i: Nat; lessThanNat(m, i) -> coeff(p, i) = ZERO_RING)
+                        [using specialize definition(hasDegreeAtMost)(p, m)]
+                      @conclusion-bounded-by-m |
+                        hasDegreeAtMost(p, m)
+                        [using tautology bound-clause-at-m discharge-i]
+                    }
+                  @n-is-below-m-implies-bounded-by-m |
+                    lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+                    [by discharge given-n-is-below-m]
+                }
+              @bounded-by-n-implies-bounded-by-m |
+                hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+                [by discharge given-p-is-bounded-by-n]
+            }
+          @discharge-m |
+            forall m: Nat; hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n, m: Nat; hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: Poly; forall n, m: Nat;
+      hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+    [by generalize generalize-p]
+qed
+
+theorem aPolynomialHasADegreeBound: forall p: Poly; exists n: Nat; hasDegreeAtMost(p, n)
+proof
+  @bounds-of-nonzero-polynomials |
+    forall p: Poly; (not (p = ZERO_POLY)) -> hasDegreeAtMost(p, degree(p))
+    [using theory(ring_poly) degreeBoundsTheCoefficients]
+  @generalize-p |
+    fix p: Poly {
+      @p-is-zero-or-nonzero |
+        p = ZERO_POLY or (not (p = ZERO_POLY))
+        [using tautology]
+      @when-p-is-zero |
+        assume p = ZERO_POLY {
+          @p-is-zero |
+            p = ZERO_POLY
+            [by hypothesis when-p-is-zero]
+          @the-clause |
+            hasDegreeAtMost(p, ZERO_NAT) iff
+            (forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_RING)
+            [using specialize definition(hasDegreeAtMost)(p, ZERO_NAT)]
+          @zero-coefficients |
+            forall i: Nat; coeff(ZERO_POLY, i) = ZERO_RING
+            [using theory(ring_poly) zeroPolyCoeff]
+          @generalize-i |
+            fix i: Nat {
+              @zero-coefficients-at-i |
+                coeff(ZERO_POLY, i) = ZERO_RING
+                [by apply_at(i) zero-coefficients]
+              @p-coefficient |
+                coeff(p, i) = ZERO_RING
+                [by rewrite p-is-zero zero-coefficients-at-i]
+              @conclusion-coefficient-above-zero-vanishes |
+                lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_RING
+                [using tautology p-coefficient]
+            }
+          @discharge-i |
+            forall i: Nat; lessThanNat(ZERO_NAT, i) -> coeff(p, i) = ZERO_RING
+            [by generalize generalize-i]
+          @zero-bounds-p |
+            hasDegreeAtMost(p, ZERO_NAT)
+            [using tautology the-clause discharge-i]
+          @conclusion-bound-of-zero |
+            exists n: Nat; hasDegreeAtMost(p, n)
+            [by witness(ZERO_NAT) zero-bounds-p]
+        }
+      @when-p-is-nonzero |
+        assume (not (p = ZERO_POLY)) {
+          @p-is-nonzero |
+            not (p = ZERO_POLY)
+            [by hypothesis when-p-is-nonzero]
+          @bound-of-p-at-p |
+            (not (p = ZERO_POLY)) -> hasDegreeAtMost(p, degree(p))
+            [by apply_at(p) bounds-of-nonzero-polynomials]
+          @degree-bounds-p |
+            hasDegreeAtMost(p, degree(p))
+            [using tautology bound-of-p-at-p p-is-nonzero]
+          @conclusion-bound-of-nonzero |
+            exists n: Nat; hasDegreeAtMost(p, n)
+            [by witness(degree(p)) degree-bounds-p]
+        }
+      @conclusion-polynomial-is-bounded |
+        exists n: Nat; hasDegreeAtMost(p, n)
+        [by common_conclusion p-is-zero-or-nonzero when-p-is-zero when-p-is-nonzero]
+    }
+  @conclusion |
+    forall p: Poly; exists n: Nat; hasDegreeAtMost(p, n)
+    [by generalize generalize-p]
+qed
+
+lemma aSumIsAboveBothSummands:
+  forall n, m: Nat; lessOrEqualNat(n, addNat(m, n)) and lessOrEqualNat(m, addNat(m, n))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @right-summand-is-below-the-sum |
+            lessOrEqualNat(n, addNat(m, n))
+            [using specialize peano.aSummandIsAtMostTheSum(m, n)]
+          @left-summand-is-below-the-swapped-sum |
+            lessOrEqualNat(m, addNat(n, m))
+            [using specialize peano.aSummandIsAtMostTheSum(n, m)]
+          @the-sum-commutes |
+            addNat(m, n) = addNat(n, m)
+            [using specialize peano.addIsCommutative(m, n)]
+          @left-summand-is-below-the-sum |
+            lessOrEqualNat(m, addNat(m, n))
+            [by rewrite the-sum-commutes left-summand-is-below-the-swapped-sum]
+          @conclusion-both-summands-are-below-the-sum |
+            lessOrEqualNat(n, addNat(m, n)) and lessOrEqualNat(m, addNat(m, n))
+            [by both right-summand-is-below-the-sum left-summand-is-below-the-sum]
+        }
+      @discharge-m |
+        forall m: Nat; lessOrEqualNat(n, addNat(m, n)) and lessOrEqualNat(m, addNat(m, n))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Nat; lessOrEqualNat(n, addNat(m, n)) and lessOrEqualNat(m, addNat(m, n))
+    [by generalize generalize-n]
+qed
+
+theorem anEntryOfAMatrixHasADegreeBound:
+  forall matrix: PolyMat; forall i, j: Nat;
+    lessThanNat(i, rows(matrix)) ->
+    lessThanNat(j, cols(matrix)) ->
+    exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+proof
+  @every-polynomial-is-bounded |
+    forall p: Poly; exists n: Nat; hasDegreeAtMost(p, n)
+    [by cite aPolynomialHasADegreeBound]
+  @generalize-matrix |
+    fix matrix: PolyMat {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-the-row-is-in-the-matrix |
+                assume lessThanNat(i, rows(matrix)) {
+                  @the-row-is-in-the-matrix |
+                    lessThanNat(i, rows(matrix))
+                    [by hypothesis given-the-row-is-in-the-matrix]
+                  @given-the-column-is-in-the-matrix |
+                    assume lessThanNat(j, cols(matrix)) {
+                      @the-column-is-in-the-matrix |
+                        lessThanNat(j, cols(matrix))
+                        [by hypothesis given-the-column-is-in-the-matrix]
+                      @the-cell-is-in-the-matrix |
+                        lessThanNat(i, rows(matrix)) and lessThanNat(j, cols(matrix))
+                        [by both the-row-is-in-the-matrix the-column-is-in-the-matrix]
+                      @conclusion-the-entry-is-bounded |
+                        exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+                        [by apply_at(entry(matrix, i, j)) every-polynomial-is-bounded]
+                    }
+                  @column-in-the-matrix-implies-the-entry-is-bounded |
+                    lessThanNat(j, cols(matrix)) ->
+                    exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+                    [by discharge given-the-column-is-in-the-matrix]
+                }
+              @row-in-the-matrix-implies-the-entry-is-bounded |
+                lessThanNat(i, rows(matrix)) ->
+                lessThanNat(j, cols(matrix)) ->
+                exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+                [by discharge given-the-row-is-in-the-matrix]
+            }
+          @discharge-j |
+            forall j: Nat;
+              lessThanNat(i, rows(matrix)) ->
+              lessThanNat(j, cols(matrix)) ->
+              exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat;
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(j, cols(matrix)) ->
+          exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: PolyMat; forall i, j: Nat;
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: induction on the column count. A column below the successor is below the last column
+// or is the last column; the last column's bound comes from the entry there, and the bounds are
+// merged by adding them.
+lemma theEntriesOfARowHaveABound:
+  forall matrix: PolyMat; forall i: Nat;
+    lessThanNat(i, rows(matrix)) ->
+    forall k: Nat; exists n: Nat; forall j: Nat;
+      lessThanNat(j, k) -> lessThanNat(j, cols(matrix)) -> hasDegreeAtMost(entry(matrix, i, j), n)
+proof
+  @raise-law |
+    forall p: Poly; forall n, m: Nat;
+      hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+    [by cite aDegreeBoundCanBeRaised]
+  @entry-law |
+    forall matrix: PolyMat; forall i, j: Nat;
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      exists n: Nat; hasDegreeAtMost(entry(matrix, i, j), n)
+    [by cite anEntryOfAMatrixHasADegreeBound]
+  @generalize-matrix |
+    fix matrix: PolyMat {
+      @generalize-i |
+        fix i: Nat {
+          @given-row-is-in-the-matrix |
+            assume lessThanNat(i, rows(matrix)) {
+              @row-is-in-the-matrix |
+                lessThanNat(i, rows(matrix))
+                [by hypothesis given-row-is-in-the-matrix]
+              @base-case-proof |
+                fix base_column: Nat {
+                  @given-base-column-is-below-zero |
+                    assume lessThanNat(base_column, ZERO_NAT) {
+                      @base-column-is-below-zero |
+                        lessThanNat(base_column, ZERO_NAT)
+                        [by hypothesis given-base-column-is-below-zero]
+                      @nothing-is-below-zero |
+                        not lessThanNat(base_column, ZERO_NAT)
+                        [using specialize peano.notLessThanZero(base_column)]
+                      @given-base-column-is-in-the-matrix |
+                        assume lessThanNat(base_column, cols(matrix)) {
+                          @conclusion-bounded-by-zero-vacuously |
+                            hasDegreeAtMost(entry(matrix, i, base_column), ZERO_NAT)
+                            [by ex_falso base-column-is-below-zero nothing-is-below-zero]
+                        }
+                      @base-column-in-the-matrix-implies-bounded |
+                        lessThanNat(base_column, cols(matrix)) ->
+                        hasDegreeAtMost(entry(matrix, i, base_column), ZERO_NAT)
+                        [by discharge given-base-column-is-in-the-matrix]
+                    }
+                  @base-column-below-zero-implies-bounded |
+                    lessThanNat(base_column, ZERO_NAT) ->
+                    lessThanNat(base_column, cols(matrix)) ->
+                    hasDegreeAtMost(entry(matrix, i, base_column), ZERO_NAT)
+                    [by discharge given-base-column-is-below-zero]
+                }
+              @discharge-base-column |
+                forall base_column: Nat;
+                  lessThanNat(base_column, ZERO_NAT) ->
+                  lessThanNat(base_column, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, base_column), ZERO_NAT)
+                [by generalize base-case-proof]
+              @base-case |
+                exists n: Nat; forall j: Nat;
+                  lessThanNat(j, ZERO_NAT) ->
+                  lessThanNat(j, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, j), n)
+                [by witness(ZERO_NAT) discharge-base-column]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (exists n: Nat; forall j: Nat;
+                         lessThanNat(j, k) ->
+                         lessThanNat(j, cols(matrix)) ->
+                         hasDegreeAtMost(entry(matrix, i, j), n)) {
+                      @inductive-hypothesis |
+                        exists n: Nat; forall j: Nat;
+                          lessThanNat(j, k) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, i, j), n)
+                        [by hypothesis given-inductive-hypothesis]
+                      @with-witness-prefix-bound |
+                        unpack prefix_bound: Nat from inductive-hypothesis {
+                          @prefix-bound-holds |
+                            forall j: Nat;
+                              lessThanNat(j, k) ->
+                              lessThanNat(j, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, i, j), prefix_bound)
+                            [by hypothesis with-witness-prefix-bound]
+                          @last-column-is-in-the-matrix-or-not |
+                            lessThanNat(k, cols(matrix)) or (not lessThanNat(k, cols(matrix)))
+                            [using tautology]
+                          @when-last-column-is-in-the-matrix |
+                            assume lessThanNat(k, cols(matrix)) {
+                              @last-column-is-in-the-matrix |
+                                lessThanNat(k, cols(matrix))
+                                [by hypothesis when-last-column-is-in-the-matrix]
+                              @last-cell-is-in-the-matrix |
+                                lessThanNat(i, rows(matrix)) and lessThanNat(k, cols(matrix))
+                                [by both row-is-in-the-matrix last-column-is-in-the-matrix]
+                              @last-entry-law-at-the-entry |
+                                lessThanNat(i, rows(matrix)) ->
+                                lessThanNat(k, cols(matrix)) ->
+                                exists n: Nat; hasDegreeAtMost(entry(matrix, i, k), n)
+                                [by apply_at(matrix, i, k) entry-law]
+                              @last-entry-bound-exists |
+                                exists n: Nat; hasDegreeAtMost(entry(matrix, i, k), n)
+                                [using tautology last-entry-law-at-the-entry row-is-in-the-matrix
+                                  last-column-is-in-the-matrix]
+                              @with-last-entry-bound |
+                                unpack entry_bound: Nat from last-entry-bound-exists {
+                                  @last-entry-bound-holds |
+                                    hasDegreeAtMost(entry(matrix, i, k), entry_bound)
+                                    [by hypothesis with-last-entry-bound]
+                                  @both-bounds-are-below-the-sum |
+                                    lessOrEqualNat(prefix_bound,
+                                      addNat(entry_bound, prefix_bound)) and
+                                    lessOrEqualNat(entry_bound, addNat(entry_bound, prefix_bound))
+                                    [using specialize aSumIsAboveBothSummands(prefix_bound,
+                                      entry_bound)]
+                                  @prefix-bound-is-below-the-sum |
+                                    lessOrEqualNat(prefix_bound, addNat(entry_bound, prefix_bound))
+                                    [by and_lhs both-bounds-are-below-the-sum]
+                                  @entry-bound-is-below-the-sum |
+                                    lessOrEqualNat(entry_bound, addNat(entry_bound, prefix_bound))
+                                    [by and_rhs both-bounds-are-below-the-sum]
+                                  @generalize-step-column |
+                                    fix step_column: Nat {
+                                      @given-step-column-is-below-the-successor |
+                                        assume lessThanNat(step_column, succNat(k)) {
+                                          @step-column-is-below-the-successor |
+                                            lessThanNat(step_column, succNat(k))
+                                            [by hypothesis given-step-column-is-below-the-successor]
+                                          @given-step-column-is-in-the-matrix |
+                                            assume lessThanNat(step_column, cols(matrix)) {
+                                              @step-column-is-in-the-matrix |
+                                                lessThanNat(step_column, cols(matrix))
+                                                [by hypothesis given-step-column-is-in-the-matrix]
+                                              @step-cell-is-in-the-matrix |
+                                                lessThanNat(i, rows(matrix)) and
+                                                lessThanNat(step_column, cols(matrix))
+                                                [by both row-is-in-the-matrix step-column-is-in-the-matrix]
+                                              @step-column-is-below-k-or-is-k |
+                                                lessThanNat(step_column, k) or step_column = k
+                                                [using specialize peano.lessThanSuccSplit(step_column, k)
+                                                  step-column-is-below-the-successor]
+                                              @when-step-column-is-below-k |
+                                                assume lessThanNat(step_column, k) {
+                                                  @step-column-is-below-k |
+                                                    lessThanNat(step_column, k)
+                                                    [by hypothesis when-step-column-is-below-k]
+                                                  @prefix-bound-at-step-column |
+                                                    lessThanNat(step_column, k) ->
+                                                    lessThanNat(step_column, cols(matrix)) ->
+                                                    hasDegreeAtMost(entry(matrix, i, step_column), prefix_bound)
+                                                    [by apply_at(step_column) prefix-bound-holds]
+                                                  @step-cell-has-the-prefix-bound |
+                                                    hasDegreeAtMost(entry(matrix, i, step_column), prefix_bound)
+                                                    [using tautology prefix-bound-at-step-column
+                                                      step-column-is-below-k step-column-is-in-the-matrix]
+                                                  @raised-at-step-column |
+                                                    hasDegreeAtMost(entry(matrix, i, step_column),
+                                                      prefix_bound) ->
+                                                    lessOrEqualNat(prefix_bound,
+                                                      addNat(entry_bound, prefix_bound)) ->
+                                                    hasDegreeAtMost(entry(matrix, i, step_column),
+                                                      addNat(entry_bound, prefix_bound))
+                                                    [by apply_at(entry(matrix, i, step_column), prefix_bound,
+                                                      addNat(entry_bound, prefix_bound)) raise-law]
+                                                  @conclusion-below-k-is-bounded-by-the-sum |
+                                                    hasDegreeAtMost(entry(matrix, i, step_column),
+                                                      addNat(entry_bound, prefix_bound))
+                                                    [using tautology raised-at-step-column
+                                                      step-cell-has-the-prefix-bound
+                                                      prefix-bound-is-below-the-sum]
+                                                }
+                                              @when-step-column-is-k |
+                                                assume step_column = k {
+                                                  @step-column-is-k |
+                                                    step_column = k
+                                                    [by hypothesis when-step-column-is-k]
+                                                  @raised-at-k |
+                                                    hasDegreeAtMost(entry(matrix, i, k), entry_bound) ->
+                                                    lessOrEqualNat(entry_bound,
+                                                      addNat(entry_bound, prefix_bound)) ->
+                                                    hasDegreeAtMost(entry(matrix, i, k),
+                                                      addNat(entry_bound, prefix_bound))
+                                                    [by apply_at(entry(matrix, i, k), entry_bound,
+                                                      addNat(entry_bound, prefix_bound)) raise-law]
+                                                  @sum-bounds-the-last-entry |
+                                                    hasDegreeAtMost(entry(matrix, i, k),
+                                                      addNat(entry_bound, prefix_bound))
+                                                    [using tautology raised-at-k last-entry-bound-holds
+                                                      entry-bound-is-below-the-sum]
+                                                  @conclusion-last-column-is-bounded-by-the-sum |
+                                                    hasDegreeAtMost(entry(matrix, i, step_column),
+                                                      addNat(entry_bound, prefix_bound))
+                                                    [by rewrite step-column-is-k sum-bounds-the-last-entry]
+                                                }
+                                              @conclusion-step-cell-is-bounded-by-the-sum |
+                                                hasDegreeAtMost(entry(matrix, i, step_column),
+                                                  addNat(entry_bound, prefix_bound))
+                                                [by common_conclusion step-column-is-below-k-or-is-k
+                                                  when-step-column-is-below-k when-step-column-is-k]
+                                            }
+                                          @step-column-in-the-matrix-implies-bounded-by-the-sum |
+                                            lessThanNat(step_column, cols(matrix)) ->
+                                            hasDegreeAtMost(entry(matrix, i, step_column),
+                                              addNat(entry_bound, prefix_bound))
+                                            [by discharge given-step-column-is-in-the-matrix]
+                                        }
+                                      @step-column-is-below-the-successor-implies-bounded-by-the-sum |
+                                        lessThanNat(step_column, succNat(k)) ->
+                                        lessThanNat(step_column, cols(matrix)) ->
+                                        hasDegreeAtMost(entry(matrix, i, step_column),
+                                          addNat(entry_bound, prefix_bound))
+                                        [by discharge given-step-column-is-below-the-successor]
+                                    }
+                                  @discharge-step-column |
+                                    forall step_column: Nat;
+                                      lessThanNat(step_column, succNat(k)) ->
+                                      lessThanNat(step_column, cols(matrix)) ->
+                                      hasDegreeAtMost(entry(matrix, i, step_column),
+                                        addNat(entry_bound, prefix_bound))
+                                    [by generalize generalize-step-column]
+                                  @conclusion-successor-prefix-is-bounded-with-the-last-column |
+                                    exists n: Nat; forall j: Nat;
+                                      lessThanNat(j, succNat(k)) ->
+                                      lessThanNat(j, cols(matrix)) ->
+                                      hasDegreeAtMost(entry(matrix, i, j), n)
+                                    [by witness(addNat(entry_bound, prefix_bound))
+                                      discharge-step-column]
+                                }
+                              @conclusion-successor-prefix-is-bounded-in-the-matrix |
+                                exists n: Nat; forall j: Nat;
+                                  lessThanNat(j, succNat(k)) ->
+                                  lessThanNat(j, cols(matrix)) ->
+                                  hasDegreeAtMost(entry(matrix, i, j), n)
+                                [by unpacked with-last-entry-bound]
+                            }
+                          @when-last-column-is-outside-the-matrix |
+                            assume (not lessThanNat(k, cols(matrix))) {
+                              @last-column-is-outside-the-matrix |
+                                not lessThanNat(k, cols(matrix))
+                                [by hypothesis when-last-column-is-outside-the-matrix]
+                              @generalize-outer-column |
+                                fix outer_column: Nat {
+                                  @given-outer-column-is-below-the-successor |
+                                    assume lessThanNat(outer_column, succNat(k)) {
+                                      @outer-column-is-below-the-successor |
+                                        lessThanNat(outer_column, succNat(k))
+                                        [by hypothesis given-outer-column-is-below-the-successor]
+                                      @given-outer-column-is-in-the-matrix |
+                                        assume lessThanNat(outer_column, cols(matrix)) {
+                                          @outer-column-is-in-the-matrix |
+                                            lessThanNat(outer_column, cols(matrix))
+                                            [by hypothesis given-outer-column-is-in-the-matrix]
+                                          @outer-cell-is-in-the-matrix |
+                                            lessThanNat(i, rows(matrix)) and
+                                            lessThanNat(outer_column, cols(matrix))
+                                            [by both row-is-in-the-matrix outer-column-is-in-the-matrix]
+                                          @outer-column-is-below-k-or-is-k |
+                                            lessThanNat(outer_column, k) or outer_column = k
+                                            [using specialize peano.lessThanSuccSplit(outer_column, k)
+                                              outer-column-is-below-the-successor]
+                                          @when-outer-column-is-below-k |
+                                            assume lessThanNat(outer_column, k) {
+                                              @outer-column-is-below-k |
+                                                lessThanNat(outer_column, k)
+                                                [by hypothesis when-outer-column-is-below-k]
+                                              @prefix-bound-at-outer-column |
+                                                lessThanNat(outer_column, k) ->
+                                                lessThanNat(outer_column, cols(matrix)) ->
+                                                hasDegreeAtMost(entry(matrix, i, outer_column),
+                                                  prefix_bound)
+                                                [by apply_at(outer_column) prefix-bound-holds]
+                                              @conclusion-outer-column-is-bounded-below-k |
+                                                hasDegreeAtMost(entry(matrix, i, outer_column),
+                                                  prefix_bound)
+                                                [using tautology prefix-bound-at-outer-column
+                                                  outer-column-is-below-k outer-column-is-in-the-matrix]
+                                            }
+                                          @when-outer-column-is-k |
+                                            assume outer_column = k {
+                                              @outer-column-is-k |
+                                                outer_column = k
+                                                [by hypothesis when-outer-column-is-k]
+                                              @last-column-is-in-the-matrix-after-all |
+                                                lessThanNat(k, cols(matrix))
+                                                [by rewrite outer-column-is-k outer-column-is-in-the-matrix]
+                                              @conclusion-outer-column-is-bounded-at-k |
+                                                hasDegreeAtMost(entry(matrix, i, outer_column),
+                                                  prefix_bound)
+                                                [by ex_falso last-column-is-in-the-matrix-after-all
+                                                  last-column-is-outside-the-matrix]
+                                            }
+                                          @conclusion-outer-cell-is-bounded |
+                                            hasDegreeAtMost(entry(matrix, i, outer_column),
+                                              prefix_bound)
+                                            [by common_conclusion outer-column-is-below-k-or-is-k
+                                              when-outer-column-is-below-k when-outer-column-is-k]
+                                        }
+                                      @outer-column-in-the-matrix-implies-bounded |
+                                        lessThanNat(outer_column, cols(matrix)) ->
+                                        hasDegreeAtMost(entry(matrix, i, outer_column),
+                                          prefix_bound)
+                                        [by discharge given-outer-column-is-in-the-matrix]
+                                    }
+                                  @outer-column-is-below-the-successor-implies-bounded |
+                                    lessThanNat(outer_column, succNat(k)) ->
+                                    lessThanNat(outer_column, cols(matrix)) ->
+                                    hasDegreeAtMost(entry(matrix, i, outer_column), prefix_bound)
+                                    [by discharge given-outer-column-is-below-the-successor]
+                                }
+                              @discharge-outer-column |
+                                forall outer_column: Nat;
+                                  lessThanNat(outer_column, succNat(k)) ->
+                                  lessThanNat(outer_column, cols(matrix)) ->
+                                  hasDegreeAtMost(entry(matrix, i, outer_column), prefix_bound)
+                                [by generalize generalize-outer-column]
+                              @conclusion-successor-prefix-is-bounded-outside-the-matrix |
+                                exists n: Nat; forall j: Nat;
+                                  lessThanNat(j, succNat(k)) ->
+                                  lessThanNat(j, cols(matrix)) ->
+                                  hasDegreeAtMost(entry(matrix, i, j), n)
+                                [by witness(prefix_bound) discharge-outer-column]
+                            }
+                          @conclusion-successor-prefix-is-bounded |
+                            exists n: Nat; forall j: Nat;
+                              lessThanNat(j, succNat(k)) ->
+                              lessThanNat(j, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, i, j), n)
+                            [by common_conclusion last-column-is-in-the-matrix-or-not
+                              when-last-column-is-in-the-matrix
+                              when-last-column-is-outside-the-matrix]
+                        }
+                      @conclusion-successor-prefix-is-bounded-in-the-row |
+                        exists n: Nat; forall j: Nat;
+                          lessThanNat(j, succNat(k)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, i, j), n)
+                        [by unpacked with-witness-prefix-bound]
+                    }
+                  @induction-step-at-k |
+                    (exists n: Nat; forall j: Nat;
+                       lessThanNat(j, k) ->
+                       lessThanNat(j, cols(matrix)) ->
+                       hasDegreeAtMost(entry(matrix, i, j), n)) ->
+                    (exists n: Nat; forall j: Nat;
+                       lessThanNat(j, succNat(k)) ->
+                       lessThanNat(j, cols(matrix)) ->
+                       hasDegreeAtMost(entry(matrix, i, j), n))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (exists n: Nat; forall j: Nat;
+                     lessThanNat(j, k) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     hasDegreeAtMost(entry(matrix, i, j), n)) ->
+                  (exists n: Nat; forall j: Nat;
+                     lessThanNat(j, succNat(k)) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     hasDegreeAtMost(entry(matrix, i, j), n))
+                [by generalize induction-step]
+              @conclusion-prefixes-are-bounded |
+                forall k: Nat; exists n: Nat; forall j: Nat;
+                  lessThanNat(j, k) ->
+                  lessThanNat(j, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, j), n)
+                [using instantiation peano.induction(
+                  (fun k: Nat => exists n: Nat; forall j: Nat;
+                     lessThanNat(j, k) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     hasDegreeAtMost(entry(matrix, i, j), n))) base-case induction-step-for-all-k]
+            }
+          @row-is-in-the-matrix-implies-prefixes-are-bounded |
+            lessThanNat(i, rows(matrix)) ->
+            forall k: Nat; exists n: Nat; forall j: Nat;
+              lessThanNat(j, k) ->
+              lessThanNat(j, cols(matrix)) ->
+              hasDegreeAtMost(entry(matrix, i, j), n)
+            [by discharge given-row-is-in-the-matrix]
+        }
+      @discharge-i |
+        forall i: Nat;
+          lessThanNat(i, rows(matrix)) ->
+          forall k: Nat; exists n: Nat; forall j: Nat;
+            lessThanNat(j, k) ->
+            lessThanNat(j, cols(matrix)) ->
+            hasDegreeAtMost(entry(matrix, i, j), n)
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall matrix: PolyMat; forall i: Nat;
+      lessThanNat(i, rows(matrix)) ->
+      forall k: Nat; exists n: Nat; forall j: Nat;
+        lessThanNat(j, k) -> lessThanNat(j, cols(matrix)) -> hasDegreeAtMost(entry(matrix, i, j), n)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: induction on the row count, merging the bound of the last row, read off the row
+// lemma at the full column count, with the bound of the rows above it.
+lemma theEntriesOfTheFirstRowsHaveABound:
+  forall matrix: PolyMat; forall k: Nat; exists n: Nat; forall i, j: Nat;
+    lessThanNat(i, k) ->
+    lessThanNat(i, rows(matrix)) ->
+    lessThanNat(j, cols(matrix)) ->
+    hasDegreeAtMost(entry(matrix, i, j), n)
+proof
+  @raise-law |
+    forall p: Poly; forall n, m: Nat;
+      hasDegreeAtMost(p, n) -> lessOrEqualNat(n, m) -> hasDegreeAtMost(p, m)
+    [by cite aDegreeBoundCanBeRaised]
+  @row-law |
+    forall matrix: PolyMat; forall i: Nat;
+      lessThanNat(i, rows(matrix)) ->
+      forall k: Nat; exists n: Nat; forall j: Nat;
+        lessThanNat(j, k) -> lessThanNat(j, cols(matrix)) -> hasDegreeAtMost(entry(matrix, i, j), n)
+    [by cite theEntriesOfARowHaveABound]
+  @generalize-matrix |
+    fix matrix: PolyMat {
+      @base-case-proof |
+        fix base_row: Nat {
+          @generalize-base-column |
+            fix base_column: Nat {
+              @given-base-row-is-below-zero |
+                assume lessThanNat(base_row, ZERO_NAT) {
+                  @base-row-is-below-zero |
+                    lessThanNat(base_row, ZERO_NAT)
+                    [by hypothesis given-base-row-is-below-zero]
+                  @nothing-is-below-zero |
+                    not lessThanNat(base_row, ZERO_NAT)
+                    [using specialize peano.notLessThanZero(base_row)]
+                  @given-base-row-is-in-the-matrix |
+                    assume lessThanNat(base_row, rows(matrix)) {
+                      @given-base-column-is-in-the-matrix |
+                        assume lessThanNat(base_column, cols(matrix)) {
+                          @conclusion-bounded-by-zero-vacuously |
+                            hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+                            [by ex_falso base-row-is-below-zero nothing-is-below-zero]
+                        }
+                      @base-column-in-the-matrix-implies-bounded |
+                        lessThanNat(base_column, cols(matrix)) ->
+                        hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+                        [by discharge given-base-column-is-in-the-matrix]
+                    }
+                  @base-row-in-the-matrix-implies-bounded |
+                    lessThanNat(base_row, rows(matrix)) ->
+                    lessThanNat(base_column, cols(matrix)) ->
+                    hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+                    [by discharge given-base-row-is-in-the-matrix]
+                }
+              @base-row-below-zero-implies-bounded |
+                lessThanNat(base_row, ZERO_NAT) ->
+                lessThanNat(base_row, rows(matrix)) ->
+                lessThanNat(base_column, cols(matrix)) ->
+                hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+                [by discharge given-base-row-is-below-zero]
+            }
+          @discharge-base-column |
+            forall base_column: Nat;
+              lessThanNat(base_row, ZERO_NAT) ->
+              lessThanNat(base_row, rows(matrix)) ->
+              lessThanNat(base_column, cols(matrix)) ->
+              hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+            [by generalize generalize-base-column]
+        }
+      @discharge-base-row |
+        forall base_row, base_column: Nat;
+          lessThanNat(base_row, ZERO_NAT) ->
+          lessThanNat(base_row, rows(matrix)) ->
+          lessThanNat(base_column, cols(matrix)) ->
+          hasDegreeAtMost(entry(matrix, base_row, base_column), ZERO_NAT)
+        [by generalize base-case-proof]
+      @base-case |
+        exists n: Nat; forall i, j: Nat;
+          lessThanNat(i, ZERO_NAT) ->
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(j, cols(matrix)) ->
+          hasDegreeAtMost(entry(matrix, i, j), n)
+        [by witness(ZERO_NAT) discharge-base-row]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume (exists n: Nat; forall i, j: Nat;
+                 lessThanNat(i, k) ->
+                 lessThanNat(i, rows(matrix)) ->
+                 lessThanNat(j, cols(matrix)) ->
+                 hasDegreeAtMost(entry(matrix, i, j), n)) {
+              @inductive-hypothesis |
+                exists n: Nat; forall i, j: Nat;
+                  lessThanNat(i, k) ->
+                  lessThanNat(i, rows(matrix)) ->
+                  lessThanNat(j, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, j), n)
+                [by hypothesis given-inductive-hypothesis]
+              @with-witness-prefix-bound |
+                unpack prefix_bound: Nat from inductive-hypothesis {
+                  @prefix-bound-holds |
+                    forall i, j: Nat;
+                      lessThanNat(i, k) ->
+                      lessThanNat(i, rows(matrix)) ->
+                      lessThanNat(j, cols(matrix)) ->
+                      hasDegreeAtMost(entry(matrix, i, j), prefix_bound)
+                    [by hypothesis with-witness-prefix-bound]
+                  @last-row-is-in-the-matrix-or-not |
+                    lessThanNat(k, rows(matrix)) or (not lessThanNat(k, rows(matrix)))
+                    [using tautology]
+                  @when-last-row-is-in-the-matrix |
+                    assume lessThanNat(k, rows(matrix)) {
+                      @last-row-is-in-the-matrix |
+                        lessThanNat(k, rows(matrix))
+                        [by hypothesis when-last-row-is-in-the-matrix]
+                      @last-row-law |
+                        forall column_count: Nat; exists n: Nat; forall j: Nat;
+                          lessThanNat(j, column_count) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, k, j), n)
+                        [using specialize row-law(matrix, k) last-row-is-in-the-matrix]
+                      @last-row-bound-exists |
+                        exists n: Nat; forall j: Nat;
+                          lessThanNat(j, cols(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, k, j), n)
+                        [by apply_at(cols(matrix)) last-row-law]
+                      @with-last-row-bound |
+                        unpack row_bound: Nat from last-row-bound-exists {
+                          @last-row-bound-holds |
+                            forall j: Nat;
+                              lessThanNat(j, cols(matrix)) ->
+                              lessThanNat(j, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, k, j), row_bound)
+                            [by hypothesis with-last-row-bound]
+                          @both-bounds-are-below-the-sum |
+                            lessOrEqualNat(prefix_bound, addNat(row_bound, prefix_bound)) and
+                            lessOrEqualNat(row_bound, addNat(row_bound, prefix_bound))
+                            [using specialize aSumIsAboveBothSummands(prefix_bound, row_bound)]
+                          @prefix-bound-is-below-the-sum |
+                            lessOrEqualNat(prefix_bound, addNat(row_bound, prefix_bound))
+                            [by and_lhs both-bounds-are-below-the-sum]
+                          @row-bound-is-below-the-sum |
+                            lessOrEqualNat(row_bound, addNat(row_bound, prefix_bound))
+                            [by and_rhs both-bounds-are-below-the-sum]
+                          @generalize-step-row |
+                            fix step_row: Nat {
+                              @generalize-step-column |
+                                fix step_column: Nat {
+                                  @given-step-row-is-below-the-successor |
+                                    assume lessThanNat(step_row, succNat(k)) {
+                                      @step-row-is-below-the-successor |
+                                        lessThanNat(step_row, succNat(k))
+                                        [by hypothesis given-step-row-is-below-the-successor]
+                                      @given-step-row-is-in-the-matrix |
+                                        assume lessThanNat(step_row, rows(matrix)) {
+                                          @step-row-is-in-the-matrix |
+                                            lessThanNat(step_row, rows(matrix))
+                                            [by hypothesis given-step-row-is-in-the-matrix]
+                                          @given-step-column-is-in-the-matrix |
+                                            assume lessThanNat(step_column, cols(matrix)) {
+                                              @step-column-is-in-the-matrix |
+                                                lessThanNat(step_column, cols(matrix))
+                                                [by hypothesis given-step-column-is-in-the-matrix]
+                                              @step-cell-is-in-the-matrix |
+                                                lessThanNat(step_row, rows(matrix)) and
+                                                lessThanNat(step_column, cols(matrix))
+                                                [by both step-row-is-in-the-matrix
+                                                  step-column-is-in-the-matrix]
+                                              @step-row-is-below-k-or-is-k |
+                                                lessThanNat(step_row, k) or step_row = k
+                                                [using specialize peano.lessThanSuccSplit(step_row, k)
+                                                  step-row-is-below-the-successor]
+                                              @when-step-row-is-below-k |
+                                                assume lessThanNat(step_row, k) {
+                                                  @step-row-is-below-k |
+                                                    lessThanNat(step_row, k)
+                                                    [by hypothesis when-step-row-is-below-k]
+                                                  @prefix-bound-at-step-cell |
+                                                    lessThanNat(step_row, k) ->
+                                                    lessThanNat(step_row, rows(matrix)) ->
+                                                    lessThanNat(step_column, cols(matrix)) ->
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      prefix_bound)
+                                                    [by apply_at(step_row, step_column) prefix-bound-holds]
+                                                  @step-cell-has-the-prefix-bound |
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      prefix_bound)
+                                                    [using tautology prefix-bound-at-step-cell
+                                                      step-row-is-below-k step-row-is-in-the-matrix
+                                                      step-column-is-in-the-matrix]
+                                                  @raised-at-step-cell |
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      prefix_bound) ->
+                                                    lessOrEqualNat(prefix_bound,
+                                                      addNat(row_bound, prefix_bound)) ->
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      addNat(row_bound, prefix_bound))
+                                                    [by apply_at(entry(matrix, step_row, step_column),
+                                                      prefix_bound, addNat(row_bound, prefix_bound)) raise-law]
+                                                  @conclusion-below-k-is-bounded-by-the-sum |
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      addNat(row_bound, prefix_bound))
+                                                    [using tautology raised-at-step-cell
+                                                      step-cell-has-the-prefix-bound
+                                                      prefix-bound-is-below-the-sum]
+                                                }
+                                              @when-step-row-is-k |
+                                                assume step_row = k {
+                                                  @step-row-is-k |
+                                                    step_row = k
+                                                    [by hypothesis when-step-row-is-k]
+                                                  @last-cell-is-in-the-matrix |
+                                                    lessThanNat(k, rows(matrix)) and
+                                                    lessThanNat(step_column, cols(matrix))
+                                                    [by both last-row-is-in-the-matrix
+                                                      step-column-is-in-the-matrix]
+                                                  @last-row-bound-at-step-column |
+                                                    lessThanNat(step_column, cols(matrix)) ->
+                                                    lessThanNat(step_column, cols(matrix)) ->
+                                                    hasDegreeAtMost(entry(matrix, k, step_column), row_bound)
+                                                    [by apply_at(step_column) last-row-bound-holds]
+                                                  @last-row-cell-has-the-row-bound |
+                                                    hasDegreeAtMost(entry(matrix, k, step_column), row_bound)
+                                                    [using tautology last-row-bound-at-step-column
+                                                      step-column-is-in-the-matrix step-column-is-in-the-matrix]
+                                                  @raised-at-last-row |
+                                                    hasDegreeAtMost(entry(matrix, k, step_column), row_bound) ->
+                                                    lessOrEqualNat(row_bound,
+                                                      addNat(row_bound, prefix_bound)) ->
+                                                    hasDegreeAtMost(entry(matrix, k, step_column),
+                                                      addNat(row_bound, prefix_bound))
+                                                    [by apply_at(entry(matrix, k, step_column), row_bound,
+                                                      addNat(row_bound, prefix_bound)) raise-law]
+                                                  @sum-bounds-the-last-row-cell |
+                                                    hasDegreeAtMost(entry(matrix, k, step_column),
+                                                      addNat(row_bound, prefix_bound))
+                                                    [using tautology raised-at-last-row
+                                                      last-row-cell-has-the-row-bound row-bound-is-below-the-sum]
+                                                  @conclusion-last-row-is-bounded-by-the-sum |
+                                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                      addNat(row_bound, prefix_bound))
+                                                    [by rewrite step-row-is-k sum-bounds-the-last-row-cell]
+                                                }
+                                              @conclusion-step-cell-is-bounded-by-the-sum |
+                                                hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                                  addNat(row_bound, prefix_bound))
+                                                [by common_conclusion step-row-is-below-k-or-is-k
+                                                  when-step-row-is-below-k when-step-row-is-k]
+                                            }
+                                          @step-column-in-the-matrix-implies-bounded-by-the-sum |
+                                            lessThanNat(step_column, cols(matrix)) ->
+                                            hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                              addNat(row_bound, prefix_bound))
+                                            [by discharge given-step-column-is-in-the-matrix]
+                                        }
+                                      @step-row-in-the-matrix-implies-bounded-by-the-sum |
+                                        lessThanNat(step_row, rows(matrix)) ->
+                                        lessThanNat(step_column, cols(matrix)) ->
+                                        hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                          addNat(row_bound, prefix_bound))
+                                        [by discharge given-step-row-is-in-the-matrix]
+                                    }
+                                  @step-row-is-below-the-successor-implies-bounded-by-the-sum |
+                                    lessThanNat(step_row, succNat(k)) ->
+                                    lessThanNat(step_row, rows(matrix)) ->
+                                    lessThanNat(step_column, cols(matrix)) ->
+                                    hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                      addNat(row_bound, prefix_bound))
+                                    [by discharge given-step-row-is-below-the-successor]
+                                }
+                              @discharge-step-column |
+                                forall step_column: Nat;
+                                  lessThanNat(step_row, succNat(k)) ->
+                                  lessThanNat(step_row, rows(matrix)) ->
+                                  lessThanNat(step_column, cols(matrix)) ->
+                                  hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                    addNat(row_bound, prefix_bound))
+                                [by generalize generalize-step-column]
+                            }
+                          @discharge-step-row |
+                            forall step_row, step_column: Nat;
+                              lessThanNat(step_row, succNat(k)) ->
+                              lessThanNat(step_row, rows(matrix)) ->
+                              lessThanNat(step_column, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, step_row, step_column),
+                                addNat(row_bound, prefix_bound))
+                            [by generalize generalize-step-row]
+                          @conclusion-successor-prefix-is-bounded-with-the-last-row |
+                            exists n: Nat; forall i, j: Nat;
+                              lessThanNat(i, succNat(k)) ->
+                              lessThanNat(i, rows(matrix)) ->
+                              lessThanNat(j, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, i, j), n)
+                            [by witness(addNat(row_bound, prefix_bound)) discharge-step-row]
+                        }
+                      @conclusion-successor-prefix-is-bounded-in-the-matrix |
+                        exists n: Nat; forall i, j: Nat;
+                          lessThanNat(i, succNat(k)) ->
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, i, j), n)
+                        [by unpacked with-last-row-bound]
+                    }
+                  @when-last-row-is-outside-the-matrix |
+                    assume (not lessThanNat(k, rows(matrix))) {
+                      @last-row-is-outside-the-matrix |
+                        not lessThanNat(k, rows(matrix))
+                        [by hypothesis when-last-row-is-outside-the-matrix]
+                      @generalize-outer-row |
+                        fix outer_row: Nat {
+                          @generalize-outer-column |
+                            fix outer_column: Nat {
+                              @given-outer-row-is-below-the-successor |
+                                assume lessThanNat(outer_row, succNat(k)) {
+                                  @outer-row-is-below-the-successor |
+                                    lessThanNat(outer_row, succNat(k))
+                                    [by hypothesis given-outer-row-is-below-the-successor]
+                                  @given-outer-row-is-in-the-matrix |
+                                    assume lessThanNat(outer_row, rows(matrix)) {
+                                      @outer-row-is-in-the-matrix |
+                                        lessThanNat(outer_row, rows(matrix))
+                                        [by hypothesis given-outer-row-is-in-the-matrix]
+                                      @given-outer-column-is-in-the-matrix |
+                                        assume lessThanNat(outer_column, cols(matrix)) {
+                                          @outer-column-is-in-the-matrix |
+                                            lessThanNat(outer_column, cols(matrix))
+                                            [by hypothesis given-outer-column-is-in-the-matrix]
+                                          @outer-cell-is-in-the-matrix |
+                                            lessThanNat(outer_row, rows(matrix)) and
+                                            lessThanNat(outer_column, cols(matrix))
+                                            [by both outer-row-is-in-the-matrix
+                                              outer-column-is-in-the-matrix]
+                                          @outer-row-is-below-k-or-is-k |
+                                            lessThanNat(outer_row, k) or outer_row = k
+                                            [using specialize peano.lessThanSuccSplit(outer_row, k)
+                                              outer-row-is-below-the-successor]
+                                          @when-outer-row-is-below-k |
+                                            assume lessThanNat(outer_row, k) {
+                                              @outer-row-is-below-k |
+                                                lessThanNat(outer_row, k)
+                                                [by hypothesis when-outer-row-is-below-k]
+                                              @prefix-bound-at-outer-cell |
+                                                lessThanNat(outer_row, k) ->
+                                                lessThanNat(outer_row, rows(matrix)) ->
+                                                lessThanNat(outer_column, cols(matrix)) ->
+                                                hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                                  prefix_bound)
+                                                [by apply_at(outer_row, outer_column) prefix-bound-holds]
+                                              @conclusion-outer-cell-is-bounded-below-k |
+                                                hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                                  prefix_bound)
+                                                [using tautology prefix-bound-at-outer-cell
+                                                  outer-row-is-below-k outer-row-is-in-the-matrix
+                                                  outer-column-is-in-the-matrix]
+                                            }
+                                          @when-outer-row-is-k |
+                                            assume outer_row = k {
+                                              @outer-row-is-k |
+                                                outer_row = k
+                                                [by hypothesis when-outer-row-is-k]
+                                              @last-row-is-in-the-matrix-after-all |
+                                                lessThanNat(k, rows(matrix))
+                                                [by rewrite outer-row-is-k outer-row-is-in-the-matrix]
+                                              @conclusion-outer-cell-is-bounded-at-k |
+                                                hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                                  prefix_bound)
+                                                [by ex_falso last-row-is-in-the-matrix-after-all
+                                                  last-row-is-outside-the-matrix]
+                                            }
+                                          @conclusion-outer-cell-is-bounded |
+                                            hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                              prefix_bound)
+                                            [by common_conclusion outer-row-is-below-k-or-is-k
+                                              when-outer-row-is-below-k when-outer-row-is-k]
+                                        }
+                                      @outer-column-in-the-matrix-implies-bounded |
+                                        lessThanNat(outer_column, cols(matrix)) ->
+                                        hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                          prefix_bound)
+                                        [by discharge given-outer-column-is-in-the-matrix]
+                                    }
+                                  @outer-row-in-the-matrix-implies-bounded |
+                                    lessThanNat(outer_row, rows(matrix)) ->
+                                    lessThanNat(outer_column, cols(matrix)) ->
+                                    hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                      prefix_bound)
+                                    [by discharge given-outer-row-is-in-the-matrix]
+                                }
+                              @outer-row-is-below-the-successor-implies-bounded |
+                                lessThanNat(outer_row, succNat(k)) ->
+                                lessThanNat(outer_row, rows(matrix)) ->
+                                lessThanNat(outer_column, cols(matrix)) ->
+                                hasDegreeAtMost(entry(matrix, outer_row, outer_column),
+                                  prefix_bound)
+                                [by discharge given-outer-row-is-below-the-successor]
+                            }
+                          @discharge-outer-column |
+                            forall outer_column: Nat;
+                              lessThanNat(outer_row, succNat(k)) ->
+                              lessThanNat(outer_row, rows(matrix)) ->
+                              lessThanNat(outer_column, cols(matrix)) ->
+                              hasDegreeAtMost(entry(matrix, outer_row, outer_column), prefix_bound)
+                            [by generalize generalize-outer-column]
+                        }
+                      @discharge-outer-row |
+                        forall outer_row, outer_column: Nat;
+                          lessThanNat(outer_row, succNat(k)) ->
+                          lessThanNat(outer_row, rows(matrix)) ->
+                          lessThanNat(outer_column, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, outer_row, outer_column), prefix_bound)
+                        [by generalize generalize-outer-row]
+                      @conclusion-successor-prefix-is-bounded-outside-the-matrix |
+                        exists n: Nat; forall i, j: Nat;
+                          lessThanNat(i, succNat(k)) ->
+                          lessThanNat(i, rows(matrix)) ->
+                          lessThanNat(j, cols(matrix)) ->
+                          hasDegreeAtMost(entry(matrix, i, j), n)
+                        [by witness(prefix_bound) discharge-outer-row]
+                    }
+                  @conclusion-successor-prefix-is-bounded |
+                    exists n: Nat; forall i, j: Nat;
+                      lessThanNat(i, succNat(k)) ->
+                      lessThanNat(i, rows(matrix)) ->
+                      lessThanNat(j, cols(matrix)) ->
+                      hasDegreeAtMost(entry(matrix, i, j), n)
+                    [by common_conclusion last-row-is-in-the-matrix-or-not
+                      when-last-row-is-in-the-matrix when-last-row-is-outside-the-matrix]
+                }
+              @conclusion-successor-prefix-is-bounded-in-the-row |
+                exists n: Nat; forall i, j: Nat;
+                  lessThanNat(i, succNat(k)) ->
+                  lessThanNat(i, rows(matrix)) ->
+                  lessThanNat(j, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, j), n)
+                [by unpacked with-witness-prefix-bound]
+            }
+          @induction-step-at-k |
+            (exists n: Nat; forall i, j: Nat;
+               lessThanNat(i, k) ->
+               lessThanNat(i, rows(matrix)) ->
+               lessThanNat(j, cols(matrix)) ->
+               hasDegreeAtMost(entry(matrix, i, j), n)) ->
+            (exists n: Nat; forall i, j: Nat;
+               lessThanNat(i, succNat(k)) ->
+               lessThanNat(i, rows(matrix)) ->
+               lessThanNat(j, cols(matrix)) ->
+               hasDegreeAtMost(entry(matrix, i, j), n))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (exists n: Nat; forall i, j: Nat;
+             lessThanNat(i, k) ->
+             lessThanNat(i, rows(matrix)) ->
+             lessThanNat(j, cols(matrix)) ->
+             hasDegreeAtMost(entry(matrix, i, j), n)) ->
+          (exists n: Nat; forall i, j: Nat;
+             lessThanNat(i, succNat(k)) ->
+             lessThanNat(i, rows(matrix)) ->
+             lessThanNat(j, cols(matrix)) ->
+             hasDegreeAtMost(entry(matrix, i, j), n))
+        [by generalize induction-step]
+      @conclusion-matrix-prefixes-are-bounded |
+        forall k: Nat; exists n: Nat; forall i, j: Nat;
+          lessThanNat(i, k) ->
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(j, cols(matrix)) ->
+          hasDegreeAtMost(entry(matrix, i, j), n)
+        [using instantiation peano.induction(
+          (fun k: Nat => exists n: Nat; forall i, j: Nat;
+             lessThanNat(i, k) ->
+             lessThanNat(i, rows(matrix)) ->
+             lessThanNat(j, cols(matrix)) ->
+             hasDegreeAtMost(entry(matrix, i, j), n))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall matrix: PolyMat; forall k: Nat; exists n: Nat; forall i, j: Nat;
+      lessThanNat(i, k) ->
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      hasDegreeAtMost(entry(matrix, i, j), n)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: the first rows lemma at the full row count, read at a cell inside the matrix.
+theorem aMatrixOfPolynomialsHasACommonDegreeBound:
+  forall matrix: PolyMat; exists n: Nat; forall i, j: Nat;
+    lessThanNat(i, rows(matrix)) ->
+    lessThanNat(j, cols(matrix)) ->
+    hasDegreeAtMost(entry(matrix, i, j), n)
+proof
+  @first-rows-law |
+    forall matrix: PolyMat; forall k: Nat; exists n: Nat; forall i, j: Nat;
+      lessThanNat(i, k) ->
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      hasDegreeAtMost(entry(matrix, i, j), n)
+    [by cite theEntriesOfTheFirstRowsHaveABound]
+  @generalize-matrix |
+    fix matrix: PolyMat {
+      @all-rows-bound-exists |
+        exists n: Nat; forall i, j: Nat;
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(j, cols(matrix)) ->
+          hasDegreeAtMost(entry(matrix, i, j), n)
+        [by apply_at(matrix, rows(matrix)) first-rows-law]
+      @with-witness-common-bound |
+        unpack common_bound: Nat from all-rows-bound-exists {
+          @common-bound-holds |
+            forall i, j: Nat;
+              lessThanNat(i, rows(matrix)) ->
+              lessThanNat(i, rows(matrix)) ->
+              lessThanNat(j, cols(matrix)) ->
+              hasDegreeAtMost(entry(matrix, i, j), common_bound)
+            [by hypothesis with-witness-common-bound]
+          @generalize-i |
+            fix i: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @given-row-is-in-the-matrix |
+                    assume lessThanNat(i, rows(matrix)) {
+                      @row-is-in-the-matrix |
+                        lessThanNat(i, rows(matrix))
+                        [by hypothesis given-row-is-in-the-matrix]
+                      @given-column-is-in-the-matrix |
+                        assume lessThanNat(j, cols(matrix)) {
+                          @column-is-in-the-matrix |
+                            lessThanNat(j, cols(matrix))
+                            [by hypothesis given-column-is-in-the-matrix]
+                          @cell-is-in-the-matrix |
+                            lessThanNat(i, rows(matrix)) and lessThanNat(j, cols(matrix))
+                            [by both row-is-in-the-matrix column-is-in-the-matrix]
+                          @bound-at-the-cell |
+                            lessThanNat(i, rows(matrix)) ->
+                            lessThanNat(i, rows(matrix)) ->
+                            lessThanNat(j, cols(matrix)) ->
+                            hasDegreeAtMost(entry(matrix, i, j), common_bound)
+                            [by apply_at(i, j) common-bound-holds]
+                          @conclusion-cell-is-bounded |
+                            hasDegreeAtMost(entry(matrix, i, j), common_bound)
+                            [using tautology bound-at-the-cell row-is-in-the-matrix
+                              row-is-in-the-matrix column-is-in-the-matrix]
+                        }
+                      @column-in-the-matrix-implies-cell-is-bounded |
+                        lessThanNat(j, cols(matrix)) ->
+                        hasDegreeAtMost(entry(matrix, i, j), common_bound)
+                        [by discharge given-column-is-in-the-matrix]
+                    }
+                  @row-in-the-matrix-implies-cell-is-bounded |
+                    lessThanNat(i, rows(matrix)) ->
+                    lessThanNat(j, cols(matrix)) ->
+                    hasDegreeAtMost(entry(matrix, i, j), common_bound)
+                    [by discharge given-row-is-in-the-matrix]
+                }
+              @discharge-j |
+                forall j: Nat;
+                  lessThanNat(i, rows(matrix)) ->
+                  lessThanNat(j, cols(matrix)) ->
+                  hasDegreeAtMost(entry(matrix, i, j), common_bound)
+                [by generalize generalize-j]
+            }
+          @discharge-i |
+            forall i, j: Nat;
+              lessThanNat(i, rows(matrix)) ->
+              lessThanNat(j, cols(matrix)) ->
+              hasDegreeAtMost(entry(matrix, i, j), common_bound)
+            [by generalize generalize-i]
+          @conclusion-matrix-has-a-common-bound |
+            exists n: Nat; forall i, j: Nat;
+              lessThanNat(i, rows(matrix)) ->
+              lessThanNat(j, cols(matrix)) ->
+              hasDegreeAtMost(entry(matrix, i, j), n)
+            [by witness(common_bound) discharge-i]
+        }
+      @conclusion-the-cells-have-a-common-bound |
+        exists n: Nat; forall i, j: Nat;
+          lessThanNat(i, rows(matrix)) ->
+          lessThanNat(j, cols(matrix)) ->
+          hasDegreeAtMost(entry(matrix, i, j), n)
+        [by unpacked with-witness-common-bound]
+    }
+  @conclusion |
+    forall matrix: PolyMat; exists n: Nat; forall i, j: Nat;
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      hasDegreeAtMost(entry(matrix, i, j), n)
+    [by generalize generalize-matrix]
+qed
+
+// Strategy: a polynomial bounded by n has no coefficient above n.
+lemma aBoundedPolynomialHasNoCoefficientAboveTheBound:
+  forall p: Poly; forall n, k: Nat;
+    hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @given-p-is-bounded |
+                assume hasDegreeAtMost(p, n) {
+                  @p-is-bounded |
+                    hasDegreeAtMost(p, n)
+                    [by hypothesis given-p-is-bounded]
+                  @bound-clause |
+                    hasDegreeAtMost(p, n) iff
+                    (forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_RING)
+                    [using specialize definition(hasDegreeAtMost)(p, n)]
+                  @coefficients-above-n-vanish |
+                    forall i: Nat; lessThanNat(n, i) -> coeff(p, i) = ZERO_RING
+                    [using tautology bound-clause p-is-bounded]
+                  @given-k-is-above-n |
+                    assume lessThanNat(n, k) {
+                      @k-is-above-n |
+                        lessThanNat(n, k)
+                        [by hypothesis given-k-is-above-n]
+                      @conclusion-coefficient-vanishes |
+                        coeff(p, k) = ZERO_RING
+                        [using specialize coefficients-above-n-vanish(k) k-is-above-n]
+                    }
+                  @k-is-above-n-implies-coefficient-vanishes |
+                    lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+                    [by discharge given-k-is-above-n]
+                }
+              @p-is-bounded-implies-coefficient-vanishes |
+                hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+                [by discharge given-p-is-bounded]
+            }
+          @discharge-k |
+            forall k: Nat; hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n, k: Nat; hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: Poly; forall n, k: Nat;
+      hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+    [by generalize generalize-p]
+qed
+
+// Strategy: the coefficient matrix and the zero matrix have one shape, and at each cell the
+// coefficient matrix reads a coefficient of a bounded polynomial above its bound, which is zero.
+theorem aCoefficientMatrixAboveTheDegreeBoundIsZero:
+  forall matrix: PolyMat; forall n, k: Nat;
+    (forall i, j: Nat;
+       lessThanNat(i, rows(matrix)) ->
+       lessThanNat(j, cols(matrix)) ->
+       hasDegreeAtMost(entry(matrix, i, j), n)) ->
+    lessThanNat(n, k) ->
+    coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+proof
+  @vanishing-law |
+    forall p: Poly; forall n, k: Nat;
+      hasDegreeAtMost(p, n) -> lessThanNat(n, k) -> coeff(p, k) = ZERO_RING
+    [by cite aBoundedPolynomialHasNoCoefficientAboveTheBound]
+  @reading-law |
+    forall matrix: PolyMat; forall k: Nat; forall i, j: Nat;
+      lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) ->
+      lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+      lessThanNat(i, rows(matrix)) ->
+      lessThanNat(j, cols(matrix)) ->
+      entryMat(coefficientMatrix(matrix, k), i, j) = coeff(entry(matrix, i, j), k)
+    [using theory(coefficient) theCoefficientMatrixReadsTheCoefficientsOfTheEntries]
+  @generalize-matrix |
+    fix matrix: PolyMat {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-k |
+            fix k: Nat {
+              @given-entries-are-bounded |
+                assume (forall i, j: Nat;
+                     lessThanNat(i, rows(matrix)) ->
+                     lessThanNat(j, cols(matrix)) ->
+                     hasDegreeAtMost(entry(matrix, i, j), n)) {
+                  @entries-are-bounded |
+                    forall i, j: Nat;
+                      lessThanNat(i, rows(matrix)) ->
+                      lessThanNat(j, cols(matrix)) ->
+                      hasDegreeAtMost(entry(matrix, i, j), n)
+                    [by hypothesis given-entries-are-bounded]
+                  @given-n-is-below-k |
+                    assume lessThanNat(n, k) {
+                      @n-is-below-k |
+                        lessThanNat(n, k)
+                        [by hypothesis given-n-is-below-k]
+                      @coefficient-matrix-shape |
+                        rowsMat(coefficientMatrix(matrix, k)) = rows(matrix) and
+                        colsMat(coefficientMatrix(matrix, k)) = cols(matrix)
+                        [using specialize coefficient.aCoefficientMatrixHasTheShapeOfTheMatrix(
+                          matrix, k)]
+                      @coefficient-matrix-rows |
+                        rowsMat(coefficientMatrix(matrix, k)) = rows(matrix)
+                        [by and_lhs coefficient-matrix-shape]
+                      @coefficient-matrix-columns |
+                        colsMat(coefficientMatrix(matrix, k)) = cols(matrix)
+                        [by and_rhs coefficient-matrix-shape]
+                      @zero-matrix-shape |
+                        rowsMat(zeroMat(rows(matrix), cols(matrix))) = rows(matrix) and
+                        colsMat(zeroMat(rows(matrix), cols(matrix))) = cols(matrix)
+                        [using specialize mat.aZeroMatrixHasItsShape(rows(matrix), cols(matrix))]
+                      @zero-matrix-rows |
+                        rowsMat(zeroMat(rows(matrix), cols(matrix))) = rows(matrix)
+                        [by and_lhs zero-matrix-shape]
+                      @zero-matrix-columns |
+                        colsMat(zeroMat(rows(matrix), cols(matrix))) = cols(matrix)
+                        [by and_rhs zero-matrix-shape]
+                      @the-rows-agree |
+                        rowsMat(coefficientMatrix(matrix, k)) =
+                          rowsMat(zeroMat(rows(matrix), cols(matrix)))
+                        [by rewrite zero-matrix-rows coefficient-matrix-rows]
+                      @the-columns-agree |
+                        colsMat(coefficientMatrix(matrix, k)) =
+                          colsMat(zeroMat(rows(matrix), cols(matrix)))
+                        [by rewrite zero-matrix-columns coefficient-matrix-columns]
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-row-is-in-the-coefficient-matrix |
+                                assume lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) {
+                                  @row-is-in-the-coefficient-matrix |
+                                    lessThanNat(i, rowsMat(coefficientMatrix(matrix, k)))
+                                    [by hypothesis given-row-is-in-the-coefficient-matrix]
+                                  @row-is-in-the-matrix |
+                                    lessThanNat(i, rows(matrix))
+                                    [by rewrite coefficient-matrix-rows
+                                      row-is-in-the-coefficient-matrix]
+                                  @row-is-in-the-zero-matrix |
+                                    lessThanNat(i, rowsMat(zeroMat(rows(matrix), cols(matrix))))
+                                    [by rewrite zero-matrix-rows row-is-in-the-matrix]
+                                  @given-column-is-in-the-coefficient-matrix |
+                                    assume lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) {
+                                      @column-is-in-the-coefficient-matrix |
+                                        lessThanNat(j, colsMat(coefficientMatrix(matrix, k)))
+                                        [by hypothesis given-column-is-in-the-coefficient-matrix]
+                                      @column-is-in-the-matrix |
+                                        lessThanNat(j, cols(matrix))
+                                        [by rewrite coefficient-matrix-columns
+                                          column-is-in-the-coefficient-matrix]
+                                      @column-is-in-the-zero-matrix |
+                                        lessThanNat(j, colsMat(zeroMat(rows(matrix), cols(matrix))))
+                                        [by rewrite zero-matrix-columns column-is-in-the-matrix]
+                                      @cell-is-in-the-matrix |
+                                        lessThanNat(i, rows(matrix)) and
+                                        lessThanNat(j, cols(matrix))
+                                        [by both row-is-in-the-matrix column-is-in-the-matrix]
+                                      @cell-is-in-the-coefficient-matrix |
+                                        lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) and
+                                        lessThanNat(j, colsMat(coefficientMatrix(matrix, k)))
+                                        [by both row-is-in-the-coefficient-matrix
+                                          column-is-in-the-coefficient-matrix]
+                                      @cell-is-in-the-zero-matrix |
+                                        lessThanNat(i,
+                                          rowsMat(zeroMat(rows(matrix), cols(matrix)))) and
+                                        lessThanNat(j, colsMat(zeroMat(rows(matrix), cols(matrix))))
+                                        [by both row-is-in-the-zero-matrix
+                                          column-is-in-the-zero-matrix]
+                                      @reading-at-the-cell |
+                                        lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) ->
+                                        lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+                                        lessThanNat(i, rows(matrix)) ->
+                                        lessThanNat(j, cols(matrix)) ->
+                                        entryMat(coefficientMatrix(matrix, k), i, j) =
+                                          coeff(entry(matrix, i, j), k)
+                                        [by apply_at(matrix, k, i, j) reading-law]
+                                      @the-coefficient-is-read |
+                                        entryMat(coefficientMatrix(matrix, k), i, j) =
+                                          coeff(entry(matrix, i, j), k)
+                                        [using tautology reading-at-the-cell
+                                          row-is-in-the-coefficient-matrix
+                                          column-is-in-the-coefficient-matrix row-is-in-the-matrix
+                                          column-is-in-the-matrix]
+                                      @entry-is-bounded-at-the-cell |
+                                        lessThanNat(i, rows(matrix)) ->
+                                        lessThanNat(j, cols(matrix)) ->
+                                        hasDegreeAtMost(entry(matrix, i, j), n)
+                                        [by apply_at(i, j) entries-are-bounded]
+                                      @entry-is-bounded |
+                                        hasDegreeAtMost(entry(matrix, i, j), n)
+                                        [using tautology entry-is-bounded-at-the-cell
+                                          row-is-in-the-matrix column-is-in-the-matrix]
+                                      @vanishing-at-the-cell |
+                                        hasDegreeAtMost(entry(matrix, i, j), n) ->
+                                        lessThanNat(n, k) ->
+                                        coeff(entry(matrix, i, j), k) = ZERO_RING
+                                        [by apply_at(entry(matrix, i, j), n, k) vanishing-law]
+                                      @the-coefficient-vanishes |
+                                        coeff(entry(matrix, i, j), k) = ZERO_RING
+                                        [using tautology vanishing-at-the-cell entry-is-bounded
+                                          n-is-below-k]
+                                      @the-coefficient-matrix-cell-is-zero |
+                                        entryMat(coefficientMatrix(matrix, k), i, j) = ZERO_RING
+                                        [by rewrite the-coefficient-is-read
+                                          the-coefficient-vanishes]
+                                      @zero-matrix-cell |
+                                        entryMat(zeroMat(rows(matrix), cols(matrix)), i, j) =
+                                          ZERO_RING
+                                        [using specialize mat.everyEntryOfAZeroMatrixIsZero(
+                                          rows(matrix), cols(matrix), i, j) row-is-in-the-zero-matrix
+                                          column-is-in-the-zero-matrix]
+                                      @conclusion-the-cells-agree |
+                                        entryMat(coefficientMatrix(matrix, k), i, j) =
+                                          entryMat(zeroMat(rows(matrix), cols(matrix)), i, j)
+                                        [by rewrite zero-matrix-cell
+                                          the-coefficient-matrix-cell-is-zero]
+                                    }
+                                  @column-in-the-coefficient-matrix-implies-the-cells-agree |
+                                    lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+                                    entryMat(coefficientMatrix(matrix, k), i, j) =
+                                      entryMat(zeroMat(rows(matrix), cols(matrix)), i, j)
+                                    [by discharge given-column-is-in-the-coefficient-matrix]
+                                }
+                              @row-in-the-coefficient-matrix-implies-the-cells-agree |
+                                lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) ->
+                                lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+                                entryMat(coefficientMatrix(matrix, k), i, j) =
+                                  entryMat(zeroMat(rows(matrix), cols(matrix)), i, j)
+                                [by discharge given-row-is-in-the-coefficient-matrix]
+                            }
+                          @discharge-j |
+                            forall j: Nat;
+                              lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) ->
+                              lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+                              entryMat(coefficientMatrix(matrix, k), i, j) =
+                                entryMat(zeroMat(rows(matrix), cols(matrix)), i, j)
+                            [by generalize generalize-j]
+                        }
+                      @discharge-i |
+                        forall i, j: Nat;
+                          lessThanNat(i, rowsMat(coefficientMatrix(matrix, k))) ->
+                          lessThanNat(j, colsMat(coefficientMatrix(matrix, k))) ->
+                          entryMat(coefficientMatrix(matrix, k), i, j) =
+                            entryMat(zeroMat(rows(matrix), cols(matrix)), i, j)
+                        [by generalize generalize-i]
+                      @conclusion-coefficient-matrix-is-zero |
+                        coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+                        [using specialize coefficient.aMatrixIsDeterminedByItsShapeAndItsCells(
+                          coefficientMatrix(matrix, k), zeroMat(rows(matrix), cols(matrix)))
+                          the-rows-agree the-columns-agree discharge-i]
+                    }
+                  @n-is-below-k-implies-coefficient-matrix-is-zero |
+                    lessThanNat(n, k) ->
+                    coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+                    [by discharge given-n-is-below-k]
+                }
+              @entries-are-bounded-implies-coefficient-matrix-is-zero |
+                (forall i, j: Nat;
+                   lessThanNat(i, rows(matrix)) ->
+                   lessThanNat(j, cols(matrix)) ->
+                   hasDegreeAtMost(entry(matrix, i, j), n)) ->
+                lessThanNat(n, k) ->
+                coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+                [by discharge given-entries-are-bounded]
+            }
+          @discharge-k |
+            forall k: Nat;
+              (forall i, j: Nat;
+                 lessThanNat(i, rows(matrix)) ->
+                 lessThanNat(j, cols(matrix)) ->
+                 hasDegreeAtMost(entry(matrix, i, j), n)) ->
+              lessThanNat(n, k) ->
+              coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+            [by generalize generalize-k]
+        }
+      @discharge-n |
+        forall n, k: Nat;
+          (forall i, j: Nat;
+             lessThanNat(i, rows(matrix)) ->
+             lessThanNat(j, cols(matrix)) ->
+             hasDegreeAtMost(entry(matrix, i, j), n)) ->
+          lessThanNat(n, k) ->
+          coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall matrix: PolyMat; forall n, k: Nat;
+      (forall i, j: Nat;
+         lessThanNat(i, rows(matrix)) ->
+         lessThanNat(j, cols(matrix)) ->
+         hasDegreeAtMost(entry(matrix, i, j), n)) ->
+      lessThanNat(n, k) ->
+      coefficientMatrix(matrix, k) = zeroMat(rows(matrix), cols(matrix))
+    [by generalize generalize-matrix]
+qed
