@@ -1,0 +1,1885 @@
+// std/mat/determinant/closed-diagonal.b4m — THE DETERMINANT OF A MATRIX WITH A SPECIAL DIAGONAL.
+//
+// The determinant is a sum, along a listing of the permutations, of signed products of entries. The
+// summand of the identity permutation is the product of the diagonal entries; the summand of any
+// other permutation is, up to sign, a product that reads an entry off the diagonal. Four
+// properties of the scalars are schema parameters: the diagonal entries and the entries off the
+// diagonal have the first two, and products of the first kind are special while products of the
+// second kind are of the rest, a class closed under negation and containing zero, whose sum with a
+// special value is special. The determinant is special.
+
+theory mat <<< "std/mat.b4m"
+theory peano <<< "std/peano.b4m"
+theory set <<< "std/set.b4m"
+theory ring <<< "std/set/monoid/ring.b4m"
+theory product_steps <<< "std/set/monoid/ring/product-steps.b4m" // the proofs cite its schema
+theory commutative <<< "std/ring/commutative.b4m"
+theory homogeneous <<< "std/function/homogeneous.b4m"
+theory sequence <<< "std/permutation/sequence.b4m"
+theory count <<< "std/permutation/count.b4m"
+theory dihedral <<< "std/permutation/dihedral.b4m"
+theory alternating <<< "std/permutation/alternating.b4m"
+theory mat_determinant <<< "std/mat/determinant.b4m"
+theory diagonal <<< "std/mat/determinant/diagonal.b4m" // the proofs cite its theorem
+
+sort Nat = peano.Nat
+sort Mat = mat.Mat
+sort Scalar = mat.Scalar
+sort RingMap = ring.RingMap
+sort Fn = homogeneous.Fn
+sort Seq = sequence.Seq
+
+const ZERO_RING = ring.ZERO_RING
+const IDENTITY_FN = homogeneous.IDENTITY_FN
+
+pred lessThan = peano.lessThan
+pred member = set.member
+pred isFinite = set.isFinite
+pred isEvenPerm = alternating.isEvenPerm
+pred isOddPerm = alternating.isOddPerm
+pred enumerates = count.enumerates
+pred permutesTheSegment = count.permutesTheSegment
+pred isTermMap = mat_determinant.isTermMap
+pred isTheSignedProduct = mat_determinant.isTheSignedProduct
+pred isSummandFamily = mat_determinant.isSummandFamily
+pred isALeibnizSum = mat_determinant.isALeibnizSum
+pred isSignedProduct = mat_determinant.isSignedProduct
+pred isReadAt = mat_determinant.isReadAt
+
+oper rows = mat.rows
+oper cols = mat.cols
+oper entry = mat.entry
+oper factorial = peano.factorial
+oper numeral = set.numeral
+oper segment = set.segment
+oper at = sequence.at
+oper apply = homogeneous.apply
+oper valueAt = ring.valueAt
+oper setSum = ring.setSum
+oper setProduct = ring.setProduct
+oper addRing = ring.addRing
+oper neg = commutative.neg
+oper leibnizSum = mat_determinant.leibnizSum
+oper determinant = mat_determinant.determinant
+
+fact numeralInSegment = set.numeralInSegment
+fact numeralInjective = set.numeralInjective
+fact lessThanIrreflexive = peano.lessThanIrreflexive
+fact identityApply = homogeneous.theIdentityAppliesAsItself
+fact identityPermutesTheSegment = dihedral.identityPermutesTheSegment
+fact identityIsEven = alternating.identityIsEven
+fact aSegmentIsFinite = mat_determinant.aSegmentIsFinite
+fact aTermMapExists = mat_determinant.aTermMapExists
+fact aPermutationOfTheSegmentHasAParity = mat_determinant.aPermutationOfTheSegmentHasAParity
+fact aSummandFamilyExists = mat_determinant.aSummandFamilyExists
+fact aLeibnizSumFollowsItsDefinition = mat_determinant.aLeibnizSumFollowsItsDefinition
+fact theDeterminantIsTheLeibnizSumAlongAnyListing = mat_determinant.theDeterminantIsTheLeibnizSumAlongAnyListing
+fact symmetricGroupHasFactorialManyElements = count.symmetricGroupHasFactorialManyElements
+fact aPermutationOtherThanTheIdentityMovesALetter = diagonal.aPermutationOtherThanTheIdentityMovesALetter
+fact theRingSumOverASegmentWithOneSpecialValueIsSpecial = product_steps.theRingSumOverASegmentWithOneSpecialValueIsSpecial
+
+// What this file proves:
+
+intheory theDeterminantOfAMatrixWithASpecialDiagonalIsSpecial
+
+// The term map of a permutation reads, at the numeral of a row, the entry of that row at the column
+// the permutation sends it to.
+lemma aTermMapReadsTheCellOfItsRow:
+  forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall row: Nat;
+    isTermMap(term_map, sigma, matrix) ->
+    lessThan(row, rows(matrix)) ->
+    exists column: Nat;
+      ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+       apply(sigma, numeral(row)) = numeral(column)) and
+      valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @generalize-sigma |
+        fix sigma: Fn {
+          @generalize-term-map |
+            fix term_map: RingMap {
+              @generalize-row |
+                fix row: Nat {
+                  @given-the-term-map-reads-sigma |
+                    assume isTermMap(term_map, sigma, matrix) {
+                      @term-map-reads-sigma |
+                        isTermMap(term_map, sigma, matrix)
+                        [by hypothesis given-the-term-map-reads-sigma]
+                      @given-the-row-is-below |
+                        assume lessThan(row, rows(matrix)) {
+                          @the-row-is-below |
+                            lessThan(row, rows(matrix))
+                            [by hypothesis given-the-row-is-below]
+                          @the-numeral-is-in-the-segment |
+                            member(numeral(row), segment(rows(matrix))) iff
+                            lessThan(row, rows(matrix))
+                            [using specialize numeralInSegment(rows(matrix), row)]
+                          @the-numeral-is-a-member |
+                            member(numeral(row), segment(rows(matrix)))
+                            [using tautology the-numeral-is-in-the-segment the-row-is-below]
+                          @the-term-map-reads-sigma-at-numeral-of-row |
+                            member(numeral(row), segment(rows(matrix))) ->
+                            isReadAt(matrix, sigma, numeral(row), valueAt(term_map, numeral(row)))
+                            [by apply_at(numeral(row)) term-map-reads-sigma]
+                          @a-reading-of-the-row-exists |
+                            isReadAt(matrix, sigma, numeral(row), valueAt(term_map, numeral(row)))
+                            [by modus_ponens the-term-map-reads-sigma-at-numeral-of-row
+                              the-numeral-is-a-member]
+                          @with-read-row-read-row |
+                            unpack read_row: Nat from a-reading-of-the-row-exists {
+                              @the-column-exists |
+                                exists read_column: Nat;
+                                  ((lessThan(read_row, rows(matrix)) and
+                                    lessThan(read_column, cols(matrix))) and
+                                   (numeral(row) = numeral(read_row) and
+                                    apply(sigma, numeral(row)) = numeral(read_column))) and
+                                  valueAt(term_map, numeral(row)) =
+                                    entry(matrix, read_row, read_column)
+                                [by hypothesis with-read-row-read-row]
+                              @with-read-column-read-column |
+                                unpack read_column: Nat from the-column-exists {
+                                  @the-reading |
+                                    ((lessThan(read_row, rows(matrix)) and
+                                      lessThan(read_column, cols(matrix))) and
+                                     (numeral(row) = numeral(read_row) and
+                                      apply(sigma, numeral(row)) = numeral(read_column))) and
+                                    valueAt(term_map, numeral(row)) =
+                                      entry(matrix, read_row, read_column)
+                                    [by hypothesis with-read-column-read-column]
+                                  @the-numerals-agree |
+                                    numeral(row) = numeral(read_row)
+                                    [using tautology the-reading]
+                                  @the-rows-agree |
+                                    row = read_row
+                                    [using specialize numeralInjective(row, read_row)
+                                      the-numerals-agree]
+                                  @the-column-is-a-column |
+                                    lessThan(read_column, cols(matrix))
+                                    [using tautology the-reading]
+                                  @the-column-is-where-sigma-sends-the-row |
+                                    apply(sigma, numeral(row)) = numeral(read_column)
+                                    [using tautology the-reading]
+                                  @the-value-is-the-entry-at-the-read-row |
+                                    valueAt(term_map, numeral(row)) =
+                                      entry(matrix, read_row, read_column)
+                                    [using tautology the-reading]
+                                  @the-cell-is-in-the-matrix |
+                                    lessThan(row, rows(matrix)) and
+                                    lessThan(read_column, cols(matrix))
+                                    [using tautology the-row-is-below the-column-is-a-column]
+                                  @the-value-is-the-entry |
+                                    valueAt(term_map, numeral(row)) =
+                                      entry(matrix, row, read_column)
+                                    [by rewrite the-rows-agree
+                                      the-value-is-the-entry-at-the-read-row]
+                                  @the-cell-is-read |
+                                    ((lessThan(row, rows(matrix)) and
+                                      lessThan(read_column, cols(matrix))) and
+                                     apply(sigma, numeral(row)) = numeral(read_column)) and
+                                    valueAt(term_map, numeral(row)) =
+                                      entry(matrix, row, read_column)
+                                    [using tautology the-cell-is-in-the-matrix
+                                      the-column-is-where-sigma-sends-the-row
+                                      the-value-is-the-entry]
+                                  @conclusion-the-cell-of-the-row-is-read |
+                                    exists column: Nat;
+                                      ((lessThan(row, rows(matrix)) and
+                                        lessThan(column, cols(matrix))) and
+                                       apply(sigma, numeral(row)) = numeral(column)) and
+                                      valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                                    [by witness(read_column) the-cell-is-read]
+                                }
+                              @conclusion-the-cell-is-read-at-the-column |
+                                exists column: Nat;
+                                  ((lessThan(row, rows(matrix)) and
+                                    lessThan(column, cols(matrix))) and
+                                   apply(sigma, numeral(row)) = numeral(column)) and
+                                  valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                                [by unpacked with-read-column-read-column]
+                            }
+                          @conclusion-the-cell-is-read-at-the-row |
+                            exists column: Nat;
+                              ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+                               apply(sigma, numeral(row)) = numeral(column)) and
+                              valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                            [by unpacked with-read-row-read-row]
+                        }
+                      @the-row-is-below-implies-the-cell-is-read |
+                        lessThan(row, rows(matrix)) ->
+                        exists column: Nat;
+                          ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+                           apply(sigma, numeral(row)) = numeral(column)) and
+                          valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                        [by discharge given-the-row-is-below]
+                    }
+                  @the-term-map-reads-sigma-implies-the-row-is-below-implies-the-cell-is-read |
+                    isTermMap(term_map, sigma, matrix) ->
+                    lessThan(row, rows(matrix)) ->
+                    exists column: Nat;
+                      ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+                       apply(sigma, numeral(row)) = numeral(column)) and
+                      valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                    [by discharge given-the-term-map-reads-sigma]
+                }
+              @discharge-row |
+                forall row: Nat;
+                  isTermMap(term_map, sigma, matrix) ->
+                  lessThan(row, rows(matrix)) ->
+                  exists column: Nat;
+                    ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+                     apply(sigma, numeral(row)) = numeral(column)) and
+                    valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                [by generalize generalize-row]
+            }
+          @discharge-term-map |
+            forall term_map: RingMap; forall row: Nat;
+              isTermMap(term_map, sigma, matrix) ->
+              lessThan(row, rows(matrix)) ->
+              exists column: Nat;
+                ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+                 apply(sigma, numeral(row)) = numeral(column)) and
+                valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+            [by generalize generalize-term-map]
+        }
+      @discharge-sigma |
+        forall sigma: Fn; forall term_map: RingMap; forall row: Nat;
+          isTermMap(term_map, sigma, matrix) ->
+          lessThan(row, rows(matrix)) ->
+          exists column: Nat;
+            ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+             apply(sigma, numeral(row)) = numeral(column)) and
+            valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+        [by generalize generalize-sigma]
+    }
+  @conclusion |
+    forall matrix: Mat; forall sigma: Fn; forall term_map: RingMap; forall row: Nat;
+      isTermMap(term_map, sigma, matrix) ->
+      lessThan(row, rows(matrix)) ->
+      exists column: Nat;
+        ((lessThan(row, rows(matrix)) and lessThan(column, cols(matrix))) and
+         apply(sigma, numeral(row)) = numeral(column)) and
+        valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+    [by generalize generalize-matrix]
+qed
+
+// The summand of a permutation: special for the identity, of the rest for any other.
+lemma theSignedProductOfAPermutationIsSpecialAtTheIdentityAndRestElsewhere(
+  isOnTheDiagonal(Scalar),
+  isOffTheDiagonal(Scalar),
+  isRest(Scalar, Nat),
+  isSpecial(Scalar, Nat)):
+  (forall f: RingMap; forall n: Nat;
+     (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+     isSpecial(setProduct(segment(n), f), n)) ->
+  (forall f: RingMap; forall n: Nat;
+     ((forall j: Nat;
+         lessThan(j, n) ->
+         (isOnTheDiagonal(valueAt(f, numeral(j))) or isOffTheDiagonal(valueAt(f, numeral(j))))) and
+      (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+     isRest(setProduct(segment(n), f), n)) ->
+  (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+  forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+    (forall i: Nat; forall j: Nat;
+       lessThan(i, rows(matrix)) ->
+       lessThan(j, cols(matrix)) ->
+       ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+        (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+    ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+     isTheSignedProduct(term_value, sigma, matrix)) ->
+    ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+     (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+proof
+  @given-the-product-of-diagonal-entries-is-special |
+    assume (forall f: RingMap; forall n: Nat;
+         (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+         isSpecial(setProduct(segment(n), f), n)) {
+      @the-product-of-diagonal-entries-is-special |
+        (forall f: RingMap; forall n: Nat;
+           (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+           isSpecial(setProduct(segment(n), f), n))
+        [by hypothesis given-the-product-of-diagonal-entries-is-special]
+      @given-the-product-with-an-off-diagonal-entry-is-rest |
+        assume (forall f: RingMap; forall n: Nat;
+             ((forall j: Nat;
+                 lessThan(j, n) ->
+                 (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                  isOffTheDiagonal(valueAt(f, numeral(j))))) and
+              (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+             isRest(setProduct(segment(n), f), n)) {
+          @the-product-with-an-off-diagonal-entry-is-rest |
+            (forall f: RingMap; forall n: Nat;
+               ((forall j: Nat;
+                   lessThan(j, n) ->
+                   (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                    isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+               isRest(setProduct(segment(n), f), n))
+            [by hypothesis given-the-product-with-an-off-diagonal-entry-is-rest]
+          @given-negation-preserves-the-rest |
+            assume (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) {
+              @negation-preserves-the-rest |
+                (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n))
+                [by hypothesis given-negation-preserves-the-rest]
+              @generalize-matrix |
+                fix matrix: Mat {
+                  @the-rows-are-finite-here |
+                    isFinite(segment(rows(matrix)))
+                    [using specialize aSegmentIsFinite(rows(matrix))]
+                  @generalize-sigma |
+                    fix sigma: Fn {
+                      @generalize-term-value |
+                        fix term_value: Scalar {
+                          @given-the-entries-are-classified |
+                            assume (forall i: Nat; forall j: Nat;
+                                 lessThan(i, rows(matrix)) ->
+                                 lessThan(j, cols(matrix)) ->
+                                 ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                  (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) {
+                              @the-entries-are-classified |
+                                (forall i: Nat; forall j: Nat;
+                                   lessThan(i, rows(matrix)) ->
+                                   lessThan(j, cols(matrix)) ->
+                                   ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                    (i != j -> isOffTheDiagonal(entry(matrix, i, j)))))
+                                [by hypothesis given-the-entries-are-classified]
+                              @given-the-gathered-facts |
+                                assume ((rows(matrix) = cols(matrix) and
+                                    permutesTheSegment(sigma, rows(matrix))) and
+                                   isTheSignedProduct(term_value, sigma, matrix)) {
+                                  @the-gathered-facts |
+                                    ((rows(matrix) = cols(matrix) and
+                                      permutesTheSegment(sigma, rows(matrix))) and
+                                     isTheSignedProduct(term_value, sigma, matrix))
+                                    [by hypothesis given-the-gathered-facts]
+                                  @the-first-two-facts |
+                                    rows(matrix) = cols(matrix) and
+                                    permutesTheSegment(sigma, rows(matrix))
+                                    [by and_lhs the-gathered-facts]
+                                  @the-matrix-is-square |
+                                    rows(matrix) = cols(matrix)
+                                    [by and_lhs the-first-two-facts]
+                                  @sigma-permutes-the-rows |
+                                    permutesTheSegment(sigma, rows(matrix))
+                                    [by and_rhs the-first-two-facts]
+                                  @the-signed-product |
+                                    isTheSignedProduct(term_value, sigma, matrix)
+                                    [by and_rhs the-gathered-facts]
+                                  @a-term-map-exists |
+                                    exists term_map: RingMap; isTermMap(term_map, sigma, matrix)
+                                    [using specialize aTermMapExists(matrix, sigma)
+                                      the-matrix-is-square sigma-permutes-the-rows]
+                                  @with-reading-term-map |
+                                    unpack term_map: RingMap from a-term-map-exists {
+                                      @term-map-reads-sigma |
+                                        isTermMap(term_map, sigma, matrix)
+                                        [by hypothesis with-reading-term-map]
+                                      @the-signed-product-at-the-term-map |
+                                        isTermMap(term_map, sigma, matrix) ->
+                                        isSignedProduct(term_value, sigma, matrix, term_map)
+                                        [by apply_at(term_map) the-signed-product]
+                                      @the-value-is-signed |
+                                        isSignedProduct(term_value, sigma, matrix, term_map)
+                                        [by modus_ponens the-signed-product-at-the-term-map
+                                          term-map-reads-sigma]
+                                      @generalize-row |
+                                        fix row: Nat {
+                                          @given-the-row-is-below |
+                                            assume lessThan(row, rows(matrix)) {
+                                              @the-row-is-below |
+                                                lessThan(row, rows(matrix))
+                                                [by hypothesis given-the-row-is-below]
+                                              @the-cell-reading-law |
+                                                forall any_matrix: Mat; forall any_sigma: Fn;
+                                                forall any_term_map: RingMap; forall any_row: Nat;
+                                                  isTermMap(any_term_map, any_sigma, any_matrix) ->
+                                                  lessThan(any_row, rows(any_matrix)) ->
+                                                  exists row_column: Nat;
+                                                    ((lessThan(any_row, rows(any_matrix)) and
+                                                      lessThan(row_column, cols(any_matrix))) and
+                                                     apply(any_sigma, numeral(any_row)) =
+                                                       numeral(row_column)) and
+                                                    valueAt(any_term_map, numeral(any_row)) =
+                                                      entry(any_matrix, any_row, row_column)
+                                                [by cite aTermMapReadsTheCellOfItsRow]
+                                              // The conclusion applies a guarded term, which a tautology cannot take, so each antecedent is met in turn.
+                                              @the-cell-reading-at-the-row |
+                                                isTermMap(term_map, sigma, matrix) ->
+                                                lessThan(row, rows(matrix)) ->
+                                                exists row_column: Nat;
+                                                  ((lessThan(row, rows(matrix)) and
+                                                    lessThan(row_column, cols(matrix))) and
+                                                   apply(sigma, numeral(row)) = numeral(row_column)) and
+                                                  valueAt(term_map, numeral(row)) =
+                                                    entry(matrix, row, row_column)
+                                                [by apply_at(matrix, sigma, term_map, row)
+                                                  the-cell-reading-law]
+                                              @the-cell-reading-from-the-term-map |
+                                                lessThan(row, rows(matrix)) ->
+                                                exists row_column: Nat;
+                                                  ((lessThan(row, rows(matrix)) and
+                                                    lessThan(row_column, cols(matrix))) and
+                                                   apply(sigma, numeral(row)) = numeral(row_column)) and
+                                                  valueAt(term_map, numeral(row)) =
+                                                    entry(matrix, row, row_column)
+                                                [by modus_ponens the-cell-reading-at-the-row
+                                                  term-map-reads-sigma]
+                                              @a-read-column-exists |
+                                                exists column: Nat;
+                                                  ((lessThan(row, rows(matrix)) and
+                                                    lessThan(column, cols(matrix))) and
+                                                   apply(sigma, numeral(row)) = numeral(column)) and
+                                                  valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                                                [by modus_ponens the-cell-reading-from-the-term-map
+                                                  the-row-is-below]
+                                              @with-read-column-column |
+                                                unpack column: Nat from a-read-column-exists {
+                                                  @the-cell |
+                                                    ((lessThan(row, rows(matrix)) and
+                                                      lessThan(column, cols(matrix))) and
+                                                     apply(sigma, numeral(row)) = numeral(column)) and
+                                                    valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                                                    [by hypothesis with-read-column-column]
+                                                  @the-column-is-a-column |
+                                                    lessThan(column, cols(matrix))
+                                                    [using tautology the-cell]
+                                                  @sigma-sends-the-row-to-the-column |
+                                                    apply(sigma, numeral(row)) = numeral(column)
+                                                    [using tautology the-cell]
+                                                  @the-value-is-the-entry |
+                                                    valueAt(term_map, numeral(row)) = entry(matrix, row, column)
+                                                    [using tautology the-cell]
+                                                  @the-classification-at-the-cell |
+                                                    (row = column ->
+                                                     isOnTheDiagonal(entry(matrix, row, column))) and
+                                                    (row != column ->
+                                                     isOffTheDiagonal(entry(matrix, row, column)))
+                                                    [using specialize the-entries-are-classified(row, column)
+                                                      the-row-is-below the-column-is-a-column]
+                                                  @the-diagonal-case |
+                                                    row = column -> isOnTheDiagonal(entry(matrix, row, column))
+                                                    [by and_lhs the-classification-at-the-cell]
+                                                  @the-off-diagonal-case |
+                                                    row != column ->
+                                                    isOffTheDiagonal(entry(matrix, row, column))
+                                                    [by and_rhs the-classification-at-the-cell]
+                                                  @given-the-row-is-fixed |
+                                                    assume apply(sigma, numeral(row)) = numeral(row) {
+                                                      @the-row-is-fixed |
+                                                        apply(sigma, numeral(row)) = numeral(row)
+                                                        [by hypothesis given-the-row-is-fixed]
+                                                      @the-numerals-agree |
+                                                        numeral(column) = numeral(row)
+                                                        [by rewrite sigma-sends-the-row-to-the-column
+                                                          the-row-is-fixed]
+                                                      @the-column-is-the-row |
+                                                        column = row
+                                                        [using specialize numeralInjective(column, row)
+                                                          the-numerals-agree]
+                                                      @the-column-is-the-row-flipped |
+                                                        row = column
+                                                        [by symmetry the-column-is-the-row]
+                                                      @the-entry-is-on-the-diagonal |
+                                                        isOnTheDiagonal(entry(matrix, row, column))
+                                                        [using specialize the-diagonal-case
+                                                          the-column-is-the-row-flipped]
+                                                      @conclusion-the-value-is-on-the-diagonal |
+                                                        isOnTheDiagonal(valueAt(term_map, numeral(row)))
+                                                        [by rewrite the-value-is-the-entry
+                                                          the-entry-is-on-the-diagonal]
+                                                    }
+                                                  @given-the-row-is-moved |
+                                                    assume apply(sigma, numeral(row)) != numeral(row) {
+                                                      @the-row-is-moved |
+                                                        apply(sigma, numeral(row)) != numeral(row)
+                                                        [by hypothesis given-the-row-is-moved]
+                                                      @given-the-column-is-the-row |
+                                                        assume row = column {
+                                                          @the-row-is-the-column-here |
+                                                            row = column
+                                                            [by hypothesis given-the-column-is-the-row]
+                                                          @the-row-is-the-column-here-flipped |
+                                                            column = row
+                                                            [by symmetry the-row-is-the-column-here]
+                                                          @conclusion-the-row-is-fixed-here |
+                                                            apply(sigma, numeral(row)) = numeral(row)
+                                                            [by rewrite the-row-is-the-column-here-flipped
+                                                              sigma-sends-the-row-to-the-column]
+                                                        }
+                                                      @the-column-is-not-the-row |
+                                                        row != column
+                                                        [by contradiction given-the-column-is-the-row
+                                                          conclusion-the-row-is-fixed-here the-row-is-moved]
+                                                      @the-entry-is-off-the-diagonal |
+                                                        isOffTheDiagonal(entry(matrix, row, column))
+                                                        [using specialize the-off-diagonal-case
+                                                          the-column-is-not-the-row]
+                                                      @conclusion-the-value-is-off-the-diagonal |
+                                                        isOffTheDiagonal(valueAt(term_map, numeral(row)))
+                                                        [by rewrite the-value-is-the-entry
+                                                          the-entry-is-off-the-diagonal]
+                                                    }
+                                                  @the-row-is-fixed-implies-the-value-is-on-the-diagonal |
+                                                    apply(sigma, numeral(row)) = numeral(row) ->
+                                                    isOnTheDiagonal(valueAt(term_map, numeral(row)))
+                                                    [by discharge given-the-row-is-fixed]
+                                                  @the-row-is-moved-implies-the-value-is-off-the-diagonal |
+                                                    apply(sigma, numeral(row)) != numeral(row) ->
+                                                    isOffTheDiagonal(valueAt(term_map, numeral(row)))
+                                                    [by discharge given-the-row-is-moved]
+                                                  @conclusion-the-row-is-classified-at-the-column |
+                                                    (apply(sigma, numeral(row)) = numeral(row) ->
+                                                     isOnTheDiagonal(valueAt(term_map, numeral(row)))) and
+                                                    (apply(sigma, numeral(row)) != numeral(row) ->
+                                                     isOffTheDiagonal(valueAt(term_map, numeral(row))))
+                                                    [by both
+                                                      the-row-is-fixed-implies-the-value-is-on-the-diagonal
+                                                      the-row-is-moved-implies-the-value-is-off-the-diagonal]
+                                                }
+                                              @conclusion-the-row-is-classified |
+                                                (apply(sigma, numeral(row)) = numeral(row) ->
+                                                 isOnTheDiagonal(valueAt(term_map, numeral(row)))) and
+                                                (apply(sigma, numeral(row)) != numeral(row) ->
+                                                 isOffTheDiagonal(valueAt(term_map, numeral(row))))
+                                                [by unpacked with-read-column-column]
+                                            }
+                                          @the-row-is-below-implies-the-row-is-classified |
+                                            lessThan(row, rows(matrix)) ->
+                                            ((apply(sigma, numeral(row)) = numeral(row) ->
+                                              isOnTheDiagonal(valueAt(term_map, numeral(row)))) and
+                                             (apply(sigma, numeral(row)) != numeral(row) ->
+                                              isOffTheDiagonal(valueAt(term_map, numeral(row)))))
+                                            [by discharge given-the-row-is-below]
+                                        }
+                                      @discharge-row |
+                                        (forall row: Nat;
+                                           lessThan(row, rows(matrix)) ->
+                                           ((apply(sigma, numeral(row)) = numeral(row) ->
+                                             isOnTheDiagonal(valueAt(term_map, numeral(row)))) and
+                                            (apply(sigma, numeral(row)) != numeral(row) ->
+                                             isOffTheDiagonal(valueAt(term_map, numeral(row))))))
+                                        [by generalize generalize-row]
+                                      @the-value-if-even |
+                                        isEvenPerm(sigma) ->
+                                        term_value = setProduct(segment(rows(matrix)), term_map)
+                                        [using tautology the-value-is-signed]
+                                      @the-value-if-odd |
+                                        isOddPerm(sigma) ->
+                                        term_value =
+                                          neg(setProduct(segment(rows(matrix)), term_map))
+                                        [using tautology the-value-is-signed]
+                                      @given-sigma-is-the-identity |
+                                        assume sigma = IDENTITY_FN {
+                                          @sigma-is-the-identity |
+                                            sigma = IDENTITY_FN
+                                            [by hypothesis given-sigma-is-the-identity]
+                                          @generalize-diagonal-row |
+                                            fix diagonal_row: Nat {
+                                              @given-the-diagonal-row-is-below |
+                                                assume lessThan(diagonal_row, rows(matrix)) {
+                                                  @the-diagonal-row-is-below |
+                                                    lessThan(diagonal_row, rows(matrix))
+                                                    [by hypothesis given-the-diagonal-row-is-below]
+                                                  @specialized-the-diagonal-row-is-classified |
+                                                    lessThan(diagonal_row, rows(matrix)) ->
+                                                    ((apply(sigma, numeral(diagonal_row)) =
+                                                        numeral(diagonal_row) ->
+                                                      isOnTheDiagonal(
+                                                        valueAt(term_map, numeral(diagonal_row)))) and
+                                                     (apply(sigma, numeral(diagonal_row)) !=
+                                                        numeral(diagonal_row) ->
+                                                      isOffTheDiagonal(valueAt(term_map, numeral(diagonal_row)))))
+                                                    [by apply_at(diagonal_row) discharge-row]
+                                                  @the-diagonal-row-is-classified |
+                                                    (apply(sigma, numeral(diagonal_row)) =
+                                                       numeral(diagonal_row) ->
+                                                     isOnTheDiagonal(
+                                                       valueAt(term_map, numeral(diagonal_row)))) and
+                                                    (apply(sigma, numeral(diagonal_row)) !=
+                                                       numeral(diagonal_row) ->
+                                                     isOffTheDiagonal(valueAt(term_map, numeral(diagonal_row))))
+                                                    [by modus_ponens specialized-the-diagonal-row-is-classified
+                                                      the-diagonal-row-is-below]
+                                                  @the-diagonal-row-is-fixed-when-fixed |
+                                                    apply(sigma, numeral(diagonal_row)) =
+                                                      numeral(diagonal_row) ->
+                                                    isOnTheDiagonal(valueAt(term_map, numeral(diagonal_row)))
+                                                    [by and_lhs the-diagonal-row-is-classified]
+                                                  @the-identity-fixes-the-row |
+                                                    apply(IDENTITY_FN, numeral(diagonal_row)) =
+                                                      numeral(diagonal_row)
+                                                    [using specialize identityApply(numeral(diagonal_row))]
+                                                  @sigma-fixes-the-row |
+                                                    apply(sigma, numeral(diagonal_row)) = numeral(diagonal_row)
+                                                    [by rewrite sigma-is-the-identity
+                                                      the-identity-fixes-the-row]
+                                                  @conclusion-the-diagonal-row-is-on-the-diagonal |
+                                                    isOnTheDiagonal(valueAt(term_map, numeral(diagonal_row)))
+                                                    [by modus_ponens the-diagonal-row-is-fixed-when-fixed
+                                                      sigma-fixes-the-row]
+                                                }
+                                              @the-diagonal-row-is-below-implies-it-is-on-the-diagonal |
+                                                lessThan(diagonal_row, rows(matrix)) ->
+                                                isOnTheDiagonal(valueAt(term_map, numeral(diagonal_row)))
+                                                [by discharge given-the-diagonal-row-is-below]
+                                            }
+                                          @discharge-diagonal-row |
+                                            forall j: Nat;
+                                              lessThan(j, rows(matrix)) ->
+                                              isOnTheDiagonal(valueAt(term_map, numeral(j)))
+                                            [by generalize generalize-diagonal-row]
+                                          @the-product-law-at-the-term-map |
+                                            (forall j: Nat;
+                                               lessThan(j, rows(matrix)) ->
+                                               isOnTheDiagonal(valueAt(term_map, numeral(j)))) ->
+                                            isSpecial(setProduct(segment(rows(matrix)), term_map),
+                                              rows(matrix))
+                                            [by apply_at(term_map, rows(matrix))
+                                              the-product-of-diagonal-entries-is-special]
+                                          @the-product-is-special |
+                                            isSpecial(setProduct(segment(rows(matrix)), term_map),
+                                              rows(matrix))
+                                            [by modus_ponens the-product-law-at-the-term-map
+                                              discharge-diagonal-row]
+                                          @the-identity-is-even |
+                                            isEvenPerm(IDENTITY_FN)
+                                            [by cite identityIsEven]
+                                          @sigma-is-even |
+                                            isEvenPerm(sigma)
+                                            [by rewrite sigma-is-the-identity the-identity-is-even]
+                                          @the-value-is-the-product |
+                                            term_value = setProduct(segment(rows(matrix)), term_map)
+                                            [by modus_ponens the-value-if-even sigma-is-even]
+                                          @conclusion-the-value-is-special |
+                                            isSpecial(term_value, rows(matrix))
+                                            [by rewrite the-value-is-the-product the-product-is-special]
+                                        }
+                                      @sigma-is-the-identity-implies-the-value-is-special |
+                                        sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))
+                                        [by discharge given-sigma-is-the-identity]
+                                      @given-sigma-is-not-the-identity |
+                                        assume sigma != IDENTITY_FN {
+                                          @sigma-is-not-the-identity |
+                                            sigma != IDENTITY_FN
+                                            [by hypothesis given-sigma-is-not-the-identity]
+                                          @a-moved-letter-exists |
+                                            exists i: Nat;
+                                              lessThan(i, rows(matrix)) and
+                                              apply(sigma, numeral(i)) != numeral(i)
+                                            [using specialize aPermutationOtherThanTheIdentityMovesALetter(
+                                              sigma, rows(matrix)) sigma-permutes-the-rows
+                                              sigma-is-not-the-identity]
+                                          @with-moved-letter-moved-row |
+                                            unpack moved_row: Nat from a-moved-letter-exists {
+                                              @the-moved-row-is-moved |
+                                                lessThan(moved_row, rows(matrix)) and
+                                                apply(sigma, numeral(moved_row)) != numeral(moved_row)
+                                                [by hypothesis with-moved-letter-moved-row]
+                                              @the-moved-row-is-a-row |
+                                                lessThan(moved_row, rows(matrix))
+                                                [by and_lhs the-moved-row-is-moved]
+                                              @sigma-moves-the-moved-row |
+                                                apply(sigma, numeral(moved_row)) != numeral(moved_row)
+                                                [by and_rhs the-moved-row-is-moved]
+                                              @specialized-the-moved-row-is-classified |
+                                                lessThan(moved_row, rows(matrix)) ->
+                                                ((apply(sigma, numeral(moved_row)) = numeral(moved_row) ->
+                                                  isOnTheDiagonal(valueAt(term_map, numeral(moved_row)))) and
+                                                 (apply(sigma, numeral(moved_row)) != numeral(moved_row) ->
+                                                  isOffTheDiagonal(valueAt(term_map, numeral(moved_row)))))
+                                                [by apply_at(moved_row) discharge-row]
+                                              @the-moved-row-is-classified |
+                                                (apply(sigma, numeral(moved_row)) = numeral(moved_row) ->
+                                                 isOnTheDiagonal(valueAt(term_map, numeral(moved_row)))) and
+                                                (apply(sigma, numeral(moved_row)) != numeral(moved_row) ->
+                                                 isOffTheDiagonal(valueAt(term_map, numeral(moved_row))))
+                                                [by modus_ponens specialized-the-moved-row-is-classified
+                                                  the-moved-row-is-a-row]
+                                              @the-moved-row-is-moved-implies-off-the-diagonal |
+                                                apply(sigma, numeral(moved_row)) != numeral(moved_row) ->
+                                                isOffTheDiagonal(valueAt(term_map, numeral(moved_row)))
+                                                [by and_rhs the-moved-row-is-classified]
+                                              @the-moved-value-is-off-the-diagonal |
+                                                isOffTheDiagonal(valueAt(term_map, numeral(moved_row)))
+                                                [by modus_ponens
+                                                  the-moved-row-is-moved-implies-off-the-diagonal
+                                                  sigma-moves-the-moved-row]
+                                              @the-moved-row-is-off-the-diagonal |
+                                                lessThan(moved_row, rows(matrix)) and
+                                                isOffTheDiagonal(valueAt(term_map, numeral(moved_row)))
+                                                [by both the-moved-row-is-a-row
+                                                  the-moved-value-is-off-the-diagonal]
+                                              @an-off-diagonal-factor-exists |
+                                                exists j: Nat;
+                                                  lessThan(j, rows(matrix)) and
+                                                  isOffTheDiagonal(valueAt(term_map, numeral(j)))
+                                                [by witness(moved_row) the-moved-row-is-off-the-diagonal]
+                                              @generalize-any-row |
+                                                fix any_row: Nat {
+                                                  @given-any-row-is-below |
+                                                    assume lessThan(any_row, rows(matrix)) {
+                                                      @any-row-is-below |
+                                                        lessThan(any_row, rows(matrix))
+                                                        [by hypothesis given-any-row-is-below]
+                                                      @specialized-any-row-is-classified |
+                                                        lessThan(any_row, rows(matrix)) ->
+                                                        ((apply(sigma, numeral(any_row)) = numeral(any_row) ->
+                                                          isOnTheDiagonal(valueAt(term_map, numeral(any_row)))) and
+                                                         (apply(sigma, numeral(any_row)) != numeral(any_row) ->
+                                                          isOffTheDiagonal(valueAt(term_map, numeral(any_row)))))
+                                                        [by apply_at(any_row) discharge-row]
+                                                      @any-row-is-classified |
+                                                        (apply(sigma, numeral(any_row)) = numeral(any_row) ->
+                                                         isOnTheDiagonal(valueAt(term_map, numeral(any_row)))) and
+                                                        (apply(sigma, numeral(any_row)) != numeral(any_row) ->
+                                                         isOffTheDiagonal(valueAt(term_map, numeral(any_row))))
+                                                        [by modus_ponens specialized-any-row-is-classified
+                                                          any-row-is-below]
+                                                      @any-row-is-fixed-or-moved |
+                                                        apply(sigma, numeral(any_row)) = numeral(any_row) or
+                                                        apply(sigma, numeral(any_row)) != numeral(any_row)
+                                                        [using tautology]
+                                                      @conclusion-any-row-is-on-or-off-the-diagonal |
+                                                        isOnTheDiagonal(valueAt(term_map, numeral(any_row))) or
+                                                        isOffTheDiagonal(valueAt(term_map, numeral(any_row)))
+                                                        [using tautology any-row-is-classified
+                                                          any-row-is-fixed-or-moved]
+                                                    }
+                                                  @any-row-is-below-implies-on-or-off-the-diagonal |
+                                                    lessThan(any_row, rows(matrix)) ->
+                                                    (isOnTheDiagonal(valueAt(term_map, numeral(any_row))) or
+                                                     isOffTheDiagonal(valueAt(term_map, numeral(any_row))))
+                                                    [by discharge given-any-row-is-below]
+                                                }
+                                              @discharge-any-row |
+                                                forall j: Nat;
+                                                  lessThan(j, rows(matrix)) ->
+                                                  (isOnTheDiagonal(valueAt(term_map, numeral(j))) or
+                                                   isOffTheDiagonal(valueAt(term_map, numeral(j))))
+                                                [by generalize generalize-any-row]
+                                              @the-factor-facts |
+                                                (forall j: Nat;
+                                                   lessThan(j, rows(matrix)) ->
+                                                   (isOnTheDiagonal(valueAt(term_map, numeral(j))) or
+                                                    isOffTheDiagonal(valueAt(term_map, numeral(j))))) and
+                                                (exists j: Nat;
+                                                   lessThan(j, rows(matrix)) and
+                                                   isOffTheDiagonal(valueAt(term_map, numeral(j))))
+                                                [by both discharge-any-row an-off-diagonal-factor-exists]
+                                              @the-product-law-at-the-term-map-here |
+                                                ((forall j: Nat;
+                                                    lessThan(j, rows(matrix)) ->
+                                                    (isOnTheDiagonal(valueAt(term_map, numeral(j))) or
+                                                     isOffTheDiagonal(valueAt(term_map, numeral(j))))) and
+                                                 (exists j: Nat;
+                                                    lessThan(j, rows(matrix)) and
+                                                    isOffTheDiagonal(valueAt(term_map, numeral(j))))) ->
+                                                isRest(setProduct(segment(rows(matrix)), term_map),
+                                                  rows(matrix))
+                                                [by apply_at(term_map, rows(matrix))
+                                                  the-product-with-an-off-diagonal-entry-is-rest]
+                                              @the-product-is-rest |
+                                                isRest(setProduct(segment(rows(matrix)), term_map),
+                                                  rows(matrix))
+                                                [by modus_ponens the-product-law-at-the-term-map-here
+                                                  the-factor-facts]
+                                              @the-parity-law |
+                                                forall any_permutation: Fn; forall n: Nat;
+                                                  permutesTheSegment(any_permutation, n) ->
+                                                  (isEvenPerm(any_permutation) or isOddPerm(any_permutation))
+                                                [by cite aPermutationOfTheSegmentHasAParity]
+                                              @the-parity-at-sigma |
+                                                permutesTheSegment(sigma, rows(matrix)) ->
+                                                (isEvenPerm(sigma) or isOddPerm(sigma))
+                                                [by apply_at(sigma, rows(matrix)) the-parity-law]
+                                              @sigma-has-a-parity |
+                                                isEvenPerm(sigma) or isOddPerm(sigma)
+                                                [by modus_ponens the-parity-at-sigma
+                                                  sigma-permutes-the-rows]
+                                              @when-even |
+                                                assume isEvenPerm(sigma) {
+                                                  @sigma-is-even-here |
+                                                    isEvenPerm(sigma)
+                                                    [by hypothesis when-even]
+                                                  @the-value-is-the-product-here |
+                                                    term_value = setProduct(segment(rows(matrix)), term_map)
+                                                    [by modus_ponens the-value-if-even sigma-is-even-here]
+                                                  @conclusion-the-value-is-rest-when-even |
+                                                    isRest(term_value, rows(matrix))
+                                                    [by rewrite the-value-is-the-product-here
+                                                      the-product-is-rest]
+                                                }
+                                              @when-odd |
+                                                assume isOddPerm(sigma) {
+                                                  @sigma-is-odd |
+                                                    isOddPerm(sigma)
+                                                    [by hypothesis when-odd]
+                                                  @the-value-is-the-negated-product |
+                                                    term_value =
+                                                      neg(setProduct(segment(rows(matrix)), term_map))
+                                                    [by modus_ponens the-value-if-odd sigma-is-odd]
+                                                  @the-negation-at-the-product |
+                                                    isRest(setProduct(segment(rows(matrix)), term_map),
+                                                      rows(matrix)) ->
+                                                    isRest(neg(setProduct(segment(rows(matrix)), term_map)),
+                                                      rows(matrix))
+                                                    [by apply_at(setProduct(segment(rows(matrix)), term_map),
+                                                      rows(matrix)) negation-preserves-the-rest]
+                                                  @the-negated-product-is-rest |
+                                                    isRest(neg(setProduct(segment(rows(matrix)), term_map)),
+                                                      rows(matrix))
+                                                    [by modus_ponens the-negation-at-the-product
+                                                      the-product-is-rest]
+                                                  @conclusion-the-value-is-rest-when-odd |
+                                                    isRest(term_value, rows(matrix))
+                                                    [by rewrite the-value-is-the-negated-product
+                                                      the-negated-product-is-rest]
+                                                }
+                                              @conclusion-the-value-is-rest-at-the-moved-row |
+                                                isRest(term_value, rows(matrix))
+                                                [by common_conclusion sigma-has-a-parity when-even when-odd]
+                                            }
+                                          @conclusion-the-value-is-rest |
+                                            isRest(term_value, rows(matrix))
+                                            [by unpacked with-moved-letter-moved-row]
+                                        }
+                                      @sigma-is-not-the-identity-implies-the-value-is-rest |
+                                        sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))
+                                        [by discharge given-sigma-is-not-the-identity]
+                                      @conclusion-the-value-is-classified-at-the-term-map |
+                                        ((sigma = IDENTITY_FN ->
+                                          isSpecial(term_value, rows(matrix))) and
+                                         (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                                        [by both sigma-is-the-identity-implies-the-value-is-special
+                                          sigma-is-not-the-identity-implies-the-value-is-rest]
+                                    }
+                                  @conclusion-the-value-is-classified |
+                                    ((sigma = IDENTITY_FN ->
+                                      isSpecial(term_value, rows(matrix))) and
+                                     (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                                    [by unpacked with-reading-term-map]
+                                }
+                              @the-gathered-facts-implies-the-value-is-classified |
+                                ((rows(matrix) = cols(matrix) and
+                                  permutesTheSegment(sigma, rows(matrix))) and
+                                 isTheSignedProduct(term_value, sigma, matrix)) ->
+                                ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+                                 (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                                [by discharge given-the-gathered-facts]
+                            }
+                          @the-entries-are-classified-implies-the-gathered-facts-imply-the-value-is-classified |
+                            (forall i: Nat; forall j: Nat;
+                               lessThan(i, rows(matrix)) ->
+                               lessThan(j, cols(matrix)) ->
+                               ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                            ((rows(matrix) = cols(matrix) and
+                              permutesTheSegment(sigma, rows(matrix))) and
+                             isTheSignedProduct(term_value, sigma, matrix)) ->
+                            ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+                             (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                            [by discharge given-the-entries-are-classified]
+                        }
+                      @discharge-term-value |
+                        forall term_value: Scalar;
+                          (forall i: Nat; forall j: Nat;
+                             lessThan(i, rows(matrix)) ->
+                             lessThan(j, cols(matrix)) ->
+                             ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                              (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                          ((rows(matrix) = cols(matrix) and
+                            permutesTheSegment(sigma, rows(matrix))) and
+                           isTheSignedProduct(term_value, sigma, matrix)) ->
+                          ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+                           (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                        [by generalize generalize-term-value]
+                    }
+                  @discharge-sigma |
+                    forall sigma: Fn; forall term_value: Scalar;
+                      (forall i: Nat; forall j: Nat;
+                         lessThan(i, rows(matrix)) ->
+                         lessThan(j, cols(matrix)) ->
+                         ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                          (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                      ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                       isTheSignedProduct(term_value, sigma, matrix)) ->
+                      ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+                       (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                    [by generalize generalize-sigma]
+                }
+              @discharge-matrix |
+                forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+                  (forall i: Nat; forall j: Nat;
+                     lessThan(i, rows(matrix)) ->
+                     lessThan(j, cols(matrix)) ->
+                     ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                      (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                  ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+                   isTheSignedProduct(term_value, sigma, matrix)) ->
+                  ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+                   (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+                [by generalize generalize-matrix]
+            }
+          @negation-preserves-the-rest-implies-the-rest |
+            (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+            forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+              (forall i: Nat; forall j: Nat;
+                 lessThan(i, rows(matrix)) ->
+                 lessThan(j, cols(matrix)) ->
+                 ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                  (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+              ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+               isTheSignedProduct(term_value, sigma, matrix)) ->
+              ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+               (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+            [by discharge given-negation-preserves-the-rest]
+        }
+      @the-product-with-an-off-diagonal-entry-is-rest-implies-the-rest |
+        (forall f: RingMap; forall n: Nat;
+           ((forall j: Nat;
+               lessThan(j, n) ->
+               (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                isOffTheDiagonal(valueAt(f, numeral(j))))) and
+            (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+           isRest(setProduct(segment(n), f), n)) ->
+        (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+        forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+          (forall i: Nat; forall j: Nat;
+             lessThan(i, rows(matrix)) ->
+             lessThan(j, cols(matrix)) ->
+             ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+              (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+          ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+           isTheSignedProduct(term_value, sigma, matrix)) ->
+          ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+           (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+        [by discharge given-the-product-with-an-off-diagonal-entry-is-rest]
+    }
+  @conclusion |
+    (forall f: RingMap; forall n: Nat;
+       (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+       isSpecial(setProduct(segment(n), f), n)) ->
+    (forall f: RingMap; forall n: Nat;
+       ((forall j: Nat;
+           lessThan(j, n) ->
+           (isOnTheDiagonal(valueAt(f, numeral(j))) or
+            isOffTheDiagonal(valueAt(f, numeral(j))))) and
+        (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+       isRest(setProduct(segment(n), f), n)) ->
+    (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+    forall matrix: Mat; forall sigma: Fn; forall term_value: Scalar;
+      (forall i: Nat; forall j: Nat;
+         lessThan(i, rows(matrix)) ->
+         lessThan(j, cols(matrix)) ->
+         ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+          (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+      ((rows(matrix) = cols(matrix) and permutesTheSegment(sigma, rows(matrix))) and
+       isTheSignedProduct(term_value, sigma, matrix)) ->
+      ((sigma = IDENTITY_FN -> isSpecial(term_value, rows(matrix))) and
+       (sigma != IDENTITY_FN -> isRest(term_value, rows(matrix))))
+    [by discharge given-the-product-of-diagonal-entries-is-special]
+qed
+
+// Two positions, one above the other, differ.
+lemma aPositionAboveOrBelowAnotherIsDifferent:
+  forall j: Nat; forall m: Nat; (lessThan(j, m) or lessThan(m, j)) -> j != m
+proof
+  @generalize-j |
+    fix j: Nat {
+      @generalize-m |
+        fix m: Nat {
+          @given-the-positions-are-ordered |
+            assume (lessThan(j, m) or lessThan(m, j)) {
+              @the-positions-are-ordered |
+                lessThan(j, m) or lessThan(m, j)
+                [by hypothesis given-the-positions-are-ordered]
+              @given-the-positions-agree |
+                assume j = m {
+                  @the-positions-agree |
+                    j = m
+                    [by hypothesis given-the-positions-agree]
+                  @m-is-not-below-itself |
+                    not lessThan(m, m)
+                    [using specialize lessThanIrreflexive(m)]
+                  @when-j-is-below-m |
+                    assume lessThan(j, m) {
+                      @j-is-below-m |
+                        lessThan(j, m)
+                        [by hypothesis when-j-is-below-m]
+                      @conclusion-m-is-below-itself-from-below |
+                        lessThan(m, m)
+                        [by rewrite the-positions-agree j-is-below-m]
+                    }
+                  @when-m-is-below-j |
+                    assume lessThan(m, j) {
+                      @m-is-below-j |
+                        lessThan(m, j)
+                        [by hypothesis when-m-is-below-j]
+                      @conclusion-m-is-below-itself-from-above |
+                        lessThan(m, m)
+                        [by rewrite the-positions-agree m-is-below-j]
+                    }
+                  @conclusion-m-is-below-itself |
+                    lessThan(m, m)
+                    [by common_conclusion the-positions-are-ordered when-j-is-below-m
+                      when-m-is-below-j]
+                }
+              @conclusion-the-positions-differ |
+                j != m
+                [by contradiction given-the-positions-agree conclusion-m-is-below-itself
+                  m-is-not-below-itself]
+            }
+          @the-positions-are-ordered-implies-they-differ |
+            (lessThan(j, m) or lessThan(m, j)) -> j != m
+            [by discharge given-the-positions-are-ordered]
+        }
+      @discharge-m |
+        forall m: Nat; (lessThan(j, m) or lessThan(m, j)) -> j != m
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall j: Nat; forall m: Nat; (lessThan(j, m) or lessThan(m, j)) -> j != m
+    [by generalize generalize-j]
+qed
+
+// Strategy: along a listing of the permutations the summands are special at the position of the
+// identity and of the rest elsewhere, so the sum is special.
+theorem theDeterminantOfAMatrixWithASpecialDiagonalIsSpecial(
+  isOnTheDiagonal(Scalar),
+  isOffTheDiagonal(Scalar),
+  isRest(Scalar, Nat),
+  isSpecial(Scalar, Nat)):
+  forall matrix: Mat;
+    rows(matrix) = cols(matrix) ->
+    (((isRest(ZERO_RING, rows(matrix)) and
+       (forall a, b: Scalar;
+          isRest(a, rows(matrix)) ->
+          isRest(b, rows(matrix)) ->
+          isRest(addRing(a, b), rows(matrix)))) and
+      (forall a, b: Scalar;
+         isRest(a, rows(matrix)) ->
+         isSpecial(b, rows(matrix)) ->
+         isSpecial(addRing(a, b), rows(matrix)))) and
+     (forall a, b: Scalar;
+        isSpecial(a, rows(matrix)) ->
+        isRest(b, rows(matrix)) ->
+        isSpecial(addRing(a, b), rows(matrix)))) ->
+    (forall f: RingMap; forall n: Nat;
+       (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+       isSpecial(setProduct(segment(n), f), n)) ->
+    (forall f: RingMap; forall n: Nat;
+       ((forall j: Nat;
+           lessThan(j, n) ->
+           (isOnTheDiagonal(valueAt(f, numeral(j))) or
+            isOffTheDiagonal(valueAt(f, numeral(j))))) and
+        (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+       isRest(setProduct(segment(n), f), n)) ->
+    (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+    (forall i: Nat; forall j: Nat;
+       lessThan(i, rows(matrix)) ->
+       lessThan(j, cols(matrix)) ->
+       ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+        (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+    isSpecial(determinant(matrix), rows(matrix))
+proof
+  @generalize-matrix |
+    fix matrix: Mat {
+      @the-rows-are-finite |
+        isFinite(segment(rows(matrix)))
+        [using specialize aSegmentIsFinite(rows(matrix))]
+      @given-the-matrix-is-square |
+        assume rows(matrix) = cols(matrix) {
+          @the-matrix-is-square |
+            rows(matrix) = cols(matrix)
+            [by hypothesis given-the-matrix-is-square]
+          @given-the-sums-are-classified |
+            assume (((isRest(ZERO_RING, rows(matrix)) and
+                 (forall a, b: Scalar;
+                    isRest(a, rows(matrix)) ->
+                    isRest(b, rows(matrix)) ->
+                    isRest(addRing(a, b), rows(matrix)))) and
+                (forall a, b: Scalar;
+                   isRest(a, rows(matrix)) ->
+                   isSpecial(b, rows(matrix)) ->
+                   isSpecial(addRing(a, b), rows(matrix)))) and
+               (forall a, b: Scalar;
+                  isSpecial(a, rows(matrix)) ->
+                  isRest(b, rows(matrix)) ->
+                  isSpecial(addRing(a, b), rows(matrix)))) {
+              @the-sums-are-classified |
+                (((isRest(ZERO_RING, rows(matrix)) and
+                   (forall a, b: Scalar;
+                      isRest(a, rows(matrix)) ->
+                      isRest(b, rows(matrix)) ->
+                      isRest(addRing(a, b), rows(matrix)))) and
+                  (forall a, b: Scalar;
+                     isRest(a, rows(matrix)) ->
+                     isSpecial(b, rows(matrix)) ->
+                     isSpecial(addRing(a, b), rows(matrix)))) and
+                 (forall a, b: Scalar;
+                    isSpecial(a, rows(matrix)) ->
+                    isRest(b, rows(matrix)) ->
+                    isSpecial(addRing(a, b), rows(matrix))))
+                [by hypothesis given-the-sums-are-classified]
+              @given-the-products-of-diagonal-entries-are-special |
+                assume (forall f: RingMap; forall n: Nat;
+                     (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+                     isSpecial(setProduct(segment(n), f), n)) {
+                  @the-products-of-diagonal-entries-are-special |
+                    (forall f: RingMap; forall n: Nat;
+                       (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+                       isSpecial(setProduct(segment(n), f), n))
+                    [by hypothesis given-the-products-of-diagonal-entries-are-special]
+                  @given-the-products-with-an-off-diagonal-entry-are-rest |
+                    assume (forall f: RingMap; forall n: Nat;
+                         ((forall j: Nat;
+                             lessThan(j, n) ->
+                             (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                              isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                          (exists j: Nat;
+                             lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+                         isRest(setProduct(segment(n), f), n)) {
+                      @the-products-with-an-off-diagonal-entry-are-rest |
+                        (forall f: RingMap; forall n: Nat;
+                           ((forall j: Nat;
+                               lessThan(j, n) ->
+                               (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                                isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                            (exists j: Nat;
+                               lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+                           isRest(setProduct(segment(n), f), n))
+                        [by hypothesis given-the-products-with-an-off-diagonal-entry-are-rest]
+                      @given-negation-preserves-the-rest |
+                        assume (forall a: Scalar; forall n: Nat;
+                             isRest(a, n) -> isRest(neg(a), n)) {
+                          @negation-preserves-the-rest |
+                            (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n))
+                            [by hypothesis given-negation-preserves-the-rest]
+                          @given-the-entries-are-classified |
+                            assume (forall i: Nat; forall j: Nat;
+                                 lessThan(i, rows(matrix)) ->
+                                 lessThan(j, cols(matrix)) ->
+                                 ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                  (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) {
+                              @the-entries-are-classified |
+                                (forall i: Nat; forall j: Nat;
+                                   lessThan(i, rows(matrix)) ->
+                                   lessThan(j, cols(matrix)) ->
+                                   ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                    (i != j -> isOffTheDiagonal(entry(matrix, i, j)))))
+                                [by hypothesis given-the-entries-are-classified]
+                              @the-classification-law |
+                                ((forall f: RingMap; forall n: Nat;
+                                    (forall j: Nat;
+                                       lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+                                    isSpecial(setProduct(segment(n), f), n)) ->
+                                 (forall f: RingMap; forall n: Nat;
+                                    ((forall j: Nat;
+                                        lessThan(j, n) ->
+                                        (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                                         isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                                     (exists j: Nat;
+                                        lessThan(j, n) and
+                                        isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+                                    isRest(setProduct(segment(n), f), n)) ->
+                                 (forall a: Scalar; forall n: Nat;
+                                    isRest(a, n) -> isRest(neg(a), n)) ->
+                                 forall any_matrix: Mat; forall sigma: Fn;
+                                 forall term_value: Scalar;
+                                   (forall i: Nat; forall j: Nat;
+                                      lessThan(i, rows(any_matrix)) ->
+                                      lessThan(j, cols(any_matrix)) ->
+                                      ((i = j -> isOnTheDiagonal(entry(any_matrix, i, j))) and
+                                       (i != j -> isOffTheDiagonal(entry(any_matrix, i, j))))) ->
+                                   ((rows(any_matrix) = cols(any_matrix) and
+                                     permutesTheSegment(sigma, rows(any_matrix))) and
+                                    isTheSignedProduct(term_value, sigma, any_matrix)) ->
+                                   ((sigma = IDENTITY_FN ->
+                                     isSpecial(term_value, rows(any_matrix))) and
+                                    (sigma != IDENTITY_FN -> isRest(term_value, rows(any_matrix)))))
+                                [using instantiation theSignedProductOfAPermutationIsSpecialAtTheIdentityAndRestElsewhere(
+                                  (fun a: Scalar => isOnTheDiagonal(a)),
+                                  (fun a: Scalar => isOffTheDiagonal(a)),
+                                  (fun a: Scalar, n: Nat => isRest(a, n)),
+                                  (fun a: Scalar, n: Nat => isSpecial(a, n)))]
+                              @the-classification-of-a-signed-product |
+                                (forall any_matrix: Mat; forall sigma: Fn;
+                                 forall term_value: Scalar;
+                                   (forall i: Nat; forall j: Nat;
+                                      lessThan(i, rows(any_matrix)) ->
+                                      lessThan(j, cols(any_matrix)) ->
+                                      ((i = j -> isOnTheDiagonal(entry(any_matrix, i, j))) and
+                                       (i != j -> isOffTheDiagonal(entry(any_matrix, i, j))))) ->
+                                   ((rows(any_matrix) = cols(any_matrix) and
+                                     permutesTheSegment(sigma, rows(any_matrix))) and
+                                    isTheSignedProduct(term_value, sigma, any_matrix)) ->
+                                   ((sigma = IDENTITY_FN ->
+                                     isSpecial(term_value, rows(any_matrix))) and
+                                    (sigma != IDENTITY_FN -> isRest(term_value, rows(any_matrix)))))
+                                [using tautology the-classification-law
+                                  the-products-of-diagonal-entries-are-special
+                                  the-products-with-an-off-diagonal-entry-are-rest
+                                  negation-preserves-the-rest]
+                              @a-listing-exists |
+                                exists enumeration: Seq;
+                                  enumerates(enumeration, rows(matrix), factorial(rows(matrix)))
+                                [using specialize symmetricGroupHasFactorialManyElements(
+                                  rows(matrix))]
+                              @with-listing-enumeration |
+                                unpack enumeration: Seq from a-listing-exists {
+                                  @enumeration-enumerates |
+                                    enumerates(enumeration, rows(matrix), factorial(rows(matrix)))
+                                    [by hypothesis with-listing-enumeration]
+                                  @the-guard |
+                                    rows(matrix) = cols(matrix) and
+                                    enumerates(enumeration, rows(matrix), factorial(rows(matrix)))
+                                    [by both the-matrix-is-square enumeration-enumerates]
+                                  @the-determinant-law |
+                                    forall any_listing: Seq; forall any_matrix: Mat;
+                                      (rows(any_matrix) = cols(any_matrix) and
+                                       enumerates(any_listing, rows(any_matrix),
+                                         factorial(rows(any_matrix)))) ->
+                                      determinant(any_matrix) = leibnizSum(any_listing, any_matrix)
+                                    [by cite theDeterminantIsTheLeibnizSumAlongAnyListing]
+                                  @the-determinant-law-at-enumeration |
+                                    (rows(matrix) = cols(matrix) and
+                                     enumerates(enumeration, rows(matrix),
+                                       factorial(rows(matrix)))) ->
+                                    determinant(matrix) = leibnizSum(enumeration, matrix)
+                                    [by apply_at(enumeration, matrix) the-determinant-law]
+                                  @the-determinant-is-the-sum-along-enumeration |
+                                    determinant(matrix) = leibnizSum(enumeration, matrix)
+                                    [by modus_ponens the-determinant-law-at-enumeration the-guard]
+                                  @the-family-law |
+                                    forall any_listing: Seq; forall any_matrix: Mat;
+                                      (rows(any_matrix) = cols(any_matrix) and
+                                       enumerates(any_listing, rows(any_matrix),
+                                         factorial(rows(any_matrix)))) ->
+                                      exists g: RingMap; isSummandFamily(g, any_listing, any_matrix)
+                                    [by cite aSummandFamilyExists]
+                                  @the-family-law-at-enumeration |
+                                    (rows(matrix) = cols(matrix) and
+                                     enumerates(enumeration, rows(matrix),
+                                       factorial(rows(matrix)))) ->
+                                    exists g: RingMap; isSummandFamily(g, enumeration, matrix)
+                                    [by apply_at(enumeration, matrix) the-family-law]
+                                  @a-summand-family-exists |
+                                    exists summands: RingMap;
+                                      isSummandFamily(summands, enumeration, matrix)
+                                    [by modus_ponens the-family-law-at-enumeration the-guard]
+                                  @with-the-summand-family-summands |
+                                    unpack summands: RingMap from a-summand-family-exists {
+                                      @summands-is-a-summand-family |
+                                        isSummandFamily(summands, enumeration, matrix)
+                                        [by hypothesis with-the-summand-family-summands]
+                                      @the-definition-law |
+                                        forall any_listing: Seq; forall any_matrix: Mat;
+                                          (rows(any_matrix) = cols(any_matrix) and
+                                           enumerates(any_listing, rows(any_matrix),
+                                             factorial(rows(any_matrix)))) ->
+                                          isALeibnizSum(any_listing, any_matrix,
+                                            leibnizSum(any_listing, any_matrix))
+                                        [by cite aLeibnizSumFollowsItsDefinition]
+                                      @the-definition-at-enumeration |
+                                        (rows(matrix) = cols(matrix) and
+                                         enumerates(enumeration, rows(matrix),
+                                           factorial(rows(matrix)))) ->
+                                        isALeibnizSum(enumeration, matrix,
+                                          leibnizSum(enumeration, matrix))
+                                        [by apply_at(enumeration, matrix) the-definition-law]
+                                      @the-sum-follows-its-definition |
+                                        isALeibnizSum(enumeration, matrix,
+                                          leibnizSum(enumeration, matrix))
+                                        [by modus_ponens the-definition-at-enumeration the-guard]
+                                      @the-clause |
+                                        isFinite(segment(rows(matrix))) and
+                                        (isFinite(segment(factorial(rows(matrix)))) and
+                                         (forall any_family: RingMap;
+                                            isSummandFamily(any_family, enumeration, matrix) ->
+                                            leibnizSum(enumeration, matrix) =
+                                              setSum(segment(factorial(rows(matrix))), any_family)))
+                                        [by and_rhs the-sum-follows-its-definition]
+                                      @the-clause-after-the-rows |
+                                        isFinite(segment(factorial(rows(matrix)))) and
+                                        (forall any_family: RingMap;
+                                           isSummandFamily(any_family, enumeration, matrix) ->
+                                           leibnizSum(enumeration, matrix) =
+                                             setSum(segment(factorial(rows(matrix))), any_family))
+                                        [by and_rhs the-clause]
+                                      @the-sum-at-every-family |
+                                        forall any_family: RingMap;
+                                          isSummandFamily(any_family, enumeration, matrix) ->
+                                          leibnizSum(enumeration, matrix) =
+                                            setSum(segment(factorial(rows(matrix))), any_family)
+                                        [by and_rhs the-clause-after-the-rows]
+                                      @the-sum-at-summands |
+                                        isSummandFamily(summands, enumeration, matrix) ->
+                                        (leibnizSum(enumeration, matrix) =
+                                           setSum(segment(factorial(rows(matrix))), summands))
+                                        [by apply_at(summands) the-sum-at-every-family]
+                                      @the-sum-along-enumeration |
+                                        leibnizSum(enumeration, matrix) =
+                                          setSum(segment(factorial(rows(matrix))), summands)
+                                        [by modus_ponens the-sum-at-summands
+                                          summands-is-a-summand-family]
+                                      @the-determinant-is-the-sum-of-summands |
+                                        determinant(matrix) =
+                                          setSum(segment(factorial(rows(matrix))), summands)
+                                        [using chain the-determinant-is-the-sum-along-enumeration
+                                          the-sum-along-enumeration]
+                                      @the-first-two-listing-facts |
+                                        (forall j: Nat;
+                                           lessThan(j, factorial(rows(matrix))) ->
+                                           permutesTheSegment(at(enumeration, j), rows(matrix))) and
+                                        (forall i: Nat; forall j: Nat;
+                                           lessThan(i, factorial(rows(matrix))) ->
+                                           lessThan(j, factorial(rows(matrix))) ->
+                                           at(enumeration, i) = at(enumeration, j) ->
+                                           i = j)
+                                        [by and_lhs enumeration-enumerates]
+                                      @the-listing-permutes-each-position |
+                                        forall j: Nat;
+                                          lessThan(j, factorial(rows(matrix))) ->
+                                          permutesTheSegment(at(enumeration, j), rows(matrix))
+                                        [by and_lhs the-first-two-listing-facts]
+                                      @the-listing-is-injective |
+                                        forall i: Nat; forall j: Nat;
+                                          lessThan(i, factorial(rows(matrix))) ->
+                                          lessThan(j, factorial(rows(matrix))) ->
+                                          at(enumeration, i) = at(enumeration, j) ->
+                                          i = j
+                                        [by and_rhs the-first-two-listing-facts]
+                                      @the-listing-lists-every-permutation |
+                                        forall sigma: Fn;
+                                          permutesTheSegment(sigma, rows(matrix)) ->
+                                          exists j: Nat;
+                                            lessThan(j, factorial(rows(matrix))) and
+                                            at(enumeration, j) = sigma
+                                        [by and_rhs enumeration-enumerates]
+                                      @generalize-position |
+                                        fix position: Nat {
+                                          @given-the-position-is-below |
+                                            assume lessThan(position, factorial(rows(matrix))) {
+                                              @the-position-is-below |
+                                                lessThan(position, factorial(rows(matrix)))
+                                                [by hypothesis given-the-position-is-below]
+                                              @the-summand-law |
+                                                forall any_position: Nat;
+                                                  lessThan(any_position, factorial(rows(matrix))) ->
+                                                  isTheSignedProduct(valueAt(summands, numeral(any_position)),
+                                                    at(enumeration, any_position), matrix)
+                                                [by hypothesis with-the-summand-family-summands]
+                                              @the-summand-at-the-position |
+                                                lessThan(position, factorial(rows(matrix))) ->
+                                                isTheSignedProduct(valueAt(summands, numeral(position)),
+                                                  at(enumeration, position), matrix)
+                                                [by apply_at(position) the-summand-law]
+                                              @the-summand-is-a-signed-product |
+                                                isTheSignedProduct(valueAt(summands, numeral(position)),
+                                                  at(enumeration, position), matrix)
+                                                [by modus_ponens the-summand-at-the-position
+                                                  the-position-is-below]
+                                              @specialized-the-listing-permutes-the-position |
+                                                lessThan(position, factorial(rows(matrix))) ->
+                                                permutesTheSegment(at(enumeration, position), rows(matrix))
+                                                [by apply_at(position) the-listing-permutes-each-position]
+                                              @the-position-permutes-the-rows |
+                                                permutesTheSegment(at(enumeration, position), rows(matrix))
+                                                [by modus_ponens
+                                                  specialized-the-listing-permutes-the-position
+                                                  the-position-is-below]
+                                              @the-square-and-the-permutation |
+                                                rows(matrix) = cols(matrix) and
+                                                permutesTheSegment(at(enumeration, position), rows(matrix))
+                                                [by both the-matrix-is-square
+                                                  the-position-permutes-the-rows]
+                                              @the-gathered-facts |
+                                                ((rows(matrix) = cols(matrix) and
+                                                  permutesTheSegment(at(enumeration, position),
+                                                    rows(matrix))) and
+                                                 isTheSignedProduct(valueAt(summands, numeral(position)),
+                                                   at(enumeration, position), matrix))
+                                                [by both the-square-and-the-permutation
+                                                  the-summand-is-a-signed-product]
+                                              @the-classification-at-the-position |
+                                                (forall i: Nat; forall j: Nat;
+                                                   lessThan(i, rows(matrix)) ->
+                                                   lessThan(j, cols(matrix)) ->
+                                                   ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                                    (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                                                ((rows(matrix) = cols(matrix) and
+                                                  permutesTheSegment(at(enumeration, position),
+                                                    rows(matrix))) and
+                                                 isTheSignedProduct(valueAt(summands, numeral(position)),
+                                                   at(enumeration, position), matrix)) ->
+                                                ((at(enumeration, position) = IDENTITY_FN ->
+                                                  isSpecial(valueAt(summands, numeral(position)),
+                                                    rows(matrix))) and
+                                                 (at(enumeration, position) != IDENTITY_FN ->
+                                                  isRest(valueAt(summands, numeral(position)), rows(matrix))))
+                                                [by apply_at(matrix, at(enumeration, position),
+                                                  valueAt(summands, numeral(position)))
+                                                  the-classification-of-a-signed-product]
+                                              // The conclusion applies a guarded term, which a tautology cannot take, so each antecedent is met in turn.
+                                              @the-gathered-classification |
+                                                ((rows(matrix) = cols(matrix) and
+                                                  permutesTheSegment(at(enumeration, position),
+                                                    rows(matrix))) and
+                                                 isTheSignedProduct(valueAt(summands, numeral(position)),
+                                                   at(enumeration, position), matrix)) ->
+                                                ((at(enumeration, position) = IDENTITY_FN ->
+                                                  isSpecial(valueAt(summands, numeral(position)),
+                                                    rows(matrix))) and
+                                                 (at(enumeration, position) != IDENTITY_FN ->
+                                                  isRest(valueAt(summands, numeral(position)), rows(matrix))))
+                                                [by modus_ponens the-classification-at-the-position
+                                                  the-entries-are-classified]
+                                              @conclusion-the-position-is-classified |
+                                                ((at(enumeration, position) = IDENTITY_FN ->
+                                                  isSpecial(valueAt(summands, numeral(position)),
+                                                    rows(matrix))) and
+                                                 (at(enumeration, position) != IDENTITY_FN ->
+                                                  isRest(valueAt(summands, numeral(position)), rows(matrix))))
+                                                [by modus_ponens the-gathered-classification
+                                                  the-gathered-facts]
+                                            }
+                                          @the-position-is-below-implies-the-position-is-classified |
+                                            lessThan(position, factorial(rows(matrix))) ->
+                                            ((at(enumeration, position) = IDENTITY_FN ->
+                                              isSpecial(valueAt(summands, numeral(position)),
+                                                rows(matrix))) and
+                                             (at(enumeration, position) != IDENTITY_FN ->
+                                              isRest(valueAt(summands, numeral(position)), rows(matrix))))
+                                            [by discharge given-the-position-is-below]
+                                        }
+                                      @discharge-position |
+                                        forall position: Nat;
+                                          lessThan(position, factorial(rows(matrix))) ->
+                                          ((at(enumeration, position) = IDENTITY_FN ->
+                                            isSpecial(valueAt(summands, numeral(position)),
+                                              rows(matrix))) and
+                                           (at(enumeration, position) != IDENTITY_FN ->
+                                            isRest(valueAt(summands, numeral(position)), rows(matrix))))
+                                        [by generalize generalize-position]
+                                      @the-identity-permutes-the-rows |
+                                        permutesTheSegment(IDENTITY_FN, rows(matrix))
+                                        [using specialize identityPermutesTheSegment(rows(matrix))]
+                                      @a-position-listing-the-identity-exists |
+                                        exists j: Nat;
+                                          lessThan(j, factorial(rows(matrix))) and
+                                          at(enumeration, j) = IDENTITY_FN
+                                        [using specialize the-listing-lists-every-permutation(
+                                          IDENTITY_FN) the-identity-permutes-the-rows]
+                                      @with-identity-position-identity-position |
+                                        unpack identity_position: Nat from a-position-listing-the-identity-exists {
+                                          @the-identity-position |
+                                            lessThan(identity_position, factorial(rows(matrix))) and
+                                            at(enumeration, identity_position) = IDENTITY_FN
+                                            [by hypothesis with-identity-position-identity-position]
+                                          @the-identity-position-is-below |
+                                            lessThan(identity_position, factorial(rows(matrix)))
+                                            [by and_lhs the-identity-position]
+                                          @the-listing-gives-the-identity-there |
+                                            at(enumeration, identity_position) = IDENTITY_FN
+                                            [by and_rhs the-identity-position]
+                                          @the-classification-at-the-identity-position-law |
+                                            lessThan(identity_position, factorial(rows(matrix))) ->
+                                            ((at(enumeration, identity_position) = IDENTITY_FN ->
+                                              isSpecial(valueAt(summands, numeral(identity_position)),
+                                                rows(matrix))) and
+                                             (at(enumeration, identity_position) != IDENTITY_FN ->
+                                              isRest(valueAt(summands, numeral(identity_position)),
+                                                rows(matrix))))
+                                            [by apply_at(identity_position) discharge-position]
+                                          @the-classification-at-the-identity-position |
+                                            (at(enumeration, identity_position) = IDENTITY_FN ->
+                                             isSpecial(valueAt(summands, numeral(identity_position)),
+                                               rows(matrix))) and
+                                            (at(enumeration, identity_position) != IDENTITY_FN ->
+                                             isRest(valueAt(summands, numeral(identity_position)),
+                                               rows(matrix)))
+                                            [by modus_ponens
+                                              the-classification-at-the-identity-position-law
+                                              the-identity-position-is-below]
+                                          @the-identity-is-special-implication |
+                                            at(enumeration, identity_position) = IDENTITY_FN ->
+                                            isSpecial(valueAt(summands, numeral(identity_position)),
+                                              rows(matrix))
+                                            [by and_lhs the-classification-at-the-identity-position]
+                                          @the-identity-value-is-special |
+                                            isSpecial(valueAt(summands, numeral(identity_position)),
+                                              rows(matrix))
+                                            [by modus_ponens the-identity-is-special-implication
+                                              the-listing-gives-the-identity-there]
+                                          @the-special-value-implication |
+                                            lessThan(identity_position, factorial(rows(matrix))) ->
+                                            isSpecial(valueAt(summands, numeral(identity_position)),
+                                              rows(matrix))
+                                            [using tautology the-identity-value-is-special]
+                                          @generalize-other |
+                                            fix other: Nat {
+                                              @given-other-is-below |
+                                                assume lessThan(other, factorial(rows(matrix))) {
+                                                  @other-is-below |
+                                                    lessThan(other, factorial(rows(matrix)))
+                                                    [by hypothesis given-other-is-below]
+                                                  @specialized-other-is-classified |
+                                                    lessThan(other, factorial(rows(matrix))) ->
+                                                    ((at(enumeration, other) = IDENTITY_FN ->
+                                                      isSpecial(valueAt(summands, numeral(other)),
+                                                        rows(matrix))) and
+                                                     (at(enumeration, other) != IDENTITY_FN ->
+                                                      isRest(valueAt(summands, numeral(other)), rows(matrix))))
+                                                    [by apply_at(other) discharge-position]
+                                                  @other-is-classified |
+                                                    (at(enumeration, other) = IDENTITY_FN ->
+                                                     isSpecial(valueAt(summands, numeral(other)),
+                                                       rows(matrix))) and
+                                                    (at(enumeration, other) != IDENTITY_FN ->
+                                                     isRest(valueAt(summands, numeral(other)), rows(matrix)))
+                                                    [by modus_ponens specialized-other-is-classified
+                                                      other-is-below]
+                                                  @a-non-identity-is-rest |
+                                                    at(enumeration, other) != IDENTITY_FN ->
+                                                    isRest(valueAt(summands, numeral(other)), rows(matrix))
+                                                    [by and_rhs other-is-classified]
+                                                  @given-other-is-ordered-against-the-identity |
+                                                    assume (lessThan(other, identity_position) or
+                                                       lessThan(identity_position, other)) {
+                                                      @other-is-ordered-against-the-identity |
+                                                        lessThan(other, identity_position) or
+                                                        lessThan(identity_position, other)
+                                                        [by hypothesis given-other-is-ordered-against-the-identity]
+                                                      @other-differs-from-the-identity-position |
+                                                        other != identity_position
+                                                        [using specialize aPositionAboveOrBelowAnotherIsDifferent(
+                                                          other, identity_position)
+                                                          other-is-ordered-against-the-identity]
+                                                      @given-other-lists-the-identity |
+                                                        assume at(enumeration, other) = IDENTITY_FN {
+                                                          @other-lists-the-identity |
+                                                            at(enumeration, other) = IDENTITY_FN
+                                                            [by hypothesis given-other-lists-the-identity]
+                                                          @the-two-listings-agree |
+                                                            at(enumeration, other) = at(enumeration, identity_position)
+                                                            [by rewrite the-listing-gives-the-identity-there
+                                                              other-lists-the-identity]
+                                                          @specialized-the-two-positions-agree |
+                                                            lessThan(other, factorial(rows(matrix))) ->
+                                                            lessThan(identity_position, factorial(rows(matrix))) ->
+                                                            at(enumeration, other) =
+                                                              at(enumeration, identity_position) ->
+                                                            other = identity_position
+                                                            [by apply_at(other, identity_position)
+                                                              the-listing-is-injective]
+                                                          @conclusion-the-two-positions-agree |
+                                                            other = identity_position
+                                                            [using tautology specialized-the-two-positions-agree
+                                                              other-is-below the-identity-position-is-below
+                                                              the-two-listings-agree]
+                                                        }
+                                                      @other-does-not-list-the-identity |
+                                                        at(enumeration, other) != IDENTITY_FN
+                                                        [by contradiction given-other-lists-the-identity
+                                                          conclusion-the-two-positions-agree
+                                                          other-differs-from-the-identity-position]
+                                                      @conclusion-the-other-value-is-rest |
+                                                        isRest(valueAt(summands, numeral(other)), rows(matrix))
+                                                        [by modus_ponens a-non-identity-is-rest
+                                                          other-does-not-list-the-identity]
+                                                    }
+                                                  @other-is-ordered-implies-the-value-is-rest |
+                                                    (lessThan(other, identity_position) or
+                                                     lessThan(identity_position, other)) ->
+                                                    isRest(valueAt(summands, numeral(other)), rows(matrix))
+                                                    [by discharge given-other-is-ordered-against-the-identity]
+                                                }
+                                              @other-is-below-implies-the-value-is-rest-when-ordered |
+                                                lessThan(other, factorial(rows(matrix))) ->
+                                                (lessThan(other, identity_position) or
+                                                 lessThan(identity_position, other)) ->
+                                                isRest(valueAt(summands, numeral(other)), rows(matrix))
+                                                [by discharge given-other-is-below]
+                                            }
+                                          @discharge-other |
+                                            forall j: Nat;
+                                              lessThan(j, factorial(rows(matrix))) ->
+                                              (lessThan(j, identity_position) or
+                                               lessThan(identity_position, j)) ->
+                                              isRest(valueAt(summands, numeral(j)), rows(matrix))
+                                            [by generalize generalize-other]
+                                          @the-values-are-classified |
+                                            ((forall j: Nat;
+                                                lessThan(j, factorial(rows(matrix))) ->
+                                                (lessThan(j, identity_position) or
+                                                 lessThan(identity_position, j)) ->
+                                                isRest(valueAt(summands, numeral(j)), rows(matrix))) and
+                                             (lessThan(identity_position, factorial(rows(matrix))) ->
+                                              isSpecial(valueAt(summands, numeral(identity_position)),
+                                                rows(matrix))))
+                                            [by both discharge-other the-special-value-implication]
+                                          @the-sum-law |
+                                            forall any_family: RingMap; forall any_position: Nat;
+                                              (((isRest(ZERO_RING, rows(matrix)) and
+                                                 (forall a, b: Scalar;
+                                                    isRest(a, rows(matrix)) ->
+                                                    isRest(b, rows(matrix)) ->
+                                                    isRest(addRing(a, b), rows(matrix)))) and
+                                                (forall a, b: Scalar;
+                                                   isRest(a, rows(matrix)) ->
+                                                   isSpecial(b, rows(matrix)) ->
+                                                   isSpecial(addRing(a, b), rows(matrix)))) and
+                                               (forall a, b: Scalar;
+                                                  isSpecial(a, rows(matrix)) ->
+                                                  isRest(b, rows(matrix)) ->
+                                                  isSpecial(addRing(a, b), rows(matrix)))) ->
+                                              forall n: Nat;
+                                                ((forall j: Nat;
+                                                    lessThan(j, n) ->
+                                                    (lessThan(j, any_position) or lessThan(any_position, j)) ->
+                                                    isRest(valueAt(any_family, numeral(j)), rows(matrix))) and
+                                                 (lessThan(any_position, n) ->
+                                                  isSpecial(valueAt(any_family, numeral(any_position)),
+                                                    rows(matrix)))) ->
+                                                (lessThan(any_position, n) ->
+                                                 isSpecial(setSum(segment(n), any_family), rows(matrix)))
+                                            [using instantiation theRingSumOverASegmentWithOneSpecialValueIsSpecial(
+                                              (fun a: Scalar => isRest(a, rows(matrix))),
+                                              (fun a: Scalar => isSpecial(a, rows(matrix))))]
+                                          @the-sum-law-at-the-summands |
+                                            (((isRest(ZERO_RING, rows(matrix)) and
+                                               (forall a, b: Scalar;
+                                                  isRest(a, rows(matrix)) ->
+                                                  isRest(b, rows(matrix)) ->
+                                                  isRest(addRing(a, b), rows(matrix)))) and
+                                              (forall a, b: Scalar;
+                                                 isRest(a, rows(matrix)) ->
+                                                 isSpecial(b, rows(matrix)) ->
+                                                 isSpecial(addRing(a, b), rows(matrix)))) and
+                                             (forall a, b: Scalar;
+                                                isSpecial(a, rows(matrix)) ->
+                                                isRest(b, rows(matrix)) ->
+                                                isSpecial(addRing(a, b), rows(matrix)))) ->
+                                            forall n: Nat;
+                                              ((forall j: Nat;
+                                                  lessThan(j, n) ->
+                                                  (lessThan(j, identity_position) or
+                                                   lessThan(identity_position, j)) ->
+                                                  isRest(valueAt(summands, numeral(j)), rows(matrix))) and
+                                               (lessThan(identity_position, n) ->
+                                                isSpecial(valueAt(summands, numeral(identity_position)),
+                                                  rows(matrix)))) ->
+                                              (lessThan(identity_position, n) ->
+                                               isSpecial(setSum(segment(n), summands), rows(matrix)))
+                                            [by apply_at(summands, identity_position) the-sum-law]
+                                          @the-sum-law-at-every-length |
+                                            forall n: Nat;
+                                              ((forall j: Nat;
+                                                  lessThan(j, n) ->
+                                                  (lessThan(j, identity_position) or
+                                                   lessThan(identity_position, j)) ->
+                                                  isRest(valueAt(summands, numeral(j)), rows(matrix))) and
+                                               (lessThan(identity_position, n) ->
+                                                isSpecial(valueAt(summands, numeral(identity_position)),
+                                                  rows(matrix)))) ->
+                                              (lessThan(identity_position, n) ->
+                                               isSpecial(setSum(segment(n), summands), rows(matrix)))
+                                            [by modus_ponens the-sum-law-at-the-summands
+                                              the-sums-are-classified]
+                                          @the-sum-law-at-the-factorial |
+                                            ((forall j: Nat;
+                                                lessThan(j, factorial(rows(matrix))) ->
+                                                (lessThan(j, identity_position) or
+                                                 lessThan(identity_position, j)) ->
+                                                isRest(valueAt(summands, numeral(j)), rows(matrix))) and
+                                             (lessThan(identity_position, factorial(rows(matrix))) ->
+                                              isSpecial(valueAt(summands, numeral(identity_position)),
+                                                rows(matrix)))) ->
+                                            (lessThan(identity_position, factorial(rows(matrix))) ->
+                                             isSpecial(
+                                               setSum(segment(factorial(rows(matrix))), summands),
+                                               rows(matrix)))
+                                            [by apply_at(factorial(rows(matrix)))
+                                              the-sum-law-at-every-length]
+                                          @the-sum-is-special |
+                                            isSpecial(
+                                              setSum(segment(factorial(rows(matrix))), summands),
+                                              rows(matrix))
+                                            [using tautology the-sum-law-at-the-factorial
+                                              the-values-are-classified the-identity-position-is-below]
+                                          @conclusion-the-determinant-is-special-at-the-identity |
+                                            isSpecial(determinant(matrix), rows(matrix))
+                                            [by rewrite the-determinant-is-the-sum-of-summands
+                                              the-sum-is-special]
+                                        }
+                                      @conclusion-the-determinant-is-special-at-summands |
+                                        isSpecial(determinant(matrix), rows(matrix))
+                                        [by unpacked with-identity-position-identity-position]
+                                    }
+                                  @conclusion-the-determinant-is-special-at-enumeration |
+                                    isSpecial(determinant(matrix), rows(matrix))
+                                    [by unpacked with-the-summand-family-summands]
+                                }
+                              @conclusion-the-determinant-is-special |
+                                isSpecial(determinant(matrix), rows(matrix))
+                                [by unpacked with-listing-enumeration]
+                            }
+                          @the-entries-are-classified-implies-the-determinant-is-special |
+                            (forall i: Nat; forall j: Nat;
+                               lessThan(i, rows(matrix)) ->
+                               lessThan(j, cols(matrix)) ->
+                               ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                                (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                            isSpecial(determinant(matrix), rows(matrix))
+                            [by discharge given-the-entries-are-classified]
+                        }
+                      @negation-preserves-the-rest-implies-the-entries-imply-the-determinant-is-special |
+                        (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+                        (forall i: Nat; forall j: Nat;
+                           lessThan(i, rows(matrix)) ->
+                           lessThan(j, cols(matrix)) ->
+                           ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                            (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                        isSpecial(determinant(matrix), rows(matrix))
+                        [by discharge given-negation-preserves-the-rest]
+                    }
+                  @the-products-with-an-off-diagonal-entry-are-rest-implies-negation-implies-the-determinant-is-special |
+                    (forall f: RingMap; forall n: Nat;
+                       ((forall j: Nat;
+                           lessThan(j, n) ->
+                           (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                            isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                        (exists j: Nat;
+                           lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+                       isRest(setProduct(segment(n), f), n)) ->
+                    (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+                    (forall i: Nat; forall j: Nat;
+                       lessThan(i, rows(matrix)) ->
+                       lessThan(j, cols(matrix)) ->
+                       ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                        (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                    isSpecial(determinant(matrix), rows(matrix))
+                    [by discharge given-the-products-with-an-off-diagonal-entry-are-rest]
+                }
+              @the-products-of-diagonal-entries-are-special-implies-the-determinant-is-special |
+                (forall f: RingMap; forall n: Nat;
+                   (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+                   isSpecial(setProduct(segment(n), f), n)) ->
+                (forall f: RingMap; forall n: Nat;
+                   ((forall j: Nat;
+                       lessThan(j, n) ->
+                       (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                        isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                    (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+                   isRest(setProduct(segment(n), f), n)) ->
+                (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+                (forall i: Nat; forall j: Nat;
+                   lessThan(i, rows(matrix)) ->
+                   lessThan(j, cols(matrix)) ->
+                   ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                    (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+                isSpecial(determinant(matrix), rows(matrix))
+                [by discharge given-the-products-of-diagonal-entries-are-special]
+            }
+          @the-sums-are-classified-implies-the-determinant-is-special |
+            (((isRest(ZERO_RING, rows(matrix)) and
+               (forall a, b: Scalar;
+                  isRest(a, rows(matrix)) ->
+                  isRest(b, rows(matrix)) ->
+                  isRest(addRing(a, b), rows(matrix)))) and
+              (forall a, b: Scalar;
+                 isRest(a, rows(matrix)) ->
+                 isSpecial(b, rows(matrix)) ->
+                 isSpecial(addRing(a, b), rows(matrix)))) and
+             (forall a, b: Scalar;
+                isSpecial(a, rows(matrix)) ->
+                isRest(b, rows(matrix)) ->
+                isSpecial(addRing(a, b), rows(matrix)))) ->
+            (forall f: RingMap; forall n: Nat;
+               (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+               isSpecial(setProduct(segment(n), f), n)) ->
+            (forall f: RingMap; forall n: Nat;
+               ((forall j: Nat;
+                   lessThan(j, n) ->
+                   (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                    isOffTheDiagonal(valueAt(f, numeral(j))))) and
+                (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+               isRest(setProduct(segment(n), f), n)) ->
+            (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+            (forall i: Nat; forall j: Nat;
+               lessThan(i, rows(matrix)) ->
+               lessThan(j, cols(matrix)) ->
+               ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+                (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+            isSpecial(determinant(matrix), rows(matrix))
+            [by discharge given-the-sums-are-classified]
+        }
+      @the-matrix-is-square-implies-the-determinant-is-special |
+        rows(matrix) = cols(matrix) ->
+        (((isRest(ZERO_RING, rows(matrix)) and
+           (forall a, b: Scalar;
+              isRest(a, rows(matrix)) ->
+              isRest(b, rows(matrix)) ->
+              isRest(addRing(a, b), rows(matrix)))) and
+          (forall a, b: Scalar;
+             isRest(a, rows(matrix)) ->
+             isSpecial(b, rows(matrix)) ->
+             isSpecial(addRing(a, b), rows(matrix)))) and
+         (forall a, b: Scalar;
+            isSpecial(a, rows(matrix)) ->
+            isRest(b, rows(matrix)) ->
+            isSpecial(addRing(a, b), rows(matrix)))) ->
+        (forall f: RingMap; forall n: Nat;
+           (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+           isSpecial(setProduct(segment(n), f), n)) ->
+        (forall f: RingMap; forall n: Nat;
+           ((forall j: Nat;
+               lessThan(j, n) ->
+               (isOnTheDiagonal(valueAt(f, numeral(j))) or
+                isOffTheDiagonal(valueAt(f, numeral(j))))) and
+            (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+           isRest(setProduct(segment(n), f), n)) ->
+        (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+        (forall i: Nat; forall j: Nat;
+           lessThan(i, rows(matrix)) ->
+           lessThan(j, cols(matrix)) ->
+           ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+            (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+        isSpecial(determinant(matrix), rows(matrix))
+        [by discharge given-the-matrix-is-square]
+    }
+  @conclusion |
+    forall matrix: Mat;
+      rows(matrix) = cols(matrix) ->
+      (((isRest(ZERO_RING, rows(matrix)) and
+         (forall a, b: Scalar;
+            isRest(a, rows(matrix)) ->
+            isRest(b, rows(matrix)) ->
+            isRest(addRing(a, b), rows(matrix)))) and
+        (forall a, b: Scalar;
+           isRest(a, rows(matrix)) ->
+           isSpecial(b, rows(matrix)) ->
+           isSpecial(addRing(a, b), rows(matrix)))) and
+       (forall a, b: Scalar;
+          isSpecial(a, rows(matrix)) ->
+          isRest(b, rows(matrix)) ->
+          isSpecial(addRing(a, b), rows(matrix)))) ->
+      (forall f: RingMap; forall n: Nat;
+         (forall j: Nat; lessThan(j, n) -> isOnTheDiagonal(valueAt(f, numeral(j)))) ->
+         isSpecial(setProduct(segment(n), f), n)) ->
+      (forall f: RingMap; forall n: Nat;
+         ((forall j: Nat;
+             lessThan(j, n) ->
+             (isOnTheDiagonal(valueAt(f, numeral(j))) or
+              isOffTheDiagonal(valueAt(f, numeral(j))))) and
+          (exists j: Nat; lessThan(j, n) and isOffTheDiagonal(valueAt(f, numeral(j))))) ->
+         isRest(setProduct(segment(n), f), n)) ->
+      (forall a: Scalar; forall n: Nat; isRest(a, n) -> isRest(neg(a), n)) ->
+      (forall i: Nat; forall j: Nat;
+         lessThan(i, rows(matrix)) ->
+         lessThan(j, cols(matrix)) ->
+         ((i = j -> isOnTheDiagonal(entry(matrix, i, j))) and
+          (i != j -> isOffTheDiagonal(entry(matrix, i, j))))) ->
+      isSpecial(determinant(matrix), rows(matrix))
+    [by generalize generalize-matrix]
+qed
