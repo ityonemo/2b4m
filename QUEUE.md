@@ -33,7 +33,7 @@ that wave and the entries of a wave run as a swarm. The entries appear in wave o
 
 | wave | entries |
 |---|---|
-| 1 | the ℝ/ℂ topology and the topology remnants; ideals; direct sums, tensor products and length; multivariate polynomials; cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
+| 1 | the ℝ/ℂ topology and the topology remnants; ideals; multivariate polynomials; cyclotomic polynomials, splitting fields and roots of unity; residue classes that carry their modulus; unconditional sums, ℝ≥0∞ and normed spaces; vectors that carry their length; matrices and determinants; measure foundations (σ-algebras, measures, measurable functions, outer measures; design: `MEASURE.md`) |
 | 2 | finite Galois theory (what remains: the finite-dimensionality of a finite group's fixed-field extension, inclusion reversal over varying subgroups and intermediate fields, and the normal-subgroup half); infinite Galois theory and profinite groups; the quotient sort K[x]/(g) and splitting-field existence; the Lebesgue integral and its convergence theorems and the gauge integral (in parallel); multivariate substitution and the homogeneous pieces (after the shared-structure survey); matrices acting on vectors; valuations; localization; inner products and the Fréchet derivative; matrix norms |
 | 3 | the Bochner integral; Haar measure; the choice-free Haar and Riesz integrals; p-adics; number fields; schemes and abelian categories |
 | 4 | the abstract integral; the Riemann, Lebesgue and gauge integral bridge |
@@ -140,10 +140,6 @@ Wave 1, partly built. Depends on: submodules as objects. Unlocks: about 55 rows 
 
 Still open: cardinality of an ideal.
 
-## Then: std: direct sums, tensor products and the length of modules
-
-Wave 1, partly built. Depends on: submodules as objects, finite sums and products over a finite set. Unlocks: about 25 rows (`module/direct-sum`, `module/tensor-product`, `ring/tensor-product`, `module/length`).
-
 ## Then: std: multivariate polynomials, substitution and evaluation
 
 Wave 1 for what is built (evaluation and the target-ring development); wave 2 for substitution and the homogeneous and general-variable pieces (user, 2026-12-29): no wave 2 entry depends on them, the polynomial-matrix foundation showed no generic recipe exists (an instance is a copy), and the shared-structure survey that follows wave 1 should settle the shape before a second copy is written. Partly built. Depends on: finite sums and products over a finite set. Unlocks: about 45 rows (`polynomial/multivariate`, `mvpolynomial/core`, `polynomial/algebra-eval`, `mvpolynomial/homogeneous`).
@@ -192,7 +188,7 @@ Determinant over the SET of all permutations (user 2026-12-29: reuse the Tychono
 
 Wave 1, partly built. Depends on: the matrix convention, finite sums and products over a finite set. Unlocks: about 150 rows (`matrix/*`).
 
-Remaining, in order: `adj(A) A = det(A) I` (it needs the cofactor of the transpose), a matrix inverse notion (std has none), the block-triangular case, the characteristic polynomial and the conjugate. The GRH determinant reads row σ(i), column i while the Leibniz sum reads row i, column σ(i), so the bridge by the inverse permutation and a determinant statement not tied to a listing are wanted. Reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
+Remaining, besides the items below: reconcile the GAPS path `std/matrix.b4m` with the `std/mat*` files. Engine trap: a guarded oper applied inside a definition-clause body is not checked, so a clause using `setSum` carries `isFinite` as its leading conjunct. A `[using specialize ...]` or `[using tautology ...]` step whose conclusion contains a guarded `setSum`, `setProduct`, `leibnizSum` or `determinant` fails strictly with an unproved obligation (PAINPOINT 97): the working route is `cite`, `apply_at`, `and_lhs`/`and_rhs`, `modus_ponens`, and the review flags three consecutive `modus_ponens` steps, so state a lemma with one conjunction as its hypothesis and build the conjunction with `both`.
 
 Remaining: the determinant over the set of all permutations (through `embedFn`, the injection of `Fn` into `Element` of PINNED #26), the degree and monic leading term of the characteristic polynomial, its value on a diagonal matrix, its invariance under similarity (a polynomial restatement of `similar.b4m`), and Cayley-Hamilton (evaluating a polynomial at a matrix, and the adjugate of `xI - A` as a polynomial with matrix coefficients).
 
