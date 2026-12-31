@@ -1,0 +1,374 @@
+// std/ring/polynomial/domain.b4m — R[x] OVER AN INTEGRAL DOMAIN R.
+//
+// `std/ring/polynomial/leading.b4m` proves the leading-coefficient step of a product with no
+// claim that a coefficient is nonzero. This file is the integral-domain step: over a coefficient
+// ring with `std/ring/integral-domain.b4m`'s two axioms (no zero divisors, `1 ≠ 0`), the leading
+// coefficient of a product of nonzero polynomials is the product of the leading coefficients and
+// is nonzero, so
+//
+//   * the degree of a product is the sum of the degrees;
+//   * a product of nonzero polynomials is nonzero, so R[x] has no zero divisors;
+//   * R[x] is itself an integral domain, so multiplicative cancellation holds for its nonzero
+//     elements.
+//
+// A carrier models `std/ring/polynomial.b4m` and the two domain axioms in one block, the ring
+// polynomial's names at `ring_poly` and the axioms at `integral_domain`. The coefficient ring's
+// `ring.Ring` is the sort the polynomial theory and the domain share.
+//
+// WHAT THIS FILE DOES NOT STATE. A bound on the number of roots needs the factor theorem, which
+// divides by a linear factor; the ring-level polynomial theory has no division, and a division by
+// a linear factor that is not monic needs an inverse of its leading coefficient. So root counting
+// stays over a field (`std/field/polynomial/zero-count.b4m`).
+
+theory ring_poly <<< "std/ring/polynomial.b4m"
+theory integral_domain <<< "std/ring/integral-domain.b4m" // the model keys on its names
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory peano <<< "std/peano.b4m"
+
+sort Poly = ring_poly.Poly
+sort Ring = ring_poly.Ring
+
+const ZERO = ring_poly.ZERO
+const ONE = ring_poly.ONE
+const ZERO_RING = ring_poly.ZERO_RING
+const ONE_RING = ring_poly.ONE_RING
+const ZERO_NAT = peano.ZERO
+
+oper add = ring_poly.add
+oper mul = ring_poly.mul
+oper neg = ring_poly.neg
+oper mulRing = ring_poly.mulRing
+oper coeff = ring_poly.coeff
+oper degree = ring_poly.degree
+oper addNat = peano.add
+
+pred hasDegreeAtMost = ring_poly.hasDegreeAtMost
+
+fact addIsAssociative = ring_poly.addIsAssociative
+fact addIsCommutative = ring_poly.addIsCommutative
+fact addZeroLeft = ring_poly.addZeroLeft
+fact addNegLeft = ring_poly.addNegLeft
+fact mulIsAssociative = ring_poly.mulIsAssociative
+fact mulOneLeft = ring_poly.mulOneLeft
+fact mulOneRight = ring_poly.mulOneRight
+fact mulDistributesOverAddLeft = ring_poly.mulDistributesOverAddLeft
+fact mulDistributesOverAddRight = ring_poly.mulDistributesOverAddRight
+fact degreeIsALeadingIndex = ring_poly.degreeIsALeadingIndex
+fact degreeBoundsTheCoefficients = ring_poly.degreeBoundsTheCoefficients
+fact degreeIsUnique = ring_poly.degreeIsUnique
+fact aNonvanishingCoefficientMakesItNonzero = ring_poly.aNonvanishingCoefficientMakesItNonzero
+fact theProductsLeadingCoefficient = ring_poly.theProductsLeadingCoefficient
+fact theDegreeSumBoundsTheProduct = ring_poly.theDegreeSumBoundsTheProduct
+fact noZeroDivisors = integral_domain.noZeroDivisors
+fact oneNotZero = integral_domain.oneNotZero
+
+// What this file proves:
+
+intheory aProductOfNonzerosKeepsItsLeadingCoefficient
+intheory aProductOfNonzerosIsNonzero
+intheory degreeOfAProduct
+intheory polynomialsHaveNoZeroDivisors
+intheory theUnitPolynomialIsNotZero
+intheory cancelMulLeft
+intheory cancelMulRight
+
+// R[x] over a domain is a domain: the ring's axioms are the polynomial ring's own, and the two
+// domain axioms are the theorems below.
+model PolyIsAnIntegralDomain {
+  ring.Ring: Poly
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: neg
+  ring.addIsAssociative <- addIsAssociative
+  ring.addIsCommutative <- addIsCommutative
+  ring.addZeroLeft <- addZeroLeft
+  ring.addNegLeft <- addNegLeft
+  ring.mulIsAssociative <- mulIsAssociative
+  ring.mulOneLeft <- mulOneLeft
+  ring.mulOneRight <- mulOneRight
+  ring.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulDistributesOverAddRight
+  integral_domain.noZeroDivisors <- polynomialsHaveNoZeroDivisors
+  integral_domain.oneNotZero <- theUnitPolynomialIsNotZero
+}
+
+// THE LEADING COEFFICIENT OF A PRODUCT. Each factor is bounded by its degree and keeps its
+// leading coefficient; the product's coefficient at the degree sum is the product of those two,
+// which the domain's zero-divisor condition keeps nonzero.
+theorem aProductOfNonzerosKeepsItsLeadingCoefficient:
+  forall p, q: Poly;
+    (not (p = ZERO)) ->
+    (not (q = ZERO)) ->
+    (coeff(mul(p, q), addNat(degree(p), degree(q))) =
+       mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+     (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @given-p-nonzero |
+            assume not (p = ZERO) {
+              @p-nonzero |
+                not (p = ZERO)
+                [by hypothesis given-p-nonzero]
+              @given-q-nonzero |
+                assume not (q = ZERO) {
+                  @q-nonzero |
+                    not (q = ZERO)
+                    [by hypothesis given-q-nonzero]
+                  @p-bounded |
+                    hasDegreeAtMost(p, degree(p))
+                    [using specialize degreeBoundsTheCoefficients(p) p-nonzero]
+                  @q-bounded |
+                    hasDegreeAtMost(q, degree(q))
+                    [using specialize degreeBoundsTheCoefficients(q) q-nonzero]
+                  @p-leads |
+                    not (coeff(p, degree(p)) = ZERO_RING)
+                    [using specialize degreeIsALeadingIndex(p) p-nonzero]
+                  @q-leads |
+                    not (coeff(q, degree(q)) = ZERO_RING)
+                    [using specialize degreeIsALeadingIndex(q) q-nonzero]
+                  @the-leading-product |
+                    coeff(mul(p, q), addNat(degree(p), degree(q))) =
+                      mulRing(coeff(p, degree(p)), coeff(q, degree(q)))
+                    [using specialize theProductsLeadingCoefficient(p, q, degree(p), degree(q))
+                      p-bounded q-bounded]
+                  @the-domain-has-no-zero-divisors |
+                    mulRing(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_RING ->
+                    (coeff(p, degree(p)) = ZERO_RING or coeff(q, degree(q)) = ZERO_RING)
+                    [using specialize noZeroDivisors(coeff(p, degree(p)), coeff(q, degree(q)))]
+                  @the-leading-product-survives |
+                    not (mulRing(coeff(p, degree(p)), coeff(q, degree(q))) = ZERO_RING)
+                    [using tautology the-domain-has-no-zero-divisors p-leads q-leads]
+                  @the-products-coefficient-survives |
+                    not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)
+                    [by rewrite the-leading-product the-leading-product-survives]
+                  @conclusion-the-leading-coefficient-is-the-surviving-product |
+                    coeff(mul(p, q), addNat(degree(p), degree(q))) =
+                      mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+                    (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING))
+                    [using tautology the-leading-product the-products-coefficient-survives]
+                }
+              @q-nonzero-implies-the-leading-coefficient |
+                (not (q = ZERO)) ->
+                (coeff(mul(p, q), addNat(degree(p), degree(q))) =
+                   mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+                 (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)))
+                [by discharge given-q-nonzero]
+            }
+          @p-nonzero-implies-the-leading-coefficient |
+            (not (p = ZERO)) ->
+            (not (q = ZERO)) ->
+            (coeff(mul(p, q), addNat(degree(p), degree(q))) =
+               mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+             (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)))
+            [by discharge given-p-nonzero]
+        }
+      @discharge-q |
+        forall q: Poly;
+          (not (p = ZERO)) ->
+          (not (q = ZERO)) ->
+          (coeff(mul(p, q), addNat(degree(p), degree(q))) =
+             mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+           (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly;
+      (not (p = ZERO)) ->
+      (not (q = ZERO)) ->
+      (coeff(mul(p, q), addNat(degree(p), degree(q))) =
+         mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+       (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)))
+    [by generalize generalize-p]
+qed
+
+// A PRODUCT OF NONZEROS IS NONZERO: its coefficient at the degree sum survives.
+theorem aProductOfNonzerosIsNonzero:
+  forall p, q: Poly; (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @given-p-nonzero |
+            assume not (p = ZERO) {
+              @p-nonzero |
+                not (p = ZERO)
+                [by hypothesis given-p-nonzero]
+              @given-q-nonzero |
+                assume not (q = ZERO) {
+                  @q-nonzero |
+                    not (q = ZERO)
+                    [by hypothesis given-q-nonzero]
+                  @the-leading-coefficient |
+                    coeff(mul(p, q), addNat(degree(p), degree(q))) =
+                      mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+                    (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING))
+                    [using specialize aProductOfNonzerosKeepsItsLeadingCoefficient(p, q) p-nonzero
+                      q-nonzero]
+                  @the-coefficient-survives |
+                    not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)
+                    [using tautology the-leading-coefficient]
+                  @conclusion-the-product-is-nonzero |
+                    not (mul(p, q) = ZERO)
+                    [using specialize aNonvanishingCoefficientMakesItNonzero(mul(p, q),
+                      addNat(degree(p), degree(q))) the-coefficient-survives]
+                }
+              @q-nonzero-implies-the-product-is-nonzero |
+                (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+                [by discharge given-q-nonzero]
+            }
+          @p-nonzero-implies-the-product-is-nonzero |
+            (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+            [by discharge given-p-nonzero]
+        }
+      @discharge-q |
+        forall q: Poly; (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+    [by generalize generalize-p]
+qed
+
+// THE DEGREE OF A PRODUCT is the sum of the degrees. `degreeIsUnique` needs the product nonzero,
+// its coefficient at the degree sum surviving, and the degree sum bounding it.
+theorem degreeOfAProduct:
+  forall p, q: Poly;
+    (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = addNat(degree(p), degree(q))
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @given-p-nonzero |
+            assume not (p = ZERO) {
+              @p-nonzero |
+                not (p = ZERO)
+                [by hypothesis given-p-nonzero]
+              @given-q-nonzero |
+                assume not (q = ZERO) {
+                  @q-nonzero |
+                    not (q = ZERO)
+                    [by hypothesis given-q-nonzero]
+                  @p-bounded |
+                    hasDegreeAtMost(p, degree(p))
+                    [using specialize degreeBoundsTheCoefficients(p) p-nonzero]
+                  @q-bounded |
+                    hasDegreeAtMost(q, degree(q))
+                    [using specialize degreeBoundsTheCoefficients(q) q-nonzero]
+                  @the-product-is-nonzero |
+                    not (mul(p, q) = ZERO)
+                    [using specialize aProductOfNonzerosIsNonzero(p, q) p-nonzero q-nonzero]
+                  @the-leading-coefficient |
+                    coeff(mul(p, q), addNat(degree(p), degree(q))) =
+                      mulRing(coeff(p, degree(p)), coeff(q, degree(q))) and
+                    (not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING))
+                    [using specialize aProductOfNonzerosKeepsItsLeadingCoefficient(p, q) p-nonzero
+                      q-nonzero]
+                  @the-coefficient-survives |
+                    not (coeff(mul(p, q), addNat(degree(p), degree(q))) = ZERO_RING)
+                    [using tautology the-leading-coefficient]
+                  @the-product-is-bounded |
+                    hasDegreeAtMost(mul(p, q), addNat(degree(p), degree(q)))
+                    [using specialize theDegreeSumBoundsTheProduct(p, q, degree(p), degree(q))
+                      p-bounded q-bounded]
+                  @the-degree-sum-is-the-degree |
+                    addNat(degree(p), degree(q)) = degree(mul(p, q))
+                    [using specialize degreeIsUnique(mul(p, q), addNat(degree(p), degree(q)))
+                      the-product-is-nonzero the-coefficient-survives the-product-is-bounded]
+                  @the-degree-sum-is-the-degree-flipped |
+                    degree(mul(p, q)) = addNat(degree(p), degree(q))
+                    [by symmetry the-degree-sum-is-the-degree]
+                }
+              @q-nonzero-implies-the-degrees-add |
+                (not (q = ZERO)) -> degree(mul(p, q)) = addNat(degree(p), degree(q))
+                [by discharge given-q-nonzero]
+            }
+          @p-nonzero-implies-the-degrees-add |
+            (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = addNat(degree(p), degree(q))
+            [by discharge given-p-nonzero]
+        }
+      @discharge-q |
+        forall q: Poly;
+          (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = addNat(degree(p), degree(q))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly;
+      (not (p = ZERO)) -> (not (q = ZERO)) -> degree(mul(p, q)) = addNat(degree(p), degree(q))
+    [by generalize generalize-p]
+qed
+
+// R[x] HAS NO ZERO DIVISORS: the contrapositive of the product of nonzeros being nonzero.
+theorem polynomialsHaveNoZeroDivisors: forall p, q: Poly; mul(p, q) = ZERO -> (p = ZERO or q = ZERO)
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @nonzeros-multiply-to-a-nonzero |
+            (not (p = ZERO)) -> (not (q = ZERO)) -> (not (mul(p, q) = ZERO))
+            [using specialize aProductOfNonzerosIsNonzero(p, q)]
+          @conclusion-a-vanishing-product-has-a-zero-factor |
+            mul(p, q) = ZERO -> (p = ZERO or q = ZERO)
+            [using tautology nonzeros-multiply-to-a-nonzero]
+        }
+      @discharge-q |
+        forall q: Poly; mul(p, q) = ZERO -> (p = ZERO or q = ZERO)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Poly; mul(p, q) = ZERO -> (p = ZERO or q = ZERO)
+    [by generalize generalize-p]
+qed
+
+// 1 ≠ 0 IN R[x]: the constant coefficients of 1 and 0 are 1 and 0 of R.
+theorem theUnitPolynomialIsNotZero: ONE != ZERO
+proof
+  @given-the-unit-is-zero |
+    assume ONE = ZERO {
+      @the-unit-is-zero |
+        ONE = ZERO
+        [by hypothesis given-the-unit-is-zero]
+      @the-unit-coefficient |
+        coeff(ONE, ZERO_NAT) = ONE_RING
+        [using theory(ring_poly) onePolyCoeffZero]
+      @the-zero-coefficient |
+        coeff(ZERO, ZERO_NAT) = ZERO_RING
+        [using specialize ring_poly.zeroPolyCoeff(ZERO_NAT)]
+      @the-unit-coefficient-is-zero |
+        coeff(ONE, ZERO_NAT) = ZERO_RING
+        [by rewrite the-unit-is-zero the-zero-coefficient]
+      @the-ring-unit-is-zero |
+        ONE_RING = ZERO_RING
+        [by rewrite the-unit-coefficient the-unit-coefficient-is-zero]
+      @conclusion-the-ring-unit-is-not-zero |
+        ONE_RING != ZERO_RING
+        [by cite oneNotZero]
+    }
+  @conclusion |
+    ONE != ZERO
+    [by contradiction given-the-unit-is-zero the-ring-unit-is-zero
+      conclusion-the-ring-unit-is-not-zero]
+qed
+
+// CANCELLATION from the left, read off R[x] being a domain.
+theorem cancelMulLeft: forall p, q, r: Poly; (not (p = ZERO)) -> mul(p, q) = mul(p, r) -> q = r
+proof
+  @conclusion |
+    forall p, q, r: Poly; (not (p = ZERO)) -> mul(p, q) = mul(p, r) -> q = r
+    [using model(PolyIsAnIntegralDomain) integral_domain.cancelMulLeft]
+qed
+
+// CANCELLATION from the right.
+theorem cancelMulRight: forall p, q, r: Poly; (not (p = ZERO)) -> mul(q, p) = mul(r, p) -> q = r
+proof
+  @conclusion |
+    forall p, q, r: Poly; (not (p = ZERO)) -> mul(q, p) = mul(r, p) -> q = r
+    [using model(PolyIsAnIntegralDomain) integral_domain.cancelMulRight]
+qed
