@@ -1,0 +1,561 @@
+// std/theories/galois/cyclotomic-character/polynomial-field.b4m — Element[x] as a model of F[x].
+//
+// `Element` is a field (`ElementIsACommutativeField`), so every theorem `std/field/polynomial.b4m`
+// proves about F[x] is a theorem about `ElementPoly`. This file declares the run families that
+// F[x]'s proofs induct on (`cappedRun`, `tripleTerm`, `tripleRow`, `tripleDiagonal`, `tripleTriangle`,
+// `tripleRows`), whose index arithmetic is the total `monus`, and the model `ElementPolyIsAFieldPoly`
+// that carries the coefficient field, the polynomial layer, the natural power of
+// `std/theories/galois/cyclotomic-character.b4m` and the monoid of coefficient families to F[x].
+
+theory field <<< "std/field.b4m" // the model keys on its names
+theory field_poly <<< "std/field/polynomial.b4m" // the model keys on its names
+theory field_power <<< "std/field/power.b4m" // the model keys on its names
+theory ring <<< "std/ring.b4m" // the model keys on its names
+theory commutative <<< "std/ring/commutative.b4m" // the model keys on its names
+theory monoid_ring <<< "std/set/monoid/ring.b4m" // the model keys on its names
+theory ring_poly <<< "std/ring/polynomial.b4m" // the model keys on its names
+theory ordering <<< "std/peano/ordering.b4m" // the model keys on its names
+theory polynomial <<< "std/theories/galois/cyclotomic-character/polynomial.b4m"
+theory monoid <<< "std/theories/galois/cyclotomic-character/monoid.b4m" // the model keys on its names
+theory automorphism <<< "std/theories/galois/automorphism.b4m"
+theory peano <<< "std/peano.b4m"
+
+sort Element = automorphism.Element
+sort Nat = peano.Nat
+sort ElementPoly = polynomial.ElementPoly
+sort ElementMap = monoid.ElementMap
+
+oper monusNat = peano.monus
+
+const ZERO_ELEMENT = automorphism.ZERO
+const ZERO_NAT = peano.ZERO
+const ZERO = polynomial.ZERO
+const ONE = polynomial.ONE
+
+oper coeff = polynomial.coeff
+oper add = polynomial.add
+oper neg = polynomial.neg
+oper mul = polynomial.mul
+oper monomial = polynomial.monomial
+oper degree = polynomial.degree
+oper convolution = polynomial.convolution
+oper evalUpTo = polynomial.evalUpTo
+oper power = polynomial.power
+
+pred hasDegreeAtMost = polynomial.hasDegreeAtMost
+pred isZeroOf = polynomial.isZeroOf
+
+oper valueAtElementMap = monoid.valueAt
+oper listingSumElementMap = monoid.listingSum
+oper listingProductElementMap = monoid.listingProduct
+oper setSumElementMap = monoid.setSum
+oper setProductElementMap = monoid.setProduct
+
+fact elementPolyExtensionality = polynomial.elementPolyExtensionality
+fact zeroCoeff = polynomial.zeroCoeff
+fact oneCoeffZero = polynomial.oneCoeffZero
+fact oneCoeffHigher = polynomial.oneCoeffHigher
+fact oneIsTheUnitMonomial = polynomial.oneIsTheUnitMonomial
+fact degreeIsALeadingIndex = polynomial.degreeIsALeadingIndex
+fact degreeBoundsTheCoefficients = polynomial.degreeBoundsTheCoefficients
+
+// -- the run families a transferred proof mentions -----------------------------------------
+// F[x] declares these because `std/commutative/polynomial.b4m`'s proofs induct on them (the sum
+// reversal behind commutativity, the triple sums behind associativity). A model must map
+// every symbol a transferred proof names, so Element[x] declares them too. The index
+// arithmetic the triple sums need is `monus`, which is total.
+// The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
+// l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
+// Every index the arm reads is `peano.prev(n)`, the predecessor of the parameter `n`: the
+// recursive call, `coeff(q, ·)`, and `monus(gap, ·)` all take it.
+// `monus` is total, so it owes nothing beyond `peano.prev`'s own guard, which the arm's
+// condition discharges.
+
+oper cappedRun(q: ElementPoly, r: ElementPoly, gap: Nat, n: Nat) => Element:
+  cappedRun(q, r, gap, ZERO_NAT) = ZERO_ELEMENT;
+  cappedRun(q, r, gap, n) =
+      automorphism.add(cappedRun(q, r, gap, peano.prev(n)),
+        automorphism.mul(coeff(q, peano.prev(n)), coeff(r, monusNat(gap, peano.prev(n)))))
+    when n != ZERO_NAT.
+  termination(peano): _, {cappedRunIsGrounded, cappedRunElementPolyGrounded}
+oper tripleTerm(p: ElementPoly, q: ElementPoly, r: ElementPoly, i: Nat, j: Nat, k: Nat) => Element =
+  automorphism.mul(automorphism.mul(coeff(p, j), coeff(q, k)),
+    coeff(r, monusNat(monusNat(i, j), k)))
+
+// The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which
+// the l-value rule requires of a recursive definition — the descent must be readable on the
+// RIGHT. Both the accumulated sum and the added term read the current index as
+// `peano.prev(n)`, the predecessor of the parameter `n`.
+
+oper tripleRow(p: ElementPoly, q: ElementPoly, r: ElementPoly, i: Nat, j: Nat, n: Nat) => Element:
+  tripleRow(p, q, r, i, j, ZERO_NAT) = ZERO_ELEMENT;
+  tripleRow(p, q, r, i, j, n) =
+      automorphism.add(tripleRow(p, q, r, i, j, peano.prev(n)),
+        tripleTerm(p, q, r, i, j, peano.prev(n)))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleRowIsGrounded, tripleRowElementPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires — the descent must
+// be readable on the RIGHT. Three places read the current index as `peano.prev(n)`, the
+// predecessor of the parameter `n`: the accumulated sum, the term's own index, and the index
+// inside `monus`.
+//
+// `monus` is TOTAL (it floors at zero), so `monus(m, peano.prev(n))` owes nothing beyond
+// `peano.prev(n)`'s own `n != ZERO_NAT`, which the arm's guard supplies.
+
+oper tripleDiagonal(
+  p: ElementPoly,
+  q: ElementPoly,
+  r: ElementPoly,
+  i: Nat,
+  m: Nat,
+  n: Nat) => Element:
+  tripleDiagonal(p, q, r, i, m, ZERO_NAT) = ZERO_ELEMENT;
+  tripleDiagonal(p, q, r, i, m, n) =
+      automorphism.add(tripleDiagonal(p, q, r, i, m, peano.prev(n)),
+        tripleTerm(p, q, r, i, peano.prev(n), monusNat(m, peano.prev(n))))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleDiagonalIsGrounded, tripleDiagonalElementPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires. The payload's two
+// indices move DIFFERENTLY: the accumulated triangle steps back to `peano.prev(n)`, but the
+// anti-diagonal's LENGTH is the parameter `n` itself, taken plain rather than as
+// `peano.succ(peano.prev(n))`.
+
+oper tripleTriangle(p: ElementPoly, q: ElementPoly, r: ElementPoly, i: Nat, n: Nat) => Element:
+  tripleTriangle(p, q, r, i, ZERO_NAT) = ZERO_ELEMENT;
+  tripleTriangle(p, q, r, i, n) =
+      automorphism.add(tripleTriangle(p, q, r, i, peano.prev(n)),
+        tripleDiagonal(p, q, r, i, peano.prev(n), n))
+    when n != ZERO_NAT.
+  termination(peano): _, {tripleTriangleIsGrounded, tripleTriangleElementPolyGrounded}
+
+// The recursion descends by `peano.prev`, which the l-value rule requires. NOTE the descent is
+// on `m`, the FIFTH of six arguments — `n` rides through AFTER it, so the base arm's pattern
+// sits mid-list and the generated predicate narrows that slot. Three places read the current
+// index as `peano.prev(m)`: the accumulated rows, the row index, and the index `monus`
+// subtracts from.
+
+oper tripleRows(p: ElementPoly, q: ElementPoly, r: ElementPoly, i: Nat, m: Nat, n: Nat) => Element:
+  tripleRows(p, q, r, i, ZERO_NAT, n) = ZERO_ELEMENT;
+  tripleRows(p, q, r, i, m, n) =
+      automorphism.add(tripleRows(p, q, r, i, peano.prev(m), n),
+        tripleRow(p, q, r, i, peano.prev(m), monusNat(n, peano.prev(m))))
+    when m != ZERO_NAT.
+  termination(peano): _, {tripleRowsIsGrounded, tripleRowsElementPolyGrounded}
+
+// -- Element[x] as F[x] ----------------------------------------------------------------------
+model ElementPolyIsAFieldPoly {
+  ring.Ring: Element
+  ring.ZERO: ZERO_ELEMENT
+  ring.ONE: automorphism.ONE
+  ring.add: automorphism.add
+  ring.mul: automorphism.mul
+  ring.neg: automorphism.neg
+  field.recip: automorphism.recip
+  ring.nonzero <- automorphism.nonzero
+  field.recipMulLeft <- automorphism.recipMulLeft
+  field.oneNotZero <- automorphism.oneNotZero
+  field_poly.Poly: ElementPoly
+  field_poly.coeff: coeff
+  field_poly.ZERO: ZERO
+  field_poly.hasDegreeAtMost: hasDegreeAtMost
+  field_poly.degree: degree
+  field_poly.isZeroOf: isZeroOf
+  field_poly.monomialOne: ONE
+  field_poly.monomialOneIsTheUnitMonomial <- oneIsTheUnitMonomial
+  ring.addIsAssociative <- automorphism.addIsAssociative
+  ring.addIsCommutative <- automorphism.addIsCommutative
+  ring.addZeroLeft <- automorphism.addZeroLeft
+  ring.addNegLeft <- automorphism.addNegLeft
+  ring.mulIsAssociative <- automorphism.mulIsAssociative
+  commutative.mulIsCommutative <- automorphism.mulIsCommutative
+  ring.mulOneLeft <- automorphism.mulOneLeft
+  ring.mulOneRight <- automorphism.mulOneRight
+  ring.mulDistributesOverAddLeft <- automorphism.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- automorphism.mulDistributesOverAddRight
+  field_poly.polyExtensionality <- elementPolyExtensionality
+  field_poly.zeroPolyCoeff <- zeroCoeff
+  field_poly.add <- add
+  field_poly.neg <- neg
+  field_poly.monomial <- monomial
+  field_poly.hasDegreeAtMost <- hasDegreeAtMost
+  field_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
+  field_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
+  field_poly.convolution <- convolution
+  field_poly.mul <- mul
+  field_power.powerAtNatural: power
+  field_poly.evalUpTo <- evalUpTo
+  field_poly.isZeroOf <- isZeroOf
+  field_poly.cappedRun <- cappedRun
+  field_poly.tripleTerm <- tripleTerm
+  field_poly.tripleRow <- tripleRow
+  field_poly.tripleDiag <- tripleDiagonal
+  field_poly.tripleTri <- tripleTriangle
+  field_poly.tripleRows <- tripleRows
+  monoid_ring.RingMap: ElementMap
+  monoid_ring.valueAt: valueAtElementMap
+  monoid_ring.listingSum <- listingSumElementMap
+  monoid_ring.listingProduct <- listingProductElementMap
+  monoid_ring.setSum <- setSumElementMap
+  monoid_ring.setProduct <- setProductElementMap
+  monoid_ring.ringMapFromSpec <- monoid.elementMapFromSpec
+  field_poly.PolyIsARing@ring.addIsAssociative <- addIsAssociative
+  field_poly.PolyIsARing@ring.addIsCommutative <- addIsCommutative
+  field_poly.PolyIsARing@ring.addZeroLeft <- addZeroLeft
+  field_poly.PolyIsARing@ring.addNegLeft <- addNegLeft
+  field_poly.PolyIsARing@ring.mulIsAssociative <- mulIsAssociative
+  field_poly.PolyIsARing@ring.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+  field_poly.PolyIsARing@ring.mulDistributesOverAddRight <- mulDistributesOverAddRight
+}
+
+// Element[x] as a polynomial ring over the commutative ring `Element`, with the run families
+// that the ring theory's proofs induct on.
+model ElementPolyIsAPolynomialRing {
+  ring.Ring: Element
+  ring.ZERO: ZERO_ELEMENT
+  ring.ONE: automorphism.ONE
+  ring.add: automorphism.add
+  ring.mul: automorphism.mul
+  ring.neg: automorphism.neg
+  ring.addIsAssociative <- automorphism.addIsAssociative
+  ring.addZeroLeft <- automorphism.addZeroLeft
+  ring.addNegLeft <- automorphism.addNegLeft
+  ring.addIsCommutative <- automorphism.addIsCommutative
+  ring.mulIsAssociative <- automorphism.mulIsAssociative
+  ring.mulDistributesOverAddLeft <- automorphism.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- automorphism.mulDistributesOverAddRight
+  ring.mulOneLeft <- automorphism.mulOneLeft
+  ring.mulOneRight <- automorphism.mulOneRight
+  commutative.mulIsCommutative <- automorphism.mulIsCommutative
+  peano.Nat: Nat
+  peano.ZERO: ZERO_NAT
+  peano.succ: peano.succ
+  peano.add: peano.add
+  ordering.lessThan: peano.lessThan
+  monoid_ring.RingMap: ElementMap
+  monoid_ring.valueAt: valueAtElementMap
+  monoid_ring.listingSum <- listingSumElementMap
+  monoid_ring.listingProduct <- listingProductElementMap
+  monoid_ring.setSum <- setSumElementMap
+  monoid_ring.setProduct <- setProductElementMap
+  monoid_ring.ringMapFromSpec <- monoid.elementMapFromSpec
+  ring_poly.Poly: ElementPoly
+  ring_poly.coeff: coeff
+  ring_poly.ZERO: ZERO
+  ring_poly.ONE: ONE
+  ring_poly.cappedRun <- cappedRun
+  ring_poly.tripleTerm <- tripleTerm
+  ring_poly.tripleRow <- tripleRow
+  ring_poly.tripleDiag <- tripleDiagonal
+  ring_poly.tripleTri <- tripleTriangle
+  ring_poly.tripleRows <- tripleRows
+  ring_poly.hasDegreeAtMost: hasDegreeAtMost
+  ring_poly.degree: degree
+  ring_poly.polyExtensionality <- elementPolyExtensionality
+  ring_poly.zeroPolyCoeff <- zeroCoeff
+  ring_poly.onePolyCoeffZero <- oneCoeffZero
+  ring_poly.onePolyCoeffHigher <- oneCoeffHigher
+  ring_poly.add <- add
+  ring_poly.neg <- neg
+  ring_poly.hasDegreeAtMost <- hasDegreeAtMost
+  ring_poly.degreeIsALeadingIndex <- degreeIsALeadingIndex
+  ring_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
+  ring_poly.convolution <- convolution
+  ring_poly.mul <- mul
+}
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma cappedRunIsGrounded:
+  forall q, r: ElementPoly; forall gap, n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      cappedRunElementPolyGrounded(n) iff
+      (cappedRunElementPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition cappedRunElementPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => cappedRunElementPolyGrounded(index))) the-generated-clause]
+  @generalize-q |
+    fix q: ElementPoly {
+      @generalize-r |
+        fix r: ElementPoly {
+          @generalize-gap |
+            fix gap: Nat {
+              @conclusion-grounded-at-every-n |
+                forall n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+                [using tautology grounded]
+            }
+          @discharge-gap |
+            forall gap, n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+            [by generalize generalize-gap]
+        }
+      @discharge-r |
+        forall r: ElementPoly; forall gap, n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall q, r: ElementPoly; forall gap, n: Nat; n != ZERO_NAT -> cappedRunElementPolyGrounded(n)
+    [by generalize generalize-q]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleRowIsGrounded:
+  forall p, q, r: ElementPoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleRowElementPolyGrounded(n) iff
+      (tripleRowElementPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleRowElementPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @generalize-r |
+            fix r: ElementPoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-j |
+                    fix j: Nat {
+                      @conclusion-grounded-at-every-n |
+                        forall n: Nat; n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+                        [using tautology grounded]
+                    }
+                  @discharge-j |
+                    forall j, n: Nat; n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+                    [by generalize generalize-j]
+                }
+              @discharge-i |
+                forall i, j, n: Nat; n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: ElementPoly; forall i, j, n: Nat;
+              n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: ElementPoly; forall i, j, n: Nat;
+          n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: ElementPoly; forall i, j, n: Nat;
+      n != ZERO_NAT -> tripleRowElementPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleDiagonalIsGrounded:
+  forall p, q, r: ElementPoly; forall i, m, n: Nat;
+    n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleDiagonalElementPolyGrounded(n) iff
+      (tripleDiagonalElementPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleDiagonalElementPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleDiagonalElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @generalize-r |
+            fix r: ElementPoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-m |
+                    fix m: Nat {
+                      @conclusion-grounded-at-every-n |
+                        forall n: Nat; n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+                        [using tautology grounded]
+                    }
+                  @discharge-m |
+                    forall m, n: Nat; n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+                    [by generalize generalize-m]
+                }
+              @discharge-i |
+                forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: ElementPoly; forall i, m, n: Nat;
+              n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: ElementPoly; forall i, m, n: Nat;
+          n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: ElementPoly; forall i, m, n: Nat;
+      n != ZERO_NAT -> tripleDiagonalElementPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
+lemma tripleTriangleIsGrounded:
+  forall p, q, r: ElementPoly; forall i, n: Nat;
+    n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Nat;
+      tripleTriangleElementPolyGrounded(n) iff
+      (tripleTriangleElementPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleTriangleElementPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleTriangleElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @generalize-r |
+            fix r: ElementPoly {
+              @generalize-i |
+                fix i: Nat {
+                  @conclusion-grounded-at-every-n |
+                    forall n: Nat; n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+                    [using tautology grounded]
+                }
+              @discharge-i |
+                forall i, n: Nat; n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: ElementPoly; forall i, n: Nat;
+              n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: ElementPoly; forall i, n: Nat;
+          n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: ElementPoly; forall i, n: Nat;
+      n != ZERO_NAT -> tripleTriangleElementPolyGrounded(n)
+    [by generalize generalize-p]
+qed
+
+// `termination(peano)`: the recursion descends by one on `m`; every other argument rides along.
+lemma tripleRowsIsGrounded:
+  forall p, q, r: ElementPoly; forall i, m, n: Nat;
+    m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+proof
+  @the-generated-clause |
+    forall m: Nat;
+      tripleRowsElementPolyGrounded(m) iff
+      (tripleRowsElementPolyGrounded(peano.prev(m)) or peano.prev(m) = ZERO_NAT)
+    [by definition tripleRowsElementPolyGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowsElementPolyGrounded(index))) the-generated-clause]
+  @generalize-p |
+    fix p: ElementPoly {
+      @generalize-q |
+        fix q: ElementPoly {
+          @generalize-r |
+            fix r: ElementPoly {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-m |
+                    fix m: Nat {
+                      @generalize-n |
+                        fix n: Nat {
+                          @conclusion-grounded-at-m |
+                            m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+                            [using specialize grounded(m)]
+                        }
+                      @discharge-n |
+                        forall n: Nat; m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+                        [by generalize generalize-n]
+                    }
+                  @discharge-m |
+                    forall m, n: Nat; m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+                    [by generalize generalize-m]
+                }
+              @discharge-i |
+                forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+                [by generalize generalize-i]
+            }
+          @discharge-r |
+            forall r: ElementPoly; forall i, m, n: Nat;
+              m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+            [by generalize generalize-r]
+        }
+      @discharge-q |
+        forall q, r: ElementPoly; forall i, m, n: Nat;
+          m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q, r: ElementPoly; forall i, m, n: Nat;
+      m != ZERO_NAT -> tripleRowsElementPolyGrounded(m)
+    [by generalize generalize-p]
+qed
+
+// -- the ring laws of Element[x], named locally ---------------------------------------------
+lemma addIsAssociative: forall p, q, r: ElementPoly; add(add(p, q), r) = add(p, add(q, r))
+proof
+  @conclusion |
+    forall p, q, r: ElementPoly; add(add(p, q), r) = add(p, add(q, r))
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.addIsAssociative]
+qed
+
+lemma addIsCommutative: forall p, q: ElementPoly; add(p, q) = add(q, p)
+proof
+  @conclusion |
+    forall p, q: ElementPoly; add(p, q) = add(q, p)
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.addIsCommutative]
+qed
+
+lemma addZeroLeft: forall p: ElementPoly; add(ZERO, p) = p
+proof
+  @conclusion |
+    forall p: ElementPoly; add(ZERO, p) = p
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.addZeroLeft]
+qed
+
+lemma addNegLeft: forall p: ElementPoly; add(neg(p), p) = ZERO
+proof
+  @conclusion |
+    forall p: ElementPoly; add(neg(p), p) = ZERO
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.addNegLeft]
+qed
+
+lemma mulIsAssociative: forall p, q, r: ElementPoly; mul(mul(p, q), r) = mul(p, mul(q, r))
+proof
+  @conclusion |
+    forall p, q, r: ElementPoly; mul(mul(p, q), r) = mul(p, mul(q, r))
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.mulIsAssociative]
+qed
+
+lemma mulDistributesOverAddLeft:
+  forall p, q, r: ElementPoly; mul(p, add(q, r)) = add(mul(p, q), mul(p, r))
+proof
+  @conclusion |
+    forall p, q, r: ElementPoly; mul(p, add(q, r)) = add(mul(p, q), mul(p, r))
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.mulDistributesOverAddLeft]
+qed
+
+lemma mulDistributesOverAddRight:
+  forall p, q, r: ElementPoly; mul(add(p, q), r) = add(mul(p, r), mul(q, r))
+proof
+  @conclusion |
+    forall p, q, r: ElementPoly; mul(add(p, q), r) = add(mul(p, r), mul(q, r))
+    [using model(ElementPolyIsAPolynomialRing) ring_poly.mulDistributesOverAddRight]
+qed
